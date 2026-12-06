@@ -1,0 +1,90 @@
+@import "tailwindcss";
+@source "../views/distributor/**/*.blade.php";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Brand & Semantic Colors */
+  --color-brand-header: #064E3B;
+  --color-on-brand-header: #FFFFFF;
+  --color-primary: #0F766E;
+  --color-on-primary: #FFFFFF;
+  --color-success: #10B981;
+  --color-on-success: #002117;
+  --color-danger: #EF4444;
+  --color-on-danger: #1C1C1C;
+  --color-warning: #F59E0B;
+  --color-on-warning: #111827;
+
+  /* Light Mode Surfaces */
+  --color-light-surface: #F8FAFC;
+  --color-light-on-surface: #0F172A;
+  --color-light-surface-container: #FFFFFF;
+  --color-light-on-surface-container: #0F172A;
+  --color-light-surface-container-high: #F1F5F9;
+  --color-light-on-surface-container-high: #334155;
+  --color-light-on-surface-variant: #475569;
+  --color-light-outline: #CBD5E1;
+  --color-light-outline-variant: #E2E8F0;
+  --color-light-success-text: #047857;
+  --color-light-danger-text: #B91C1C;
+  --color-light-warning-text: #B45309;
+  --color-light-warning-bg: #FFFBEB;
+  --color-light-success-bg: #ECFDF5;
+  --color-light-danger-bg: #FEF2F2;
+
+  /* Dark Mode Surfaces */
+  --color-dark-surface: #111827;
+  --color-dark-on-surface: #F9FAFB;
+  --color-dark-surface-container: #1F2937;
+  --color-dark-on-surface-container: #F9FAFB;
+  --color-dark-surface-container-high: #374151;
+  --color-dark-on-surface-container-high: #E5E7EB;
+  --color-dark-on-surface-variant: #9CA3AF;
+  --color-dark-outline: #374151;
+  --color-dark-outline-variant: #1F2937;
+  --color-dark-success-text: #34D399;
+  --color-dark-danger-text: #F87171;
+  --color-dark-warning-text: #FBBF24;
+  --color-dark-warning-bg: #2A1F0D;
+  --color-dark-success-bg: #062E22;
+  --color-dark-danger-bg: #2D1215;
+
+  /* Typography */
+  --font-display: "Cairo", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --font-headline: "Cairo", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --font-title: "Cairo", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --font-body: "Cairo", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --font-label: "Cairo", "Segoe UI", Tahoma, system-ui, sans-serif;
+}
+
+@layer base {
+  [x-cloak] {
+    display: none !important;
+  }
+
+  html {
+    font-family: var(--font-body);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}

@@ -1,0 +1,129 @@
+{{-- Screen 3: Add New Grocery Store Bottom Sheet Modal --}}
+<div
+    x-cloak
+    x-show="$store.ui.addStoreOpen"
+    class="fixed inset-0 z-50 flex items-end justify-center"
+    aria-modal="true"
+    role="dialog"
+>
+    {{-- Scrim --}}
+    <div
+        x-show="$store.ui.addStoreOpen"
+        x-transition:enter="transition-opacity ease-out duration-200"
+        x-transition:enter-start="opacity-0"
+        x-transition:enter-end="opacity-100"
+        x-transition:leave="transition-opacity ease-in duration-150"
+        x-transition:leave-start="opacity-100"
+        x-transition:leave-end="opacity-0"
+        @click="$store.ui.addStoreOpen = false"
+        class="fixed inset-0 bg-black/50"
+    ></div>
+
+    {{-- Bottom Sheet --}}
+    <div
+        x-show="$store.ui.addStoreOpen"
+        x-transition:enter="transition ease-out duration-250 transform"
+        x-transition:enter-start="translate-y-full"
+        x-transition:enter-end="translate-y-0"
+        x-transition:leave="transition ease-in duration-200 transform"
+        x-transition:leave-start="translate-y-0"
+        x-transition:leave-end="translate-y-full"
+        class="relative z-10 w-full max-w-[430px] bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline px-5 pt-3 pb-6"
+    >
+        {{-- Drag Handle --}}
+        <div class="w-11 h-1.5 rounded-full bg-light-outline dark:bg-dark-outline mx-auto mb-4"></div>
+
+        {{-- Sheet Header --}}
+        <div class="flex items-start justify-between gap-3 mb-5">
+            <div class="flex items-center gap-3">
+                {{-- person_add Badge --}}
+                <div class="w-11 h-11 rounded-xl bg-light-success-bg dark:bg-dark-success-bg text-primary dark:text-dark-success-text flex items-center justify-center shrink-0">
+                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+                        <circle cx="8.5" cy="7" r="4" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20 8v6M23 11h-6" />
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-base font-bold text-light-on-surface dark:text-dark-on-surface">إضافة بقالة جديدة</h3>
+                    <p class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                        أدخل بيانات البقالة (يعمل بدون إنترنت)
+                    </p>
+                </div>
+            </div>
+
+            <button
+                type="button"
+                @click="$store.ui.addStoreOpen = false"
+                class="w-8 h-8 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center hover:opacity-80 transition"
+                aria-label="إغلاق"
+            >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+
+        {{-- Form Inputs --}}
+        <form @submit.prevent="$store.ui.submitNewStore()" class="space-y-4">
+            {{-- 1. اسم البقالة / العميل --}}
+            <div>
+                <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
+                    اسم البقالة / العميل
+                </label>
+                <input
+                    type="text"
+                    x-model="$store.ui.newStore.name"
+                    placeholder="أدخل اسم البقالة"
+                    class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus:outline-none focus:border-primary"
+                >
+            </div>
+
+            {{-- 2. رقم الهاتف / واتساب --}}
+            <div>
+                <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
+                    رقم الهاتف / واتساب
+                </label>
+                <input
+                    type="tel"
+                    dir="ltr"
+                    x-model="$store.ui.newStore.phone"
+                    placeholder="967770000000"
+                    class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm text-left font-medium text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus:outline-none focus:border-primary"
+                >
+            </div>
+
+            {{-- 3. المنطقة / خط السير --}}
+            <div>
+                <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
+                    المنطقة / خط السير
+                </label>
+                <select
+                    x-model="$store.ui.newStore.region"
+                    class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm font-medium text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary"
+                >
+                    @foreach (($regions ?? ['المكلا', 'فوه', 'الشحر', 'الديس']) as $region)
+                        <option value="{{ $region }}">{{ $region }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            {{-- Footer Buttons: 70% Primary | 30% Secondary --}}
+            <div class="flex items-center gap-2.5 pt-2">
+                <button
+                    type="submit"
+                    class="w-[70%] h-12 rounded-xl bg-primary text-on-primary text-sm font-bold shadow-sm hover:opacity-95 active:scale-[0.99] transition"
+                >
+                    + إضافة بقالة
+                </button>
+                <button
+                    type="button"
+                    @click="$store.ui.addStoreOpen = false"
+                    class="w-[30%] h-12 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-sm font-bold hover:opacity-90 transition"
+                >
+                    إلغاء
+                </button>
+            </div>
+        </form>
+    </div>
+</div>

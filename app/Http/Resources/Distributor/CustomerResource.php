@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Http\Resources\Distributor;
+
+use App\Models\Customer;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * @mixin Customer
+ */
+class CustomerResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'client_uuid' => $this->client_uuid,
+            'name' => $this->name,
+            'phone' => $this->phone,
+            'region_id' => $this->region_id,
+            'current_balance' => $this->current_balance,
+            'credit_limit' => $this->credit_limit,
+            'last_transaction_at' => $this->last_transaction_at?->toIso8601String(),
+        ];
+    }
+}

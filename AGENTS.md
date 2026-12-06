@@ -126,5 +126,7 @@ Before relying on a package's API, confirm its installed version:
 - **Design System & UI Consistency:** Always follow the exact design tokens in `resources/css/distributor.css` (`brand-header`, `primary`, `success`, `danger`, `warning`, `light-surface*`, `dark-surface*`), strict Arabic RTL (`dir="rtl"`), `Cairo` font, `tabular-nums` for amounts (`ر.ي`), and adaptive Dark/Light mode.
 - **UI Reference:** Match existing patterns in `resources/views/distributor/` and `docs/distributor_laravel_setup.md`.
 - **Strict Isolation:** Keep Distributor PWA (`/app`, `routes/distributor.php`, `resources/views/distributor/`) completely separate from future Admin Dashboard (`/admin`, `routes/admin.php`, `resources/views/admin/`).
+- **Distributor REST API & Auth:** All Distributor API endpoints live under `/api/v1/distributor` (`routes/api.php`), authenticate statelessly via Laravel Sanctum Bearer tokens (`auth:sanctum` + `distributor` middleware), and MUST return all JSON responses (including FormRequest and exception errors) strictly through `App\Classes\ApiResponseClass`.
+- **Image Uploads:** All image uploads (UploadedFile and Base64) MUST use `App\Services\ImageStorageService` to validate MIME/size and store files privately under `storage/app/private/{folder}/{YYYY}/{MM}/{uuid}.{ext}`.
 
 </laravel-boost-guidelines>

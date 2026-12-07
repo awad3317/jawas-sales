@@ -28,6 +28,17 @@
                     <p class="text-[11px] text-emerald-100/85 mt-0.5 truncate">مطابقة الفاتورة الورقية بالكرتون والوحدة الصغرى</p>
                 </div>
             </div>
+
+            <button
+                type="button"
+                x-cloak
+                x-show="$store.ui.outboxTotalCount > 0"
+                @click="$store.ui.handleOutboxBadgeTap()"
+                class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold shrink-0 tabular-nums transition"
+                :class="$store.ui.outboxFailedCount > 0 ? 'bg-danger text-white' : 'bg-warning text-on-warning'"
+            >
+                بانتظار المزامنة: <span x-text="$store.ui.outboxTotalCount">0</span>
+            </button>
         </div>
 
         <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-black/20">
@@ -49,7 +60,7 @@
                     : 'text-emerald-100 hover:bg-white/10'"
                 class="h-9 rounded-lg text-xs font-extrabold transition"
             >
-                سجل العهد (<span class="tabular-nums" x-text="custodiesHistory.length">0</span>)
+                سجل العهد (<span class="tabular-nums" x-text="combinedCustodiesHistory.length">0</span>)
             </button>
         </div>
     </header>
@@ -68,16 +79,21 @@
         <template x-if="lastSubmittedCustody">
             <div
                 class="rounded-2xl border p-3.5 space-y-2"
-                :class="lastSubmittedCustody.is_matched
-                    ? 'bg-light-success-bg dark:bg-dark-success-bg border-success text-light-success-text dark:text-dark-success-text'
-                    : 'bg-light-warning-bg dark:bg-dark-warning-bg border-warning text-light-warning-text dark:text-dark-warning-text'"
+                :class="lastSubmittedCustody.pending_sync
+                    ? 'bg-light-warning-bg dark:bg-dark-warning-bg border-warning text-light-warning-text dark:text-dark-warning-text'
+                    : (lastSubmittedCustody.is_matched
+                        ? 'bg-light-success-bg dark:bg-dark-success-bg border-success text-light-success-text dark:text-dark-success-text'
+                        : 'bg-light-warning-bg dark:bg-dark-warning-bg border-warning text-light-warning-text dark:text-dark-warning-text')"
             >
                 <div class="flex items-center justify-between gap-2">
                     <div class="text-xs font-extrabold">
-                        <span x-show="lastSubmittedCustody.is_matched">
+                        <span x-show="lastSubmittedCustody.pending_sync">
+                            ⏳ تم حفظ العهدة #<span x-text="lastSubmittedCustody.paper_invoice_number"></span> محلياً (بانتظار المزامنة)
+                        </span>
+                        <span x-show="!lastSubmittedCustody.pending_sync && lastSubmittedCustody.is_matched">
                             ✓ تم اعتماد العهدة #<span x-text="lastSubmittedCustody.paper_invoice_number"></span> — مطابقة للفاتورة الورقية
                         </span>
-                        <span x-show="!lastSubmittedCustody.is_matched">
+                        <span x-show="!lastSubmittedCustody.pending_sync && !lastSubmittedCustody.is_matched">
                             ⚠ تم اعتماد العهدة #<span x-text="lastSubmittedCustody.paper_invoice_number"></span> — تم تسجيل فارق للمراجعة
                         </span>
                     </div>
@@ -267,7 +283,7 @@
         </section>
     </main>
 
-    {{-- TAB 2: Custody History (Live from GET /api/v1/distributor/custodies) --}}
+    {{-- TAB 2: Custody History (Offline Outbox + Live GET /api/v1/distributor/custodies) --}}
     <main x-cloak x-show="activeTab === 'history'" class="flex-1 px-4 py-4 space-y-3">
         <div class="flex items-center justify-between px-1">
             <h2 class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface">
@@ -275,29 +291,48 @@
             </h2>
             <button
                 type="button"
-                @click="loadHistory()"
-                :disabled="loadingHistory"
+                @click="$store.ui.refreshData(true).then(() => loadHistory())"
+                :disabled="loadingHistory || $store.ui.syncing"
                 class="text-xs font-extrabold text-primary dark:text-dark-success-text hover:underline disabled:opacity-60"
             >
-                <span x-show="!loadingHistory">تحديث السجل</span>
-                <span x-show="loadingHistory">جاري التحميل...</span>
+                <span x-show="!loadingHistory && !$store.ui.syncing">تحديث السجل</span>
+                <span x-show="loadingHistory || $store.ui.syncing">جاري التحميل...</span>
             </button>
         </div>
 
         <div
-            x-show="!loadingHistory && custodiesHistory.length === 0"
+            x-show="!loadingHistory && combinedCustodiesHistory.length === 0"
             class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-6 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
         >
             لا توجد عهد مستلمة حتى الآن.
         </div>
 
-        <template x-for="custody in custodiesHistory" :key="custody.id">
-            <div class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-4 shadow-2xs space-y-3">
+        <template x-for="custody in combinedCustodiesHistory" :key="custody.id">
+            <div
+                class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border p-4 shadow-2xs space-y-3"
+                :class="custody.pending_sync
+                    ? 'border-warning'
+                    : (custody.sync_failed ? 'border-danger' : 'border-light-outline-variant dark:border-dark-outline')"
+            >
                 <div class="flex items-start justify-between gap-2">
-                    <div>
-                        <h3 class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface">
-                            فاتورة ورقية #<span x-text="custody.paper_invoice_number"></span>
-                        </h3>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <h3 class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface">
+                                فاتورة ورقية #<span x-text="custody.paper_invoice_number"></span>
+                            </h3>
+                            <span
+                                x-show="custody.pending_sync"
+                                class="px-2 py-0.5 rounded-full bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text text-[10px] font-extrabold"
+                            >
+                                بانتظار المزامنة
+                            </span>
+                            <span
+                                x-show="custody.sync_failed"
+                                class="px-2 py-0.5 rounded-full bg-light-danger-bg dark:bg-dark-danger-bg text-light-danger-text dark:text-dark-danger-text text-[10px] font-extrabold"
+                            >
+                                فشلت المزامنة
+                            </span>
+                        </div>
                         <p class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5" x-text="formatDateLabel(custody.device_created_at)"></p>
                     </div>
 
@@ -309,6 +344,12 @@
                         x-text="custody.is_matched ? '✓ مطابق للفاتورة الورقية' : '⚠ مسجل بفارق للمراجعة'"
                     ></span>
                 </div>
+
+                <div
+                    x-show="custody.sync_error"
+                    class="rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger px-3 py-2 text-xs font-bold text-light-danger-text dark:text-dark-danger-text"
+                    x-text="custody.sync_error"
+                ></div>
 
                 <div class="grid grid-cols-2 gap-2 rounded-xl bg-light-surface dark:bg-dark-surface p-2.5 text-xs tabular-nums">
                     <div>

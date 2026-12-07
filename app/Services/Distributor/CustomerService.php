@@ -10,7 +10,7 @@ use Illuminate\Support\Carbon;
 class CustomerService
 {
     /**
-     * List active customers ordered by name with optional region, search, and debt filters.
+     * List active customers ordered by name with optional region, search (name/phone/address), and debt filters.
      *
      * @param  array{region_id?: mixed, search?: mixed, has_debt?: mixed}  $filters
      * @return Collection<int, Customer>
@@ -24,6 +24,7 @@ class CustomerService
                 'name',
                 'phone',
                 'region_id',
+                'address',
                 'current_balance',
                 'credit_limit',
                 'last_transaction_at',
@@ -36,10 +37,16 @@ class CustomerService
 
         $search = trim((string) ($filters['search'] ?? ''));
         if ($search !== '') {
-            $escaped = addcslashes($search, '%_\\');
+            $westernSearch = str_replace(
+                ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩', '۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'],
+                ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
+                $search
+            );
+            $escaped = addcslashes($westernSearch, '%_\\');
             $query->where(function ($sub) use ($escaped): void {
                 $sub->where('name', 'like', "%{$escaped}%")
-                    ->orWhere('phone', 'like', "%{$escaped}%");
+                    ->orWhere('phone', 'like', "%{$escaped}%")
+                    ->orWhere('address', 'like', "%{$escaped}%");
             });
         }
 
@@ -56,7 +63,14 @@ class CustomerService
     /**
      * Idempotently create a customer or return the existing record matching client_uuid.
      *
-     * @param  array{client_uuid: string, name: string, phone?: ?string, region_id: int|string, device_created_at?: ?string}  $data
+     * @param  array{
+     *     client_uuid: string,
+     *     name: string,
+     *     phone?: ?string,
+     *     region_id: int|string,
+     *     address?: ?string,
+     *     device_created_at?: ?string
+     * }  $data
      * @return array{customer: Customer, created: bool}
      */
     public function createOrGet(User $distributor, array $data): array
@@ -76,11 +90,20 @@ class CustomerService
             ? Carbon::parse($data['device_created_at'])
             : now();
 
+        $normalizedPhone = isset($data['phone'])
+            ? Customer::normalizeYemeniPhone((string) $data['phone'])
+            : null;
+
+        $cleanAddress = isset($data['address']) && trim((string) $data['address']) !== ''
+            ? trim((string) $data['address'])
+            : null;
+
         $customer = Customer::query()->create([
             'client_uuid' => $data['client_uuid'],
             'name' => trim($data['name']),
-            'phone' => isset($data['phone']) && trim($data['phone']) !== '' ? trim($data['phone']) : null,
+            'phone' => $normalizedPhone,
             'region_id' => (int) $data['region_id'],
+            'address' => $cleanAddress,
             'created_by' => $distributor->id,
             'credit_limit' => '0.00',
             'current_balance' => '0.00',

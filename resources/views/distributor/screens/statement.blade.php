@@ -26,7 +26,11 @@
 
                 <div class="min-w-0">
                     <h1 class="text-base font-extrabold leading-tight truncate" x-text="customerName">{{ $store['name'] }}</h1>
-                    <p dir="ltr" class="text-xs text-emerald-100/90 text-right font-medium mt-0.5" x-text="customerPhone">{{ $store['phone'] }}</p>
+                    <p class="text-[11px] text-emerald-100/90 truncate mt-0.5">
+                        <span x-text="customerRegionLabel">{{ $store['region'] ?? '' }}</span>
+                        <span x-show="customerAddress !== ''"> • <span x-text="customerAddress">{{ $store['address'] ?? '' }}</span></span>
+                    </p>
+                    <p dir="ltr" class="text-xs text-emerald-100/95 text-right font-bold tabular-nums mt-0.5" x-text="customerPhoneLocal">{{ $store['phone_local'] ?? $store['phone'] }}</p>
                 </div>
             </div>
 

@@ -23,6 +23,7 @@ class CustomerFactory extends Factory
             'name' => 'بقالة '.fake()->name(),
             'phone' => fake()->numerify('96777#######'),
             'region_id' => Region::factory(),
+            'address' => null,
             'created_by' => User::factory(),
             'credit_limit' => 200000.00,
             'current_balance' => 0.00,

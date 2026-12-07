@@ -11,7 +11,7 @@
 >
     {{-- Top App Bar --}}
     <header class="sticky top-0 z-30 bg-brand-header text-on-brand-header px-4 py-3.5 shadow-md">
-        <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center justify-between gap-2.5">
             <div class="flex items-center gap-3 min-w-0">
                 {{-- Hamburger Button --}}
                 <button
@@ -23,6 +23,13 @@
                     <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
                     </svg>
+                    <span
+                        x-cloak
+                        x-show="$store.ui.outboxTotalCount > 0"
+                        class="absolute -top-1 -left-1 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-extrabold tabular-nums flex items-center justify-center shadow"
+                        :class="$store.ui.outboxFailedCount > 0 ? 'bg-danger text-white' : 'bg-warning text-on-warning'"
+                        x-text="$store.ui.outboxTotalCount"
+                    ></span>
                 </button>
 
                 <div class="min-w-0">
@@ -39,7 +46,7 @@
                 </div>
             </div>
 
-            {{-- Action Icons: Search, Debt Toggle, Refresh Data --}}
+            {{-- Action Icons: Search + Refresh Data --}}
             <div class="flex items-center gap-1.5 shrink-0">
                 <button
                     type="button"
@@ -56,7 +63,7 @@
 
                 <button
                     type="button"
-                    @click="$store.ui.refreshData(false); fetchCustomers();"
+                    @click="$store.ui.refreshData(false).then(() => fetchCustomers());"
                     :disabled="$store.ui.syncing"
                     class="h-9 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 flex items-center gap-1.5 text-xs font-extrabold transition disabled:opacity-60"
                     title="تحديث البيانات"
@@ -69,15 +76,48 @@
             </div>
         </div>
 
+        {{-- Compact Outbox Sync Badge (Shown whenever pending or failed outbox items > 0) --}}
+        <div
+            x-cloak
+            x-show="$store.ui.outboxTotalCount > 0"
+            class="mt-2.5"
+        >
+            <button
+                type="button"
+                @click="$store.ui.handleOutboxBadgeTap()"
+                class="w-full px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center justify-between gap-2 shadow-2xs transition"
+                :class="$store.ui.outboxFailedCount > 0
+                    ? 'bg-danger text-white'
+                    : 'bg-warning text-on-warning'"
+            >
+                <span class="flex items-center gap-1.5">
+                    <svg :class="$store.ui.syncingOutbox ? 'animate-spin' : ''" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    <span>بانتظار المزامنة: <span class="tabular-nums" x-text="$store.ui.outboxTotalCount">0</span></span>
+                </span>
+                <span class="text-[11px] underline shrink-0" x-text="$store.ui.outboxFailedCount > 0 ? 'مراجعة الأخطاء' : 'اضغط للمزامنة'"></span>
+            </button>
+        </div>
+
         {{-- Expandable Search Input --}}
-        <div x-cloak x-show="searchOpen" x-transition class="mt-3">
+        <div x-cloak x-show="searchOpen" x-transition class="mt-3 relative">
             <input
-                type="search"
+                type="text"
                 x-model="searchQuery"
                 @input="onSearchInput()"
-                placeholder="ابحث باسم البقالة أو رقم الهاتف..."
-                class="w-full h-10 px-3.5 rounded-xl bg-white/15 border border-white/20 text-sm text-white placeholder:text-emerald-100/70 focus:outline-none focus:bg-white/20"
+                placeholder="ابحث باسم البقالة أو الهاتف أو وصف المكان..."
+                class="w-full h-10 pr-3.5 pl-9 rounded-xl bg-white/15 border border-white/20 text-sm text-white placeholder:text-emerald-100/70 focus:outline-none focus:bg-white/20"
             >
+            <button
+                type="button"
+                x-show="searchQuery !== ''"
+                @click="searchQuery = ''; fetchCustomers();"
+                class="absolute left-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white/20 text-white text-sm font-bold flex items-center justify-center hover:bg-white/30"
+                aria-label="مسح البحث"
+            >
+                ×
+            </button>
         </div>
     </header>
 
@@ -165,11 +205,11 @@
         </div>
     </div>
 
-    {{-- Grocery Store List (with pb-36 so bottom item scrolls cleanly above stacked FABs & bottom summary bar) --}}
+    {{-- Grocery Store List (generous bottom clearance so stacked FABs never overlap debt badges) --}}
     <main class="flex-1 px-4 pb-36 space-y-2.5">
-        {{-- Live API Customers --}}
+        {{-- Live API + Offline Pending Customers --}}
         <template x-if="apiReady">
-            <div class="space-y-2.5">
+            <div class="space-y-2.5 pb-28">
                 <div
                     x-show="filteredApiCustomers.length === 0 && !loadingCustomers"
                     class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-6 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
@@ -179,21 +219,46 @@
 
                 <template x-for="customer in filteredApiCustomers" :key="customer.id">
                     <a
-                        :href="storeUrl(customer.id)"
-                        class="block rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-3.5 shadow-2xs hover:border-primary/50 active:scale-[0.995] transition"
+                        :href="storeUrl(customer)"
+                        class="block rounded-xl bg-light-surface-container dark:bg-dark-surface-container border p-3.5 shadow-2xs hover:border-primary/50 active:scale-[0.995] transition"
+                        :class="customer.pending_sync
+                            ? 'border-warning/80'
+                            : (customer.sync_failed ? 'border-danger/80' : 'border-light-outline-variant dark:border-dark-outline')"
                     >
-                        <div class="flex items-center justify-between gap-3">
-                            <div class="flex items-center gap-3 min-w-0">
-                                <div class="w-10 h-10 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-primary dark:text-dark-success-text flex items-center justify-center shrink-0">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="flex items-start gap-3 min-w-0">
+                                <div class="w-10 h-10 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-primary dark:text-dark-success-text flex items-center justify-center shrink-0 mt-0.5">
                                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M3 9.5L4.5 4h15L21 9.5M3 9.5a2.5 2.5 0 005 0 2.5 2.5 0 005 0 2.5 2.5 0 005 0 2.5 2.5 0 003 0M5 12v8h14v-8" />
                                     </svg>
                                 </div>
-                                <div class="min-w-0">
-                                    <h2 class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface truncate" x-text="customer.name"></h2>
-                                    <p class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5 truncate">
+                                <div class="min-w-0 space-y-0.5">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <h2 class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface truncate" x-text="customer.name"></h2>
+                                        <span
+                                            x-show="customer.pending_sync"
+                                            class="px-2 py-0.5 rounded-md bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text text-[10px] font-extrabold shrink-0"
+                                        >
+                                            بانتظار المزامنة
+                                        </span>
+                                        <span
+                                            x-show="customer.sync_failed"
+                                            class="px-2 py-0.5 rounded-md bg-light-danger-bg dark:bg-dark-danger-bg text-light-danger-text dark:text-dark-danger-text text-[10px] font-extrabold shrink-0"
+                                        >
+                                            فشلت المزامنة
+                                        </span>
+                                    </div>
+
+                                    <p class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
                                         <span x-text="$store.ui.regionNameById(customer.region_id)"></span>
-                                        <span x-show="customer.phone"> • <span dir="ltr" x-text="customer.phone"></span></span>
+                                        <span x-show="customer.address"> • <span x-text="customer.address"></span></span>
+                                    </p>
+
+                                    <p
+                                        x-show="$store.ui.localPhone(customer) !== ''"
+                                        class="text-[11px] font-bold text-light-on-surface-variant/90 dark:text-dark-on-surface-variant/90 tabular-nums"
+                                    >
+                                        <span dir="ltr" x-text="$store.ui.localPhone(customer)"></span>
                                     </p>
                                 </div>
                             </div>
@@ -219,26 +284,31 @@
         </template>
 
         {{-- SSR Fallback (Preserves instant render before API hydration) --}}
-        <div x-show="!apiReady" class="space-y-2.5">
+        <div x-show="!apiReady" class="space-y-2.5 pb-28">
             @foreach ($stores as $store)
                 <a
                     href="{{ route('distributor.statement', $store['id']) }}"
                     class="block rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-3.5 shadow-2xs hover:border-primary/50 active:scale-[0.995] transition"
                 >
-                    <div class="flex items-center justify-between gap-3">
-                        <div class="flex items-center gap-3 min-w-0">
-                            <div class="w-10 h-10 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-primary dark:text-dark-success-text flex items-center justify-center shrink-0">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-start gap-3 min-w-0">
+                            <div class="w-10 h-10 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-primary dark:text-dark-success-text flex items-center justify-center shrink-0 mt-0.5">
                                 <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M3 9.5L4.5 4h15L21 9.5M3 9.5a2.5 2.5 0 005 0 2.5 2.5 0 005 0 2.5 2.5 0 005 0 2.5 2.5 0 003 0M5 12v8h14v-8" />
                                 </svg>
                             </div>
-                            <div class="min-w-0">
+                            <div class="min-w-0 space-y-0.5">
                                 <h2 class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface truncate">
                                     {{ $store['name'] }}
                                 </h2>
-                                <p class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5 truncate">
-                                    {{ $store['region'] }} • {{ $store['last_invoice'] }}
+                                <p class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                                    {{ $store['region'] }}@if (!empty($store['address'])) • {{ $store['address'] }}@endif
                                 </p>
+                                @if (!empty($store['phone_local']))
+                                    <p class="text-[11px] font-bold text-light-on-surface-variant/90 dark:text-dark-on-surface-variant/90 tabular-nums">
+                                        <span dir="ltr">{{ $store['phone_local'] }}</span>
+                                    </p>
+                                @endif
                             </div>
                         </div>
 

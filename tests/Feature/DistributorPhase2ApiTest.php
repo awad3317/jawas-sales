@@ -621,4 +621,97 @@ class DistributorPhase2ApiTest extends TestCase
         $this->assertSame(422, $serviceResult['status']);
         $this->assertSame('رقم الفاتورة الورقية مسجّل مسبقاً في النظام.', $serviceResult['message']);
     }
+
+    public function test_customer_address_persistence_search_and_yemeni_nine_digit_phone_normalization(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $distributor = User::query()->where('phone', '967770000002')->firstOrFail();
+        $token = $distributor->createToken('phase2-customer-phone-address')->plainTextToken;
+        $mukalla = Region::query()->where('name', 'المكلا')->firstOrFail();
+
+        // 1. Model helper unit assertions
+        $this->assertNull(Customer::normalizeYemeniPhone(null));
+        $this->assertNull(Customer::normalizeYemeniPhone('   '));
+        $this->assertSame('967771234567', Customer::normalizeYemeniPhone('771234567'));
+        $this->assertSame('967771234567', Customer::normalizeYemeniPhone('0771234567'));
+        $this->assertSame('967771234567', Customer::normalizeYemeniPhone('٧٧١٢٣٤٥٦٧'));
+        $this->assertSame('967771234567', Customer::normalizeYemeniPhone('۰۷۷۱۲۳۴۵۶۷'));
+        $this->assertSame('967771234567', Customer::normalizeYemeniPhone('+967 771-234-567'));
+        $this->assertSame('967771234567', Customer::normalizeYemeniPhone('00967771234567'));
+        $this->assertSame('771234567', Customer::formatLocalPhone('967771234567'));
+        $this->assertNull(Customer::formatLocalPhone(null));
+
+        // 2. Local 9-digit, Arabic-Indic 9-digit, and +967 international inputs all normalize to 967XXXXXXXXX
+        $cases = [
+            ['input' => '778112233', 'expected_db' => '967778112233', 'expected_local' => '778112233', 'address' => 'شارع الستين، بجانب مسجد النور'],
+            ['input' => '٧٧٩٤٤٥٥٦٦', 'expected_db' => '967779445566', 'expected_local' => '779445566', 'address' => 'حي السلام، مقابل مدرسة الملاحي'],
+            ['input' => '+967 733-221-100', 'expected_db' => '967733221100', 'expected_local' => '733221100', 'address' => 'الديس، خلف مستشفى باشراحيل'],
+        ];
+
+        foreach ($cases as $idx => $case) {
+            $uuid = (string) Str::uuid();
+            $res = $this->withToken($token)->postJson('/api/v1/distributor/customers', [
+                'client_uuid' => $uuid,
+                'name' => 'بقالة الاختبار '.$idx,
+                'phone' => $case['input'],
+                'region_id' => $mukalla->id,
+                'address' => $case['address'],
+            ]);
+
+            $res->assertStatus(201)
+                ->assertJsonPath('success', true)
+                ->assertJsonPath('data.phone', $case['expected_db'])
+                ->assertJsonPath('data.phone_local', $case['expected_local'])
+                ->assertJsonPath('data.address', $case['address']);
+
+            $this->assertDatabaseHas('customers', [
+                'client_uuid' => $uuid,
+                'phone' => $case['expected_db'],
+                'address' => $case['address'],
+            ]);
+        }
+
+        // 3. Invalid phone lengths / non-numeric phones are rejected with 422 via ApiResponseClass
+        foreach (['7712345', '77123456789', '77123ABCD'] as $invalidPhone) {
+            $this->withToken($token)->postJson('/api/v1/distributor/customers', [
+                'client_uuid' => (string) Str::uuid(),
+                'name' => 'بقالة رقم خاطئ',
+                'phone' => $invalidPhone,
+                'region_id' => $mukalla->id,
+            ])->assertStatus(422)
+                ->assertJsonPath('success', false)
+                ->assertJsonPath('errors.phone.0', 'رقم الهاتف يجب أن يتكون من 9 أرقام صحيحة.');
+        }
+
+        // 4. Empty optional phone & address succeed cleanly as null
+        $nullPhoneRes = $this->withToken($token)->postJson('/api/v1/distributor/customers', [
+            'client_uuid' => (string) Str::uuid(),
+            'name' => 'بقالة بدون هاتف',
+            'phone' => '   ',
+            'region_id' => $mukalla->id,
+            'address' => '   ',
+        ]);
+
+        $nullPhoneRes->assertStatus(201)
+            ->assertJsonPath('data.phone', null)
+            ->assertJsonPath('data.phone_local', null)
+            ->assertJsonPath('data.address', null);
+
+        // 5. Search by address landmark returns matching customers
+        $this->withToken($token)
+            ->getJson('/api/v1/distributor/customers?search='.urlencode('مستشفى باشراحيل'))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.phone', '967733221100')
+            ->assertJsonPath('data.0.phone_local', '733221100')
+            ->assertJsonPath('data.0.address', 'الديس، خلف مستشفى باشراحيل');
+
+        // 6. Bootstrap payload exposes address and phone_local on customers
+        $bootstrapRes = $this->withToken($token)->getJson('/api/v1/distributor/bootstrap');
+        $bootstrapRes->assertOk();
+        $firstCustomer = $bootstrapRes->json('data.customers.0');
+        $this->assertArrayHasKey('address', $firstCustomer);
+        $this->assertArrayHasKey('phone_local', $firstCustomer);
+    }
 }

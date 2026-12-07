@@ -83,7 +83,10 @@
                             {{ $distributor['name'] ?? 'أحمد باوزير' }}
                         </div>
                         <div class="flex items-center gap-1.5 text-xs text-emerald-100 mt-0.5">
-                            <span class="w-2 h-2 rounded-full bg-success inline-block animate-pulse"></span>
+                            <span
+                                class="w-2 h-2 rounded-full inline-block"
+                                :class="$store.ui.isOnline ? 'bg-success animate-pulse' : 'bg-warning'"
+                            ></span>
                             <span>آخر تحديث: <span x-text="$store.ui.lastSyncTime">الآن</span></span>
                         </div>
                     </div>
@@ -96,6 +99,18 @@
                         الدورة مفتوحة
                     </span>
                 </div>
+
+                <button
+                    type="button"
+                    x-cloak
+                    x-show="$store.ui.outboxTotalCount > 0"
+                    @click="$store.ui.drawerOpen = false; $store.ui.handleOutboxBadgeTap()"
+                    class="w-full px-2.5 py-1.5 rounded-lg text-xs font-extrabold flex items-center justify-between transition"
+                    :class="$store.ui.outboxFailedCount > 0 ? 'bg-danger text-white' : 'bg-warning text-on-warning'"
+                >
+                    <span>بانتظار المزامنة: <span class="tabular-nums" x-text="$store.ui.outboxTotalCount">0</span></span>
+                    <span class="underline text-[11px]">مراجعة / إرسال</span>
+                </button>
             </div>
         </div>
 

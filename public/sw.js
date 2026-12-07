@@ -1,10 +1,15 @@
-const CACHE_NAME = 'jawas-distributor-pwa-v3';
+const CACHE_NAME = 'jawas-distributor-pwa-v4';
 
 const PRECACHE_URLS = [
   '/app',
   '/app/login',
+  '/app/statement/1',
+  '/app/pos',
+  '/app/custody',
+  '/app/inventory',
   '/manifest.json',
   '/js/jawas-api.js',
+  '/js/jawas-offline.js',
   '/assets/css/distributor.css',
   '/assets/js/alpine.min.js'
 ];
@@ -29,9 +34,8 @@ self.addEventListener('activate', (event) => {
 });
 
 /**
- * Network-First: always try the network (bypassing the HTTP cache) so testers see
- * fresh HTML/CSS/JS on refresh; fall back to the cached copy only when offline.
- * Versioned assets (?v=filemtime) are matched with ignoreSearch so offline still works.
+ * Network-First strategy for HTML, CSS, and JS assets:
+ * Always attempts live network first (bypassing stale HTTP cache) and falls back to Cache Storage when offline.
  */
 function networkFirst(request, offlineFallbackUrl) {
   return fetch(request, { cache: 'no-store' })
@@ -61,7 +65,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Never intercept API calls — always live.
+  // Keep /api/* strictly network-only
   if (url.pathname.startsWith('/api/')) {
     return;
   }

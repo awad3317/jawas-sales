@@ -136,6 +136,7 @@ class BootstrapService
                 'name',
                 'phone',
                 'region_id',
+                'address',
                 'current_balance',
                 'credit_limit',
                 'last_transaction_at',

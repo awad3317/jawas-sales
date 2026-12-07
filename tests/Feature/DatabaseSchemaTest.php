@@ -36,7 +36,7 @@ class DatabaseSchemaTest extends TestCase
             'categories' => ['id', 'name', 'sort_order', 'is_active', 'created_at', 'updated_at'],
             'products' => ['id', 'category_id', 'sku', 'name', 'small_unit_name', 'large_unit_name', 'units_per_carton', 'small_unit_price', 'carton_price', 'is_active'],
             'clearance_discounts' => ['id', 'product_id', 'distributor_id', 'clearance_carton_price', 'max_base_units', 'used_base_units', 'is_active', 'starts_at', 'ends_at', 'created_by'],
-            'customers' => ['id', 'client_uuid', 'name', 'phone', 'region_id', 'created_by', 'credit_limit', 'current_balance', 'last_transaction_at', 'is_active', 'device_created_at', 'synced_at'],
+            'customers' => ['id', 'client_uuid', 'name', 'phone', 'region_id', 'address', 'created_by', 'credit_limit', 'current_balance', 'last_transaction_at', 'is_active', 'device_created_at', 'synced_at'],
             'customer_ledger_entries' => ['id', 'customer_id', 'distributor_id', 'settlement_cycle_id', 'entry_type', 'reference_id', 'currency_code', 'exchange_rate', 'amount_original', 'debit', 'credit', 'balance_after', 'device_created_at', 'created_at'],
             'settlement_cycles' => ['id', 'distributor_id', 'status', 'opened_at', 'closed_at', 'closed_by', 'expected_cash', 'received_cash', 'cash_variance', 'notes'],
             'custodies' => ['id', 'client_uuid', 'distributor_id', 'settlement_cycle_id', 'paper_invoice_number', 'paper_invoice_total', 'calculated_total', 'is_matched', 'paper_photo_path', 'is_locked', 'device_created_at', 'synced_at'],

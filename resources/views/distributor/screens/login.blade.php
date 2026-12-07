@@ -39,7 +39,7 @@
 
     {{-- Login Card --}}
     <main class="flex-1 w-full px-4 -mt-4">
-        <div class="w-full overflow-hidden rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-5 sm:p-6 shadow-md space-y-5">
+        <div class="w-full overflow-hidden rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-5 sm:p-6 shadow-md space-y-4">
             <div>
                 <h2 class="text-base font-extrabold text-light-on-surface dark:text-dark-on-surface">
                     تسجيل دخول الموزع
@@ -57,7 +57,7 @@
                 x-text="errorMessage"
             ></div>
 
-            <form @submit.prevent="submitLogin()" class="space-y-5">
+            <form @submit.prevent="submitLogin()" class="space-y-4">
                 {{-- Phone --}}
                 <div>
                     <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">

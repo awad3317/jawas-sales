@@ -1,4 +1,4 @@
-{{-- Screen 3: Add New Grocery Store Bottom Sheet Modal (Wired to POST /api/v1/distributor/customers) --}}
+{{-- Screen 3: Add New Grocery Store Bottom Sheet Modal (Wired to POST /api/v1/distributor/customers + Offline Outbox) --}}
 <div
     x-cloak
     x-show="$store.ui.addStoreOpen"
@@ -28,7 +28,7 @@
         x-transition:leave="transition ease-in duration-200 transform"
         x-transition:leave-start="translate-y-0"
         x-transition:leave-end="translate-y-full"
-        class="relative z-10 w-full max-w-[430px] bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline px-5 pt-3 pb-6"
+        class="relative z-10 w-full max-w-[430px] max-h-[90vh] overflow-y-auto bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-2xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline px-5 pt-3 pb-6"
     >
         {{-- Drag Handle --}}
         <div class="w-11 h-1.5 rounded-full bg-light-outline dark:bg-dark-outline mx-auto mb-4"></div>
@@ -46,7 +46,7 @@
                 <div>
                     <h3 class="text-base font-bold text-light-on-surface dark:text-dark-on-surface">إضافة بقالة جديدة</h3>
                     <p class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-                        حفظ مباشر مع حماية عدم التكرار (client_uuid)
+                        حفظ فوري (متصل أو بدون إنترنت مع حماية عدم التكرار)
                     </p>
                 </div>
             </div>
@@ -63,7 +63,7 @@
             </button>
         </div>
 
-        {{-- API Validation Error Alert --}}
+        {{-- Inline Validation Error Alert (Single Error Display — No Duplicate Top Toast) --}}
         <div
             x-cloak
             x-show="$store.ui.newStore.errorMessage !== ''"
@@ -80,7 +80,7 @@
         ></div>
 
         {{-- Form Inputs --}}
-        <form @submit.prevent="$store.ui.submitNewStore()" class="space-y-4">
+        <form @submit.prevent="$store.ui.submitNewStore()" class="space-y-3.5">
             {{-- 1. اسم البقالة / العميل --}}
             <div>
                 <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
@@ -95,19 +95,30 @@
                 >
             </div>
 
-            {{-- 2. رقم الهاتف / واتساب --}}
+            {{-- 2. رقم الهاتف / واتساب (9 أرقام محلية فقط + بادئة +967 ثابتة) --}}
             <div>
                 <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
-                    رقم الهاتف / واتساب (اختياري)
+                    رقم الهاتف / واتساب (9 أرقام — اختياري)
                 </label>
-                <input
-                    type="tel"
+                <div
                     dir="ltr"
-                    x-model="$store.ui.newStore.phone"
-                    :disabled="$store.ui.newStore.submitting"
-                    placeholder="967770000000"
-                    class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm text-left font-medium text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus:outline-none focus:border-primary disabled:opacity-60"
+                    class="flex items-center w-full h-11 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline overflow-hidden focus-within:border-primary"
                 >
+                    <span class="h-full px-3 bg-light-surface-container-high dark:bg-dark-surface-container-high border-r border-light-outline-variant dark:border-dark-outline flex items-center justify-center text-xs font-extrabold tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant select-none shrink-0">
+                        +967
+                    </span>
+                    <input
+                        type="tel"
+                        inputmode="numeric"
+                        maxlength="9"
+                        dir="ltr"
+                        x-model="$store.ui.newStore.phone_local"
+                        @input="$store.ui.onNewStorePhoneInput($event)"
+                        :disabled="$store.ui.newStore.submitting"
+                        placeholder="77XXXXXXX"
+                        class="flex-1 min-w-0 h-full px-3.5 bg-transparent text-sm text-left font-bold tabular-nums tracking-wide text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/60 dark:placeholder:text-dark-on-surface-variant/60 focus:outline-none disabled:opacity-60"
+                    >
+                </div>
             </div>
 
             {{-- 3. المنطقة / خط السير (Live Regions from Bootstrap) --}}
@@ -125,6 +136,21 @@
                         <option :value="String(reg.id)" x-text="reg.name"></option>
                     </template>
                 </select>
+            </div>
+
+            {{-- 4. وصف المكان / المعلم القريب --}}
+            <div>
+                <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
+                    وصف المكان / المعلم القريب (اختياري)
+                </label>
+                <input
+                    type="text"
+                    maxlength="255"
+                    x-model="$store.ui.newStore.address"
+                    :disabled="$store.ui.newStore.submitting"
+                    placeholder="مثال: شارع الستين، بجانب مسجد..."
+                    class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus:outline-none focus:border-primary disabled:opacity-60"
+                >
             </div>
 
             {{-- Footer Buttons: 70% Primary | 30% Secondary --}}

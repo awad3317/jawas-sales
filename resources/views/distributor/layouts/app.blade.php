@@ -34,11 +34,14 @@
     @php
         $distributorCssPath = public_path('assets/css/distributor.css');
         $jawasApiJsPath = public_path('js/jawas-api.js');
+        $jawasOfflineJsPath = public_path('js/jawas-offline.js');
         $distributorCssVersion = is_file($distributorCssPath) ? filemtime($distributorCssPath) : time();
         $jawasApiJsVersion = is_file($jawasApiJsPath) ? filemtime($jawasApiJsPath) : time();
+        $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
+    <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
         <script>
             if (window.JawasApi) {
@@ -64,6 +67,135 @@
             @include('distributor.partials.add-store-modal', [
                 'regions' => $regions ?? ['المكلا', 'فوه', 'الشحر', 'الديس'],
             ])
+
+            {{-- Offline Outbox Inspector & Sync Bottom Sheet Modal --}}
+            <div
+                x-cloak
+                x-show="$store.ui.outboxModalOpen"
+                class="fixed inset-0 z-50 flex items-end justify-center"
+                aria-modal="true"
+                role="dialog"
+            >
+                <div
+                    x-show="$store.ui.outboxModalOpen"
+                    x-transition:enter="transition-opacity ease-out duration-200"
+                    x-transition:enter-start="opacity-0"
+                    x-transition:enter-end="opacity-100"
+                    x-transition:leave="transition-opacity ease-in duration-150"
+                    x-transition:leave-start="opacity-100"
+                    x-transition:leave-end="opacity-0"
+                    @click="$store.ui.outboxModalOpen = false"
+                    class="fixed inset-0 bg-black/50"
+                ></div>
+
+                <div
+                    x-show="$store.ui.outboxModalOpen"
+                    x-transition:enter="transition ease-out duration-250 transform"
+                    x-transition:enter-start="translate-y-full"
+                    x-transition:enter-end="translate-y-0"
+                    x-transition:leave="transition ease-in duration-200 transform"
+                    x-transition:leave-start="translate-y-0"
+                    x-transition:leave-end="translate-y-full"
+                    class="relative z-10 w-full max-w-[430px] max-h-[82vh] flex flex-col bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-2xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline px-5 pt-3 pb-6"
+                >
+                    <div class="w-11 h-1.5 rounded-full bg-light-outline dark:bg-dark-outline mx-auto mb-3.5 shrink-0"></div>
+
+                    <div class="flex items-start justify-between gap-3 mb-3 shrink-0">
+                        <div>
+                            <h3 class="text-base font-extrabold text-light-on-surface dark:text-dark-on-surface">
+                                صندوق المزامنة المحلي
+                            </h3>
+                            <p class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                                العمليات المحفوظة على الجهاز بانتظار الإرسال للخادم
+                            </p>
+                        </div>
+
+                        <button
+                            type="button"
+                            @click="$store.ui.outboxModalOpen = false"
+                            class="w-8 h-8 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center hover:opacity-80 transition"
+                            aria-label="إغلاق"
+                        >
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <div class="flex-1 overflow-y-auto space-y-2.5 pr-0.5 mb-4">
+                        <div
+                            x-show="$store.ui.outboxItems.length === 0"
+                            class="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline p-5 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                        >
+                            ✓ لا توجد عمليات معلقة — جميع البيانات متزامنة مع الخادم.
+                        </div>
+
+                        <template x-for="item in $store.ui.outboxItems" :key="item.client_uuid">
+                            <div class="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline p-3 space-y-2">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <div class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant" x-text="$store.ui.outboxEntityLabel(item.entity_type)"></div>
+                                        <div class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface truncate" x-text="$store.ui.outboxItemTitle(item)"></div>
+                                    </div>
+
+                                    <span
+                                        class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold shrink-0"
+                                        :class="item.status === 'failed'
+                                            ? 'bg-light-danger-bg dark:bg-dark-danger-bg text-light-danger-text dark:text-dark-danger-text'
+                                            : 'bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text'"
+                                        x-text="item.status === 'failed' ? 'فشل التحقق (422)' : 'بانتظار المزامنة'"
+                                    ></span>
+                                </div>
+
+                                <div
+                                    x-show="item.error_message"
+                                    class="rounded-lg bg-light-danger-bg dark:bg-dark-danger-bg border border-danger/50 px-2.5 py-1.5 text-[11px] font-bold text-light-danger-text dark:text-dark-danger-text"
+                                    x-text="item.error_message"
+                                ></div>
+
+                                <div class="flex items-center justify-end gap-2 pt-1">
+                                    <button
+                                        type="button"
+                                        x-show="item.status === 'failed'"
+                                        @click="$store.ui.retryOutboxItem(item.client_uuid)"
+                                        :disabled="$store.ui.syncingOutbox || !$store.ui.isOnline"
+                                        class="px-3 py-1 rounded-lg bg-primary text-on-primary text-xs font-bold disabled:opacity-50"
+                                    >
+                                        إعادة المحاولة
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="$store.ui.discardOutboxItem(item.client_uuid)"
+                                        :disabled="$store.ui.syncingOutbox"
+                                        class="px-3 py-1 rounded-lg bg-light-danger-bg dark:bg-dark-danger-bg text-light-danger-text dark:text-dark-danger-text text-xs font-bold hover:opacity-90 transition disabled:opacity-50"
+                                    >
+                                        حذف / تجاهل
+                                    </button>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <div class="flex items-center gap-2.5 shrink-0">
+                        <button
+                            type="button"
+                            @click="$store.ui.syncOutboxNow()"
+                            :disabled="$store.ui.syncingOutbox || $store.ui.outboxPendingCount === 0 || !$store.ui.isOnline"
+                            class="w-[70%] h-11 rounded-xl bg-primary text-on-primary text-sm font-extrabold shadow-sm hover:opacity-95 transition disabled:opacity-50"
+                        >
+                            <span x-show="!$store.ui.syncingOutbox">مزامنة العمليات المعلقة الآن</span>
+                            <span x-cloak x-show="$store.ui.syncingOutbox">جاري المزامنة...</span>
+                        </button>
+                        <button
+                            type="button"
+                            @click="$store.ui.outboxModalOpen = false"
+                            class="w-[30%] h-11 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-sm font-bold"
+                        >
+                            إغلاق
+                        </button>
+                    </div>
+                </div>
+            </div>
         @endunless
 
         @stack('modals')
@@ -111,14 +243,52 @@
                 });
             }
 
-            function normalizeArabicSearch(text) {
-                return String(text || '')
+            function toWesternDigits(text) {
+                if (window.JawasApi && typeof window.JawasApi.toWesternDigits === 'function') {
+                    return window.JawasApi.toWesternDigits(text);
+                }
+                return String(text == null ? '' : text);
+            }
+
+            /**
+             * Normalize Arabic text & numerals for instant client-side search (name, sku, address, phone).
+             */
+            function normalizeArabicText(text) {
+                return toWesternDigits(text)
                     .trim()
-                    .replace(/^(بقالة|سوبر\s*ماركت|تموينات|محلات|متجر)\s+/u, '')
+                    .replace(/[\u064B-\u065F\u0670]/g, '')
                     .replace(/[أإآ]/g, 'ا')
                     .replace(/ة/g, 'ه')
+                    .replace(/ى/g, 'ي')
                     .replace(/\s+/g, ' ')
                     .toLowerCase();
+            }
+
+            function normalizeCustomerDuplicateKey(text) {
+                return normalizeArabicText(text)
+                    .replace(/^(بقاله|سوبر\s*ماركت|تموينات|محلات|متجر)\s+/u, '');
+            }
+
+            function formatStockArabic(totalBaseUnits, unitsPerCarton, largeName, smallName) {
+                var base = Math.max(0, parseInt(totalBaseUnits, 10) || 0);
+                var upc = Math.max(1, parseInt(unitsPerCarton, 10) || 1);
+                var lName = largeName || 'كرتون';
+                var sName = smallName || 'باكت';
+
+                if (base === 0) {
+                    return '0 ' + lName;
+                }
+
+                var cartons = Math.floor(base / upc);
+                var packets = base % upc;
+
+                if (cartons > 0 && packets > 0) {
+                    return cartons + ' ' + lName + ' و ' + packets + ' ' + sName;
+                }
+                if (cartons > 0) {
+                    return cartons + ' ' + lName;
+                }
+                return packets + ' ' + sName;
             }
 
             document.addEventListener('alpine:init', function () {
@@ -128,12 +298,17 @@
                     drawerOpen: false,
                     addStoreOpen: false,
                     paymentModalOpen: false,
+                    outboxModalOpen: false,
                     isDark: document.documentElement.classList.contains('dark'),
+                    isOnline: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
                     hasApiSession: Boolean(window.JawasApi && window.JawasApi.getToken()),
                     bootstrapLoaded: Boolean(cachedSnap),
                     syncing: false,
+                    syncingOutbox: false,
                     loggingOut: false,
                     lastSyncTime: window.JawasApi ? window.JawasApi.getLastSyncLabel() : 'الآن',
+
+                    outboxItems: [],
 
                     distributor: cachedSnap ? cachedSnap.distributor : null,
                     settlementCycle: cachedSnap ? cachedSnap.settlement_cycle : null,
@@ -154,8 +329,9 @@
                     newStore: {
                         client_uuid: window.JawasApi ? window.JawasApi.generateUuid() : '',
                         name: '',
-                        phone: '',
+                        phone_local: '',
                         region_id: '',
+                        address: '',
                         submitting: false,
                         errorMessage: ''
                     },
@@ -163,9 +339,40 @@
                     init: function () {
                         var self = this;
 
+                        window.addEventListener('online', function () {
+                            self.isOnline = true;
+                        });
+
+                        window.addEventListener('offline', function () {
+                            self.isOnline = false;
+                        });
+
                         window.addEventListener('jawas:bootstrap-updated', function (e) {
                             self.applyBootstrap(e.detail);
                         });
+
+                        window.addEventListener('jawas:outbox-changed', function () {
+                            self.reloadOutbox();
+                        });
+
+                        window.addEventListener('jawas:outbox-sync-start', function () {
+                            self.syncingOutbox = true;
+                        });
+
+                        window.addEventListener('jawas:outbox-synced', function (e) {
+                            self.syncingOutbox = false;
+                            self.reloadOutbox();
+                            var detail = (e && e.detail) || {};
+                            if (detail.synced > 0 && detail.failed > 0) {
+                                self.notify('تمت مزامنة ' + detail.synced + ' عملية، وتعذرت ' + detail.failed + ' عملية (يرجى مراجعتها).', 'warning');
+                            } else if (detail.synced > 0) {
+                                self.notify('تمت مزامنة ' + detail.synced + ' عملية معلقة مع الخادم بنجاح ✓', 'success');
+                            } else if (detail.failed > 0) {
+                                self.notify('توجد ' + detail.failed + ' عملية مرفوضة في صندوق المزامنة تحتاج للمراجعة.', 'danger');
+                            }
+                        });
+
+                        this.reloadOutbox();
 
                         if (this.regions.length > 0 && !this.newStore.region_id) {
                             this.newStore.region_id = String(
@@ -176,6 +383,156 @@
                         if (window.JawasApi && window.JawasApi.getToken() && window.location.pathname !== window.JawasApi.LOGIN_PATH) {
                             this.refreshData(true);
                         }
+                    },
+
+                    reloadOutbox: function () {
+                        var self = this;
+                        if (!window.JawasOffline) {
+                            return Promise.resolve([]);
+                        }
+                        return window.JawasOffline.getAll().then(function (items) {
+                            self.outboxItems = Array.isArray(items) ? items : [];
+                            return self.outboxItems;
+                        });
+                    },
+
+                    get outboxTotalCount() {
+                        return this.outboxItems.length;
+                    },
+
+                    get outboxPendingCount() {
+                        return this.outboxItems.filter(function (i) {
+                            return i.status === 'pending';
+                        }).length;
+                    },
+
+                    get outboxFailedCount() {
+                        return this.outboxItems.filter(function (i) {
+                            return i.status === 'failed';
+                        }).length;
+                    },
+
+                    get offlineCustomers() {
+                        var existingUuids = {};
+                        this.customers.forEach(function (c) {
+                            if (c && c.client_uuid && !c.pending_sync && !c.sync_failed) {
+                                existingUuids[c.client_uuid] = true;
+                            }
+                        });
+
+                        return this.outboxItems
+                            .filter(function (item) {
+                                return item.entity_type === 'customer' && !existingUuids[item.client_uuid];
+                            })
+                            .map(function (item) {
+                                var p = item.payload || {};
+                                var localPh = (item.meta && item.meta.phone_local) ||
+                                    (window.JawasApi ? window.JawasApi.formatLocalPhone(p.phone) : '');
+                                return {
+                                    id: 'offline_' + item.client_uuid,
+                                    client_uuid: item.client_uuid,
+                                    name: p.name || 'بقالة جديدة',
+                                    phone: p.phone || null,
+                                    phone_local: localPh || null,
+                                    region_id: p.region_id,
+                                    address: p.address || null,
+                                    current_balance: '0.00',
+                                    credit_limit: '0.00',
+                                    last_transaction_at: null,
+                                    pending_sync: item.status === 'pending',
+                                    sync_failed: item.status === 'failed',
+                                    sync_error: item.error_message || null
+                                };
+                            });
+                    },
+
+                    get mergedCustomers() {
+                        var serverOnly = this.customers.filter(function (c) {
+                            return !c.pending_sync && !c.sync_failed;
+                        });
+                        return this.offlineCustomers.concat(serverOnly);
+                    },
+
+                    outboxEntityLabel: function (entityType) {
+                        var labels = {
+                            customer: 'إضافة بقالة جديدة',
+                            custody: 'استلام عهدة بضاعة',
+                            invoice: 'فاتورة بيع',
+                            payment: 'سند تحصيل دفعة'
+                        };
+                        return labels[entityType] || entityType;
+                    },
+
+                    outboxItemTitle: function (item) {
+                        if (item.meta && item.meta.title) {
+                            return item.meta.title;
+                        }
+                        if (item.payload && item.payload.name) {
+                            return item.payload.name;
+                        }
+                        if (item.payload && item.payload.paper_invoice_number) {
+                            return 'فاتورة ورقية #' + item.payload.paper_invoice_number;
+                        }
+                        return item.client_uuid;
+                    },
+
+                    handleOutboxBadgeTap: function () {
+                        if (this.outboxFailedCount > 0 || !this.isOnline) {
+                            this.outboxModalOpen = true;
+                            return;
+                        }
+                        this.outboxModalOpen = true;
+                        if (this.outboxPendingCount > 0 && this.isOnline) {
+                            this.syncOutboxNow();
+                        }
+                    },
+
+                    syncOutboxNow: function () {
+                        var self = this;
+                        if (!window.JawasOffline) {
+                            return Promise.resolve();
+                        }
+                        if (!this.isOnline) {
+                            this.notify('الجهاز غير متصل بالإنترنت حالياً.', 'warning');
+                            return Promise.resolve();
+                        }
+                        this.syncingOutbox = true;
+                        return window.JawasOffline.syncOutbox().then(function (summary) {
+                            self.syncingOutbox = false;
+                            return self.reloadOutbox().then(function () {
+                                if (self.outboxItems.length === 0) {
+                                    self.outboxModalOpen = false;
+                                }
+                                return summary;
+                            });
+                        });
+                    },
+
+                    retryOutboxItem: function (clientUuid) {
+                        var self = this;
+                        if (!window.JawasOffline) {
+                            return;
+                        }
+                        this.syncingOutbox = true;
+                        window.JawasOffline.retryItem(clientUuid).then(function () {
+                            self.syncingOutbox = false;
+                            self.reloadOutbox();
+                        });
+                    },
+
+                    discardOutboxItem: function (clientUuid) {
+                        var self = this;
+                        if (!window.JawasOffline) {
+                            return;
+                        }
+                        window.JawasOffline.remove(clientUuid).then(function () {
+                            self.reloadOutbox().then(function () {
+                                self.notify('تم حذف العملية من صندوق المزامنة المحلي.', 'warning');
+                                if (self.outboxItems.length === 0) {
+                                    self.outboxModalOpen = false;
+                                }
+                            });
+                        });
                     },
 
                     applyBootstrap: function (data) {
@@ -198,6 +555,54 @@
                             this.newStore.region_id = String(
                                 (this.distributor && this.distributor.region_id) || this.regions[0].id
                             );
+                        }
+                    },
+
+                    applyOptimisticCustodyStock: function (displayItems) {
+                        var self = this;
+                        var updatedStocks = this.vanStocks.map(function (s) {
+                            return Object.assign({}, s);
+                        });
+
+                        (displayItems || []).forEach(function (item) {
+                            var prod = self.productById(item.product_id);
+                            var upc = Math.max(1, Number((prod && prod.units_per_carton) || item.units_per_carton_snapshot || 1));
+                            var lName = (prod && prod.large_unit_name) || 'كرتون';
+                            var sName = (prod && prod.small_unit_name) || 'باكت';
+                            var addedBase = Math.max(0, Number(item.total_base_units) || 0);
+
+                            var existing = updatedStocks.find(function (st) {
+                                return Number(st.product_id) === Number(item.product_id);
+                            });
+
+                            if (existing) {
+                                var nextBase = (Number(existing.quantity_base_units) || 0) + addedBase;
+                                existing.quantity_base_units = nextBase;
+                                existing.cartons = Math.floor(nextBase / upc);
+                                existing.packets = nextBase % upc;
+                                existing.formatted = formatStockArabic(nextBase, upc, lName, sName);
+                            } else {
+                                updatedStocks.push({
+                                    id: 'offline_stock_' + item.product_id,
+                                    product_id: Number(item.product_id),
+                                    product_name: (prod && prod.name) || item.product_name || ('صنف #' + item.product_id),
+                                    quantity_base_units: addedBase,
+                                    cartons: Math.floor(addedBase / upc),
+                                    packets: addedBase % upc,
+                                    formatted: formatStockArabic(addedBase, upc, lName, sName),
+                                    updated_at: new Date().toISOString()
+                                });
+                            }
+                        });
+
+                        this.vanStocks = updatedStocks;
+
+                        if (window.JawasApi) {
+                            var snap = window.JawasApi.getBootstrap();
+                            if (snap) {
+                                snap.van_stocks = updatedStocks;
+                                window.JawasApi.setBootstrap(snap);
+                            }
                         }
                     },
 
@@ -254,6 +659,26 @@
                         }) || null;
                     },
 
+                    localPhone: function (customerOrPhone) {
+                        if (!customerOrPhone) {
+                            return '';
+                        }
+                        if (typeof customerOrPhone === 'object') {
+                            if (customerOrPhone.phone_local) {
+                                return String(customerOrPhone.phone_local);
+                            }
+                            if (customerOrPhone.phone) {
+                                return window.JawasApi
+                                    ? window.JawasApi.formatLocalPhone(customerOrPhone.phone)
+                                    : String(customerOrPhone.phone);
+                            }
+                            return '';
+                        }
+                        return window.JawasApi
+                            ? window.JawasApi.formatLocalPhone(customerOrPhone)
+                            : String(customerOrPhone);
+                    },
+
                     notify: function (message, tone) {
                         var self = this;
                         if (this.toast.timer) {
@@ -264,7 +689,7 @@
                         this.toast.show = true;
                         this.toast.timer = setTimeout(function () {
                             self.toast.show = false;
-                        }, 3400);
+                        }, 3600);
                     },
 
                     showPhase3Notice: function () {
@@ -285,16 +710,32 @@
                         if (!window.JawasApi || !window.JawasApi.getToken()) {
                             return Promise.resolve();
                         }
+
+                        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                            if (!silent) {
+                                this.notify('أنت في وضع عدم الاتصال — يتم عرض البيانات المحفوظة على الجهاز.', 'warning');
+                            }
+                            return Promise.resolve();
+                        }
+
                         this.syncing = true;
-                        return window.JawasApi.refreshBootstrap().then(function (res) {
+
+                        var preSync = window.JawasOffline
+                            ? window.JawasOffline.syncOutbox()
+                            : Promise.resolve();
+
+                        return preSync.then(function () {
+                            return window.JawasApi.refreshBootstrap();
+                        }).then(function (res) {
                             self.syncing = false;
-                            if (res.ok && res.data) {
+                            self.reloadOutbox();
+                            if (res && res.ok && res.data) {
                                 self.applyBootstrap(res.data);
                                 if (!silent) {
                                     self.drawerOpen = false;
-                                    self.notify('تم تحديث البيانات من الخادم بنجاح ✓', 'success');
+                                    self.notify('تمت المزامنة وتحديث البيانات من الخادم بنجاح ✓', 'success');
                                 }
-                            } else if (!silent && res.status !== 401) {
+                            } else if (!silent && res && res.status !== 401) {
                                 self.notify(res.message || 'تعذر تحديث البيانات حالياً.', 'warning');
                             }
                             return res;
@@ -322,30 +763,43 @@
                         this.addStoreOpen = true;
                     },
 
+                    onNewStorePhoneInput: function (event) {
+                        var rawVal = event && event.target ? event.target.value : this.newStore.phone_local;
+                        var sanitized = window.JawasApi
+                            ? window.JawasApi.sanitizeLocalPhoneInput(rawVal)
+                            : String(rawVal || '').replace(/[^0-9]/g, '').slice(0, 9);
+                        this.newStore.phone_local = sanitized;
+                        if (event && event.target && event.target.value !== sanitized) {
+                            event.target.value = sanitized;
+                        }
+                    },
+
                     get duplicateCustomerWarning() {
                         var rawName = (this.newStore.name || '').trim();
-                        var rawPhone = String(this.newStore.phone || '').replace(/[^0-9]/g, '');
+                        var rawPhone = String(this.newStore.phone_local || '').replace(/[^0-9]/g, '');
                         var regionId = Number(this.newStore.region_id) || 0;
 
                         if (rawName.length < 3 && rawPhone.length < 7) {
                             return '';
                         }
 
-                        var normTyped = normalizeArabicSearch(rawName);
+                        var normTyped = normalizeCustomerDuplicateKey(rawName);
 
-                        var match = this.customers.find(function (c) {
+                        var match = this.mergedCustomers.find(function (c) {
                             var sameRegion = !regionId || Number(c.region_id) === regionId;
                             if (!sameRegion) {
                                 return false;
                             }
 
-                            var existingPhone = String(c.phone || '').replace(/[^0-9]/g, '');
-                            if (rawPhone.length >= 7 && existingPhone && existingPhone.indexOf(rawPhone) !== -1) {
+                            var existingLocal = window.JawasApi
+                                ? window.JawasApi.formatLocalPhone(c.phone_local || c.phone || '')
+                                : String(c.phone || '').replace(/[^0-9]/g, '');
+                            if (rawPhone.length >= 7 && existingLocal && existingLocal.indexOf(rawPhone) !== -1) {
                                 return true;
                             }
 
                             if (normTyped.length >= 3) {
-                                var normExisting = normalizeArabicSearch(c.name);
+                                var normExisting = normalizeCustomerDuplicateKey(c.name);
                                 if (
                                     normExisting &&
                                     (normExisting.indexOf(normTyped) !== -1 || normTyped.indexOf(normExisting) !== -1)
@@ -371,40 +825,102 @@
                             this.newStore.errorMessage = 'اسم البقالة / العميل مطلوب.';
                             return;
                         }
+
+                        var cleanLocalPhone = window.JawasApi
+                            ? window.JawasApi.sanitizeLocalPhoneInput(this.newStore.phone_local)
+                            : String(this.newStore.phone_local || '').replace(/[^0-9]/g, '');
+                        this.newStore.phone_local = cleanLocalPhone;
+
+                        if (cleanLocalPhone !== '' && cleanLocalPhone.length !== 9) {
+                            this.newStore.errorMessage = 'رقم الهاتف يجب أن يتكون من 9 أرقام صحيحة.';
+                            return;
+                        }
+
                         if (!this.newStore.region_id) {
                             this.newStore.errorMessage = 'يرجى اختيار المنطقة / خط السير.';
                             return;
                         }
+
                         if (!this.newStore.client_uuid) {
                             this.newStore.client_uuid = window.JawasApi.generateUuid();
+                        }
+
+                        var cleanAddress = String(this.newStore.address || '').trim() || null;
+                        var normalizedPhone = cleanLocalPhone !== '' ? ('967' + cleanLocalPhone) : null;
+
+                        var payload = {
+                            client_uuid: this.newStore.client_uuid,
+                            name: name,
+                            phone: normalizedPhone,
+                            region_id: Number(this.newStore.region_id),
+                            address: cleanAddress,
+                            device_created_at: window.JawasApi.nowTimestamp()
+                        };
+
+                        function resetAndCloseModal() {
+                            self.newStore.client_uuid = window.JawasApi.generateUuid();
+                            self.newStore.name = '';
+                            self.newStore.phone_local = '';
+                            self.newStore.address = '';
+                            self.newStore.errorMessage = '';
+                            self.newStore.submitting = false;
+                            self.addStoreOpen = false;
+                        }
+
+                        function queueCustomerOffline() {
+                            var offlinePromise = window.JawasOffline
+                                ? window.JawasOffline.enqueue('customer', payload.client_uuid, payload, {
+                                    title: payload.name,
+                                    phone_local: cleanLocalPhone
+                                })
+                                : Promise.resolve();
+
+                            return offlinePromise.then(function () {
+                                var optimisticCustomer = {
+                                    id: 'offline_' + payload.client_uuid,
+                                    client_uuid: payload.client_uuid,
+                                    name: payload.name,
+                                    phone: payload.phone,
+                                    phone_local: cleanLocalPhone || null,
+                                    region_id: payload.region_id,
+                                    address: payload.address,
+                                    current_balance: '0.00',
+                                    credit_limit: '0.00',
+                                    last_transaction_at: null,
+                                    pending_sync: true
+                                };
+
+                                self.reloadOutbox();
+                                window.dispatchEvent(new CustomEvent('jawas:customer-saved', { detail: optimisticCustomer }));
+                                resetAndCloseModal();
+                                self.notify('تم حفظ البقالة محلياً — ستتم المزامنة تلقائياً عند عودة الإنترنت', 'warning');
+                            });
                         }
 
                         this.newStore.submitting = true;
                         this.newStore.errorMessage = '';
 
-                        window.JawasApi.createCustomer({
-                            client_uuid: this.newStore.client_uuid,
-                            name: name,
-                            phone: (this.newStore.phone || '').trim() || null,
-                            region_id: Number(this.newStore.region_id),
-                            device_created_at: window.JawasApi.nowTimestamp()
-                        }).then(function (res) {
+                        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                            queueCustomerOffline();
+                            return;
+                        }
+
+                        window.JawasApi.createCustomer(payload).then(function (res) {
+                            if (!res.ok && res.isNetworkError) {
+                                queueCustomerOffline();
+                                return;
+                            }
+
                             self.newStore.submitting = false;
 
                             if (!res.ok) {
+                                // Show strictly inside the modal's inline error banner (no duplicate top toast)
                                 self.newStore.errorMessage = res.message;
-                                self.notify(res.message, 'danger');
                                 return;
                             }
 
                             window.dispatchEvent(new CustomEvent('jawas:customer-saved', { detail: res.data }));
-
-                            self.newStore.client_uuid = window.JawasApi.generateUuid();
-                            self.newStore.name = '';
-                            self.newStore.phone = '';
-                            self.newStore.errorMessage = '';
-                            self.addStoreOpen = false;
-
+                            resetAndCloseModal();
                             self.notify(res.message || ('تمت إضافة "' + res.data.name + '" بنجاح ✓'), 'success');
                         });
                     },
@@ -483,13 +999,15 @@
                                     return;
                                 }
                                 self.apiReady = true;
-                                var idx = self.apiCustomers.findIndex(function (c) {
-                                    return Number(c.id) === Number(e.detail.id) || c.client_uuid === e.detail.client_uuid;
-                                });
-                                if (idx >= 0) {
-                                    self.apiCustomers.splice(idx, 1, e.detail);
-                                } else {
-                                    self.apiCustomers.unshift(e.detail);
+                                if (!e.detail.pending_sync) {
+                                    var idx = self.apiCustomers.findIndex(function (c) {
+                                        return Number(c.id) === Number(e.detail.id) || c.client_uuid === e.detail.client_uuid;
+                                    });
+                                    if (idx >= 0) {
+                                        self.apiCustomers.splice(idx, 1, e.detail);
+                                    } else {
+                                        self.apiCustomers.unshift(e.detail);
+                                    }
                                 }
                             });
 
@@ -530,6 +1048,10 @@
                             if (!window.JawasApi || !window.JawasApi.getToken()) {
                                 return;
                             }
+                            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                                this.apiReady = true;
+                                return;
+                            }
 
                             this.loadingCustomers = true;
                             window.JawasApi.getCustomers({
@@ -545,43 +1067,56 @@
                             });
                         },
 
+                        get combinedCustomers() {
+                            var offlineList = this.$store.ui.offlineCustomers || [];
+                            var syncedUuids = {};
+                            this.apiCustomers.forEach(function (c) {
+                                if (c && c.client_uuid && !c.pending_sync) {
+                                    syncedUuids[c.client_uuid] = true;
+                                }
+                            });
+                            var pendingOnly = offlineList.filter(function (oc) {
+                                return !syncedUuids[oc.client_uuid];
+                            });
+                            return pendingOnly.concat(
+                                this.apiCustomers.filter(function (c) {
+                                    return !c.pending_sync;
+                                })
+                            );
+                        },
+
                         get filteredApiCustomers() {
                             var self = this;
-                            var q = String(this.searchQuery || '').trim();
+                            var normQ = normalizeArabicText(this.searchQuery || '');
 
-                            return this.apiCustomers.filter(function (c) {
+                            return this.combinedCustomers.filter(function (c) {
                                 if (self.hasDebtOnly && (Number(c.current_balance) || 0) <= 0) {
                                     return false;
                                 }
                                 if (self.selectedRegionId && String(c.region_id) !== String(self.selectedRegionId)) {
                                     return false;
                                 }
-                                if (q !== '') {
-                                    var rName = self.$store.ui.regionNameById(c.region_id);
+                                if (normQ !== '') {
+                                    var rName = normalizeArabicText(self.$store.ui.regionNameById(c.region_id));
+                                    var cName = normalizeArabicText(c.name || '');
+                                    var cAddr = normalizeArabicText(c.address || '');
+                                    var cPhone = toWesternDigits(c.phone || '');
+                                    var cLocal = toWesternDigits(self.$store.ui.localPhone(c));
                                     return (
-                                        String(c.name || '').indexOf(q) !== -1 ||
-                                        String(c.phone || '').indexOf(q) !== -1 ||
-                                        rName.indexOf(q) !== -1
+                                        cName.indexOf(normQ) !== -1 ||
+                                        cAddr.indexOf(normQ) !== -1 ||
+                                        cPhone.indexOf(normQ) !== -1 ||
+                                        cLocal.indexOf(normQ) !== -1 ||
+                                        rName.indexOf(normQ) !== -1
                                     );
                                 }
                                 return true;
                             });
                         },
 
-                        storeUrl: function (id) {
+                        storeUrl: function (customer) {
+                            var id = typeof customer === 'object' ? customer.id : customer;
                             return this.statementBaseUrl + '/' + id;
-                        },
-
-                        formatLastTx: function (isoString) {
-                            if (!isoString) {
-                                return 'بدون حركات سابقة';
-                            }
-                            try {
-                                var d = new Date(isoString);
-                                return 'آخر حركة ' + d.toLocaleDateString('ar-YE');
-                            } catch (err) {
-                                return 'محدّث';
-                            }
                         },
 
                         formatMoney: formatMoney
@@ -654,14 +1189,57 @@
                                 }
                             });
 
+                            window.addEventListener('jawas:outbox-synced', function () {
+                                self.loadHistory();
+                            });
+
                             if (window.JawasApi && window.JawasApi.getToken()) {
                                 this.loadHistory();
                             }
                         },
 
+                        get offlineCustodies() {
+                            var syncedUuids = {};
+                            this.custodiesHistory.forEach(function (c) {
+                                if (c && c.client_uuid) {
+                                    syncedUuids[c.client_uuid] = true;
+                                }
+                            });
+
+                            return (this.$store.ui.outboxItems || [])
+                                .filter(function (item) {
+                                    return item.entity_type === 'custody' && !syncedUuids[item.client_uuid];
+                                })
+                                .map(function (item) {
+                                    var meta = item.meta || {};
+                                    var p = item.payload || {};
+                                    return {
+                                        id: 'offline_' + item.client_uuid,
+                                        client_uuid: item.client_uuid,
+                                        paper_invoice_number: meta.paper_invoice_number || p.paper_invoice_number || '—',
+                                        paper_invoice_total: meta.paper_invoice_total != null ? meta.paper_invoice_total : (p.paper_invoice_total || 0),
+                                        calculated_total: meta.calculated_total != null ? meta.calculated_total : (p.paper_invoice_total || 0),
+                                        difference_amount: meta.difference_amount || 0,
+                                        is_matched: Boolean(meta.is_matched),
+                                        device_created_at: meta.device_created_at || p.device_created_at || item.created_at,
+                                        items: Array.isArray(meta.items) ? meta.items : [],
+                                        pending_sync: item.status === 'pending',
+                                        sync_failed: item.status === 'failed',
+                                        sync_error: item.error_message || null
+                                    };
+                                });
+                        },
+
+                        get combinedCustodiesHistory() {
+                            return this.offlineCustodies.concat(this.custodiesHistory);
+                        },
+
                         loadHistory: function () {
                             var self = this;
                             if (!window.JawasApi || !window.JawasApi.getToken()) {
+                                return Promise.resolve();
+                            }
+                            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
                                 return Promise.resolve();
                             }
                             this.loadingHistory = true;
@@ -731,6 +1309,24 @@
                             return this.hasPaperTotal && this.selectedLines.length > 0 && this.absDifference < 0.01;
                         },
 
+                        resetCustodyForm: function () {
+                            this.clientUuid = window.JawasApi.generateUuid();
+                            this.invoiceNumber = '';
+                            this.paperTotal = '';
+                            this.lines.forEach(function (l) {
+                                l.cartons_qty = 0;
+                                l.small_units_qty = 0;
+                            });
+                            if (this.photoPreview) {
+                                try {
+                                    URL.revokeObjectURL(this.photoPreview);
+                                } catch (err) {}
+                            }
+                            this.photoFile = null;
+                            this.photoPreview = null;
+                            this.photoName = '';
+                        },
+
                         submitCustody: function () {
                             var self = this;
                             this.errorMessage = '';
@@ -738,31 +1334,34 @@
 
                             if (!String(this.invoiceNumber || '').trim()) {
                                 this.errorMessage = 'رقم الفاتورة الورقية مطلوب.';
-                                this.$store.ui.notify(this.errorMessage, 'warning');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
                                 return;
                             }
 
                             if (!this.hasPaperTotal || this.paperTotalNumber < 0) {
                                 this.errorMessage = 'يرجى إدخال إجمالي الفاتورة الورقية بشكل صحيح.';
-                                this.$store.ui.notify(this.errorMessage, 'warning');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
                                 return;
                             }
 
                             if (this.selectedLines.length === 0) {
                                 this.errorMessage = 'يجب إدخال كمية أكبر من صفر (كرتون أو وحدة صغرى) لصنف واحد على الأقل.';
-                                this.$store.ui.notify(this.errorMessage, 'warning');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
                                 return;
                             }
 
                             if (!this.photoFile) {
                                 this.errorMessage = 'تصوير الفاتورة الورقية إجباري قبل اعتماد العهدة.';
-                                this.$store.ui.notify(this.errorMessage, 'warning');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
                                 return;
                             }
 
                             if (!this.clientUuid) {
                                 this.clientUuid = window.JawasApi.generateUuid();
                             }
+
+                            var normalizedPaperNumber = toWesternDigits(String(this.invoiceNumber).trim());
+                            var deviceCreatedAt = window.JawasApi.nowTimestamp();
 
                             var itemsPayload = this.selectedLines.map(function (line) {
                                 return {
@@ -772,22 +1371,99 @@
                                 };
                             });
 
-                            var formData = new FormData();
-                            formData.append('client_uuid', this.clientUuid);
-                            formData.append('paper_invoice_number', String(this.invoiceNumber).trim());
-                            formData.append('paper_invoice_total', String(this.paperTotalNumber));
-                            formData.append('device_created_at', window.JawasApi.nowTimestamp());
-                            formData.append('items', JSON.stringify(itemsPayload));
-                            formData.append('paper_photo', this.photoFile);
+                            var displayItems = this.selectedLines.map(function (line, idx) {
+                                var cartons = Math.max(0, parseInt(line.cartons_qty, 10) || 0);
+                                var smallUnits = Math.max(0, parseInt(line.small_units_qty, 10) || 0);
+                                var upc = Math.max(1, Number(line.units_per_carton) || 1);
+                                return {
+                                    id: 'offline_citem_' + idx + '_' + line.product_id,
+                                    product_id: Number(line.product_id),
+                                    product_name: line.name,
+                                    cartons_qty: cartons,
+                                    small_units_qty: smallUnits,
+                                    units_per_carton_snapshot: upc,
+                                    total_base_units: (cartons * upc) + smallUnits,
+                                    line_total: self.lineTotal(line)
+                                };
+                            });
+
+                            var metaSnapshot = {
+                                title: 'عهدة فاتورة #' + normalizedPaperNumber,
+                                paper_invoice_number: normalizedPaperNumber,
+                                paper_invoice_total: this.paperTotalNumber,
+                                calculated_total: this.itemsTotal,
+                                difference_amount: this.difference,
+                                is_matched: this.isMatched,
+                                device_created_at: deviceCreatedAt,
+                                items: displayItems
+                            };
+
+                            function queueCustodyOffline() {
+                                if (!window.JawasOffline) {
+                                    self.submitting = false;
+                                    self.errorMessage = 'تعذر حفظ العهدة محلياً.';
+                                    return;
+                                }
+
+                                window.JawasOffline.fileToCompressedBase64(self.photoFile, 1280, 0.78)
+                                    .then(function (compressedBase64) {
+                                        var jsonPayload = {
+                                            client_uuid: self.clientUuid,
+                                            paper_invoice_number: normalizedPaperNumber,
+                                            paper_invoice_total: self.paperTotalNumber,
+                                            device_created_at: deviceCreatedAt,
+                                            paper_photo_base64: compressedBase64,
+                                            items: itemsPayload
+                                        };
+
+                                        return window.JawasOffline.enqueue('custody', self.clientUuid, jsonPayload, metaSnapshot);
+                                    })
+                                    .then(function () {
+                                        self.submitting = false;
+                                        self.$store.ui.applyOptimisticCustodyStock(displayItems);
+                                        self.$store.ui.reloadOutbox();
+                                        self.lastSubmittedCustody = Object.assign(
+                                            { id: 'offline_' + self.clientUuid, pending_sync: true },
+                                            metaSnapshot
+                                        );
+                                        self.resetCustodyForm();
+                                        self.$store.ui.notify(
+                                            'تم حفظ العهدة #' + normalizedPaperNumber + ' محلياً وتحديث جرد السيارة — ستتم المزامنة تلقائياً عند عودة الإنترنت',
+                                            'warning'
+                                        );
+                                    })
+                                    .catch(function () {
+                                        self.submitting = false;
+                                        self.errorMessage = 'تعذر ضغط وحفظ صورة الفاتورة محلياً.';
+                                    });
+                            }
 
                             this.submitting = true;
 
+                            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                                queueCustodyOffline();
+                                return;
+                            }
+
+                            var formData = new FormData();
+                            formData.append('client_uuid', this.clientUuid);
+                            formData.append('paper_invoice_number', normalizedPaperNumber);
+                            formData.append('paper_invoice_total', String(this.paperTotalNumber));
+                            formData.append('device_created_at', deviceCreatedAt);
+                            formData.append('items', JSON.stringify(itemsPayload));
+                            formData.append('paper_photo', this.photoFile);
+
                             window.JawasApi.createCustody(formData).then(function (res) {
+                                if (!res.ok && res.isNetworkError) {
+                                    queueCustodyOffline();
+                                    return;
+                                }
+
                                 self.submitting = false;
 
                                 if (!res.ok) {
                                     self.errorMessage = res.message;
-                                    self.$store.ui.notify(res.message, 'danger');
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
                                     return;
                                 }
 
@@ -805,23 +1481,7 @@
                                     );
                                 }
 
-                                // Rotate UUID for next custody and reset form
-                                self.clientUuid = window.JawasApi.generateUuid();
-                                self.invoiceNumber = '';
-                                self.paperTotal = '';
-                                self.lines.forEach(function (l) {
-                                    l.cartons_qty = 0;
-                                    l.small_units_qty = 0;
-                                });
-                                if (self.photoPreview) {
-                                    try {
-                                        URL.revokeObjectURL(self.photoPreview);
-                                    } catch (err) {}
-                                }
-                                self.photoFile = null;
-                                self.photoPreview = null;
-                                self.photoName = '';
-
+                                self.resetCustodyForm();
                                 self.$store.ui.refreshData(true);
                                 self.loadHistory();
                             });
@@ -846,7 +1506,7 @@
                                 return '';
                             }
                             try {
-                                var d = new Date(isoStr);
+                                var d = new Date(String(isoStr).replace(' ', 'T'));
                                 return d.toLocaleString('ar-YE', {
                                     month: 'short',
                                     day: 'numeric',
@@ -889,9 +1549,15 @@
                         phase3Message: PHASE3_MSG,
 
                         get liveCustomer() {
-                            var id = Number(this.fallbackStore.id);
-                            return this.$store.ui.customers.find(function (c) {
-                                return Number(c.id) === id;
+                            var rawPathSegments = window.location.pathname.split('/');
+                            var lastSeg = decodeURIComponent(rawPathSegments[rawPathSegments.length - 1] || '');
+                            var fallbackId = this.fallbackStore.id;
+
+                            return this.$store.ui.mergedCustomers.find(function (c) {
+                                if (lastSeg && String(c.id) === lastSeg) {
+                                    return true;
+                                }
+                                return Number(c.id) === Number(fallbackId);
                             }) || null;
                         },
 
@@ -899,8 +1565,32 @@
                             return this.liveCustomer ? this.liveCustomer.name : this.fallbackStore.name;
                         },
 
-                        get customerPhone() {
-                            return this.liveCustomer ? (this.liveCustomer.phone || '—') : this.fallbackStore.phone;
+                        get customerPhoneLocal() {
+                            var target = this.liveCustomer || this.fallbackStore;
+                            var local = this.$store.ui.localPhone(target);
+                            return local || '—';
+                        },
+
+                        get customerWhatsappPhone() {
+                            var raw = this.liveCustomer ? this.liveCustomer.phone : this.fallbackStore.phone;
+                            if (!raw) {
+                                return '';
+                            }
+                            return (window.JawasApi ? window.JawasApi.normalizeYemeniPhone(raw) : raw) || '';
+                        },
+
+                        get customerRegionLabel() {
+                            if (this.liveCustomer) {
+                                return this.$store.ui.regionNameById(this.liveCustomer.region_id);
+                            }
+                            return this.fallbackStore.region || '';
+                        },
+
+                        get customerAddress() {
+                            if (this.liveCustomer) {
+                                return this.liveCustomer.address || '';
+                            }
+                            return this.fallbackStore.address || '';
                         },
 
                         get balance() {
@@ -918,7 +1608,7 @@
                         },
 
                         shareWhatsApp: function () {
-                            var phone = String(this.customerPhone || '').replace(/[^0-9]/g, '');
+                            var phone = String(this.customerWhatsappPhone || '').replace(/[^0-9]/g, '');
                             var msg =
                                 'كشف حساب — شركة جواس\n' +
                                 'العميل: ' + this.customerName + '\n' +
@@ -946,39 +1636,134 @@
                 });
 
                 Alpine.data('posScreen', function (config) {
-                    function buildPosProducts(apiProducts, apiVanStocks, apiCategories, fallbackProducts) {
-                        if (!Array.isArray(apiProducts) || apiProducts.length === 0) {
-                            return fallbackProducts || [];
+                    function buildPosCategories(apiCategories, fallbackCategories) {
+                        if (Array.isArray(apiCategories) && apiCategories.length > 0) {
+                            return apiCategories.map(function (c) {
+                                return {
+                                    id: String(c.id),
+                                    name: c.name
+                                };
+                            });
                         }
 
-                        return apiProducts.map(function (p, index) {
-                            var cat = (apiCategories || []).find(function (c) {
-                                return Number(c.id) === Number(p.category_id);
+                        return (fallbackCategories || [])
+                            .filter(function (name) {
+                                return name !== 'الكل';
+                            })
+                            .map(function (name) {
+                                return {
+                                    id: String(name),
+                                    name: String(name)
+                                };
                             });
-                            var stock = (apiVanStocks || []).find(function (s) {
-                                return Number(s.product_id) === Number(p.id);
+                    }
+
+                    function buildPosProducts(apiProducts, apiVanStocks, apiCategories, fallbackProducts, previousSelectionMap) {
+                        var prevMap = previousSelectionMap || {};
+
+                        if (!Array.isArray(apiProducts) || apiProducts.length === 0) {
+                            return (fallbackProducts || []).map(function (fp, index) {
+                                var prev = prevMap[fp.id] || null;
+                                var availBase = fp.available_base_units != null ? Number(fp.available_base_units) : 48;
+                                return {
+                                    id: fp.id,
+                                    sku: fp.sku || ('SKU-' + fp.id),
+                                    name: fp.name,
+                                    norm_search: normalizeArabicText((fp.name || '') + ' ' + (fp.sku || '')),
+                                    category_id: String(fp.category || 'الكل'),
+                                    category_name: fp.category || 'الكل',
+                                    available_base_units: availBase,
+                                    units_per_carton: Math.max(1, Number(fp.units_per_carton) || 12),
+                                    stock_badge: fp.stock_badge || 'متوفر',
+                                    large_unit_name: fp.large_unit_name || 'كرتون',
+                                    small_unit_name: fp.small_unit_name || 'باكت',
+                                    carton_price: Number(fp.carton_price) || 0,
+                                    small_unit_price: Number(fp.small_unit_price != null ? fp.small_unit_price : fp.packet_price) || 0,
+                                    has_clearance: Boolean(fp.has_clearance),
+                                    clearance_price: Number(fp.clearance_price) || 0,
+                                    clearance_label: fp.clearance_label || '',
+                                    is_top_seller: fp.is_top_seller !== undefined ? Boolean(fp.is_top_seller) : index < 12,
+                                    cartons_qty: prev ? prev.cartons_qty : (Number(fp.cartons_qty) || 0),
+                                    small_units_qty: prev ? prev.small_units_qty : (Number(fp.small_units_qty) || 0),
+                                    use_clearance: prev ? prev.use_clearance : Boolean(fp.use_clearance)
+                                };
                             });
-                            var discount = Array.isArray(p.clearance_discounts) && p.clearance_discounts.length > 0
-                                ? p.clearance_discounts[0]
-                                : null;
+                        }
+
+                        var stockByProduct = {};
+                        (apiVanStocks || []).forEach(function (s) {
+                            stockByProduct[Number(s.product_id)] = s;
+                        });
+
+                        var catById = {};
+                        (apiCategories || []).forEach(function (c) {
+                            catById[Number(c.id)] = c;
+                        });
+
+                        // Identify top frequent / stocked products (up to 15 items)
+                        var rankedIds = apiProducts
+                            .slice()
+                            .sort(function (a, b) {
+                                var sa = stockByProduct[Number(a.id)] ? (Number(stockByProduct[Number(a.id)].quantity_base_units) || 0) : 0;
+                                var sb = stockByProduct[Number(b.id)] ? (Number(stockByProduct[Number(b.id)].quantity_base_units) || 0) : 0;
+                                if (sb !== sa) {
+                                    return sb - sa;
+                                }
+                                return Number(a.id) - Number(b.id);
+                            })
+                            .slice(0, 15)
+                            .map(function (p) {
+                                return Number(p.id);
+                            });
+
+                        var topSet = {};
+                        rankedIds.forEach(function (id) {
+                            topSet[id] = true;
+                        });
+
+                        return apiProducts.map(function (p) {
+                            var cat = catById[Number(p.category_id)] || null;
+                            var stock = stockByProduct[Number(p.id)] || null;
+                            var upc = Math.max(1, Number(p.units_per_carton) || 1);
+                            var availBase = stock ? Math.max(0, Number(stock.quantity_base_units) || 0) : 0;
+                            var largeName = p.large_unit_name || 'كرتون';
+                            var smallName = p.small_unit_name || 'باكت';
+
+                            var activeDiscounts = Array.isArray(p.clearance_discounts)
+                                ? p.clearance_discounts.filter(function (d) {
+                                    return d && (d.remaining_base_units === undefined || Number(d.remaining_base_units) > 0);
+                                })
+                                : [];
+                            var discount = activeDiscounts.length > 0 ? activeDiscounts[0] : null;
+                            var prev = prevMap[p.id] || null;
+                            var prevCartons = prev ? prev.cartons_qty : 0;
 
                             return {
                                 id: p.id,
+                                sku: p.sku || '',
                                 name: p.name,
-                                category: cat ? cat.name : 'الكل',
-                                stock_badge: stock ? ('باقي ' + stock.formatted) : ('0 ' + (p.large_unit_name || 'كرتون')),
-                                large_unit_name: p.large_unit_name || 'كرتون',
-                                small_unit_name: p.small_unit_name || 'باكت',
+                                norm_search: normalizeArabicText((p.name || '') + ' ' + (p.sku || '')),
+                                category_id: String(p.category_id || ''),
+                                category_name: cat ? cat.name : 'أصناف عامة',
+                                available_base_units: availBase,
+                                units_per_carton: upc,
+                                stock_badge: availBase > 0
+                                    ? (stock && stock.formatted ? stock.formatted : formatStockArabic(availBase, upc, largeName, smallName))
+                                    : 'نفد (0)',
+                                large_unit_name: largeName,
+                                small_unit_name: smallName,
                                 carton_price: Number(p.carton_price) || 0,
-                                packet_price: Number(p.small_unit_price) || 0,
+                                small_unit_price: Number(p.small_unit_price) || 0,
                                 has_clearance: Boolean(discount),
                                 clearance_price: discount ? (Number(discount.clearance_carton_price) || 0) : 0,
+                                clearance_remaining_base_units: discount ? (Number(discount.remaining_base_units) || 0) : 0,
                                 clearance_label: discount
-                                    ? ('تطبيق سعر التصفية (' + formatMoney(discount.clearance_carton_price) + ' ر.ي)')
+                                    ? ('تطبيق سعر التصفية (' + formatMoney(discount.clearance_carton_price) + ' ر.ي / ' + largeName + ')')
                                     : '',
-                                unit: 'carton',
-                                use_clearance: false,
-                                qty: index === 0 ? 1 : 0
+                                is_top_seller: Boolean(topSet[Number(p.id)]),
+                                cartons_qty: prevCartons,
+                                small_units_qty: prev ? prev.small_units_qty : 0,
+                                use_clearance: Boolean(discount && prev && prev.use_clearance && prevCartons > 0)
                             };
                         });
                     }
@@ -986,17 +1771,20 @@
                     var snap = window.JawasApi ? window.JawasApi.getBootstrap() : null;
 
                     return {
-                        stores: snap && Array.isArray(snap.customers) && snap.customers.length > 0
-                            ? snap.customers
-                            : (config.stores || []),
-                        selectedStoreId: config.activeStoreId || 1,
-                        activeCategory: 'الكل',
+                        fallbackStores: config.stores || [],
+                        selectedStoreId: String(config.activeStoreId || 1),
+                        inVanOnly: true,
+                        quickTab: 'all',
+                        activeCategoryId: 'all',
                         searchQuery: '',
+                        expandedProductId: null,
+                        categoryPills: buildPosCategories(snap ? snap.categories : [], config.categories),
                         products: buildPosProducts(
                             snap ? snap.products : [],
                             snap ? snap.van_stocks : [],
                             snap ? snap.categories : [],
-                            config.products
+                            config.products,
+                            null
                         ),
                         paymentMode: 'cash',
                         paidAmount: 0,
@@ -1004,88 +1792,292 @@
 
                         init: function () {
                             var self = this;
+
+                            // Ensure selectedStoreId points to an existing customer when live customers exist
+                            this.ensureValidSelectedStore();
                             this.paidAmount = this.cartTotal;
 
                             window.addEventListener('jawas:bootstrap-updated', function (e) {
                                 if (!e.detail) {
                                     return;
                                 }
-                                if (Array.isArray(e.detail.customers) && e.detail.customers.length > 0) {
-                                    self.stores = e.detail.customers;
-                                }
+                                var prevMap = {};
+                                self.products.forEach(function (p) {
+                                    prevMap[p.id] = {
+                                        cartons_qty: self.cartonsQty(p),
+                                        small_units_qty: self.smallUnitsQty(p),
+                                        use_clearance: Boolean(p.use_clearance)
+                                    };
+                                });
+
+                                self.categoryPills = buildPosCategories(e.detail.categories, config.categories);
                                 if (Array.isArray(e.detail.products) && e.detail.products.length > 0) {
                                     self.products = buildPosProducts(
                                         e.detail.products,
                                         e.detail.van_stocks,
                                         e.detail.categories,
-                                        config.products
+                                        config.products,
+                                        prevMap
                                     );
                                     self.syncPaidWithMode();
                                 }
+                                self.ensureValidSelectedStore();
                             });
 
                             window.addEventListener('jawas:customer-saved', function (e) {
-                                if (e.detail) {
-                                    self.stores.unshift(e.detail);
-                                    self.selectedStoreId = e.detail.id;
+                                if (e.detail && e.detail.id !== undefined) {
+                                    self.selectedStoreId = String(e.detail.id);
                                 }
                             });
                         },
 
-                        get filteredProducts() {
-                            var self = this;
-                            var q = (this.searchQuery || '').trim();
-                            return this.products.filter(function (product) {
-                                if (self.activeCategory !== 'الكل' && product.category !== self.activeCategory) {
-                                    return false;
-                                }
-                                if (q !== '' && product.name.indexOf(q) === -1) {
-                                    return false;
-                                }
-                                return true;
-                            });
+                        get stores() {
+                            var live = this.$store.ui.mergedCustomers;
+                            return Array.isArray(live) && live.length > 0 ? live : this.fallbackStores;
                         },
 
-                        unitPrice: function (product) {
-                            if (product.unit === 'packet') {
-                                return Number(product.packet_price) || 0;
+                        ensureValidSelectedStore: function () {
+                            var list = this.stores;
+                            if (!Array.isArray(list) || list.length === 0) {
+                                return;
                             }
-                            if (product.has_clearance && product.use_clearance) {
+                            var target = String(this.selectedStoreId);
+                            var exists = list.some(function (s) {
+                                return String(s.id) === target;
+                            });
+                            if (!exists) {
+                                this.selectedStoreId = String(list[0].id);
+                            }
+                        },
+
+                        get selectedStore() {
+                            var target = String(this.selectedStoreId);
+                            return this.stores.find(function (s) {
+                                return String(s.id) === target;
+                            }) || this.stores[0] || null;
+                        },
+
+                        get selectedStoreMetaLabel() {
+                            var st = this.selectedStore;
+                            if (!st) {
+                                return '';
+                            }
+                            var region = st.region || this.$store.ui.regionNameById(st.region_id);
+                            var parts = [];
+                            if (region && region !== 'غير محدد') {
+                                parts.push(region);
+                            }
+                            if (st.address) {
+                                parts.push(st.address);
+                            }
+                            return parts.join(' • ');
+                        },
+
+                        get selectedStorePhoneLocal() {
+                            return this.$store.ui.localPhone(this.selectedStore);
+                        },
+
+                        storeOptionLabel: function (store) {
+                            var localPh = this.$store.ui.localPhone(store);
+                            var suffix = localPh ? (' (' + localPh + ')') : '';
+                            var syncTag = store.pending_sync ? ' [بانتظار المزامنة]' : '';
+                            return store.name + suffix + syncTag;
+                        },
+
+                        clearSearch: function () {
+                            this.searchQuery = '';
+                        },
+
+                        selectQuickTab: function (tab) {
+                            this.quickTab = tab;
+                            if (tab !== 'all') {
+                                this.activeCategoryId = 'all';
+                            }
+                        },
+
+                        selectCategory: function (catId) {
+                            this.quickTab = 'all';
+                            this.activeCategoryId = String(catId);
+                        },
+
+                        toggleAccordion: function (productId) {
+                            this.expandedProductId = this.expandedProductId === productId ? null : productId;
+                        },
+
+                        cartonsQty: function (product) {
+                            return Math.max(0, parseInt(product.cartons_qty, 10) || 0);
+                        },
+
+                        smallUnitsQty: function (product) {
+                            return Math.max(0, parseInt(product.small_units_qty, 10) || 0);
+                        },
+
+                        isProductSelected: function (product) {
+                            return (this.cartonsQty(product) + this.smallUnitsQty(product)) > 0;
+                        },
+
+                        requestedBaseUnits: function (product) {
+                            return (this.cartonsQty(product) * (Number(product.units_per_carton) || 1)) + this.smallUnitsQty(product);
+                        },
+
+                        exceedsVanStock: function (product) {
+                            return this.requestedBaseUnits(product) > (Number(product.available_base_units) || 0);
+                        },
+
+                        canIncrementCarton: function (product) {
+                            var upc = Math.max(1, Number(product.units_per_carton) || 1);
+                            return (this.requestedBaseUnits(product) + upc) <= (Number(product.available_base_units) || 0);
+                        },
+
+                        canIncrementSmall: function (product) {
+                            return (this.requestedBaseUnits(product) + 1) <= (Number(product.available_base_units) || 0);
+                        },
+
+                        selectionSummaryBadge: function (product) {
+                            var c = this.cartonsQty(product);
+                            var s = this.smallUnitsQty(product);
+                            var parts = [];
+                            if (c > 0) {
+                                parts.push(c + ' ' + product.large_unit_name);
+                            }
+                            if (s > 0) {
+                                parts.push(s + ' ' + product.small_unit_name);
+                            }
+                            return parts.join(' + ');
+                        },
+
+                        effectiveCartonPrice: function (product) {
+                            if (product.has_clearance && product.use_clearance && this.cartonsQty(product) > 0) {
                                 return Number(product.clearance_price) || 0;
                             }
                             return Number(product.carton_price) || 0;
                         },
 
-                        setUnit: function (product, unit) {
-                            product.unit = unit;
-                            if (unit === 'packet') {
+                        lineTotal: function (product) {
+                            var cTotal = this.cartonsQty(product) * this.effectiveCartonPrice(product);
+                            var sTotal = this.smallUnitsQty(product) * (Number(product.small_unit_price) || 0);
+                            return Math.round((cTotal + sTotal) * 100) / 100;
+                        },
+
+                        incrementCarton: function (product) {
+                            if (!this.canIncrementCarton(product)) {
+                                this.$store.ui.notify('الكمية المطلوبة تتجاوز مخزون السيارة المتاح (' + product.stock_badge + ')', 'warning');
+                                return;
+                            }
+                            product.cartons_qty = this.cartonsQty(product) + 1;
+                            this.syncPaidWithMode();
+                        },
+
+                        decrementCarton: function (product) {
+                            var next = Math.max(0, this.cartonsQty(product) - 1);
+                            product.cartons_qty = next;
+                            if (next === 0) {
                                 product.use_clearance = false;
                             }
                             this.syncPaidWithMode();
                         },
 
-                        toggleClearance: function (product) {
-                            product.use_clearance = !product.use_clearance;
-                            if (product.use_clearance) {
-                                product.unit = 'carton';
+                        onCartonInput: function (product) {
+                            var parsed = Math.max(0, parseInt(toWesternDigits(product.cartons_qty), 10) || 0);
+                            product.cartons_qty = parsed;
+                            if (parsed === 0) {
+                                product.use_clearance = false;
                             }
                             this.syncPaidWithMode();
                         },
 
-                        increment: function (product) {
-                            product.qty = (Number(product.qty) || 0) + 1;
+                        incrementSmall: function (product) {
+                            if (!this.canIncrementSmall(product)) {
+                                this.$store.ui.notify('الكمية المطلوبة تتجاوز مخزون السيارة المتاح (' + product.stock_badge + ')', 'warning');
+                                return;
+                            }
+                            product.small_units_qty = this.smallUnitsQty(product) + 1;
                             this.syncPaidWithMode();
                         },
 
-                        decrement: function (product) {
-                            product.qty = Math.max(0, (Number(product.qty) || 0) - 1);
+                        decrementSmall: function (product) {
+                            product.small_units_qty = Math.max(0, this.smallUnitsQty(product) - 1);
                             this.syncPaidWithMode();
+                        },
+
+                        onSmallInput: function (product) {
+                            product.small_units_qty = Math.max(0, parseInt(toWesternDigits(product.small_units_qty), 10) || 0);
+                            this.syncPaidWithMode();
+                        },
+
+                        clearProductSelection: function (product) {
+                            product.cartons_qty = 0;
+                            product.small_units_qty = 0;
+                            product.use_clearance = false;
+                            this.syncPaidWithMode();
+                        },
+
+                        toggleClearance: function (product) {
+                            if (!product.has_clearance) {
+                                return;
+                            }
+                            if (this.cartonsQty(product) <= 0) {
+                                product.use_clearance = false;
+                                this.$store.ui.notify('سعر التصفية يطبق على الكراتين فقط — أضف كرتوناً واحداً على الأقل أولاً.', 'warning');
+                                return;
+                            }
+                            product.use_clearance = !product.use_clearance;
+                            this.syncPaidWithMode();
+                        },
+
+                        get selectedItemsCount() {
+                            var self = this;
+                            return this.products.filter(function (p) {
+                                return self.isProductSelected(p);
+                            }).length;
+                        },
+
+                        get hasAnyStockOverflow() {
+                            var self = this;
+                            return this.products.some(function (p) {
+                                return self.exceedsVanStock(p);
+                            });
+                        },
+
+                        get filteredProducts() {
+                            var self = this;
+                            var normQ = normalizeArabicText(this.searchQuery || '');
+
+                            return this.products.filter(function (product) {
+                                if (self.quickTab === 'cart') {
+                                    if (!self.isProductSelected(product)) {
+                                        return false;
+                                    }
+                                    if (normQ !== '' && product.norm_search.indexOf(normQ) === -1) {
+                                        return false;
+                                    }
+                                    return true;
+                                }
+
+                                if (self.inVanOnly && (Number(product.available_base_units) || 0) <= 0 && !self.isProductSelected(product)) {
+                                    return false;
+                                }
+
+                                if (self.quickTab === 'top' && !product.is_top_seller) {
+                                    return false;
+                                }
+
+                                if (self.activeCategoryId !== 'all' && String(product.category_id) !== String(self.activeCategoryId)) {
+                                    return false;
+                                }
+
+                                if (normQ !== '' && product.norm_search.indexOf(normQ) === -1) {
+                                    return false;
+                                }
+
+                                return true;
+                            });
                         },
 
                         get cartTotal() {
                             var self = this;
                             return this.products.reduce(function (sum, product) {
-                                return sum + (Number(product.qty) || 0) * self.unitPrice(product);
+                                return Math.round((sum + self.lineTotal(product)) * 100) / 100;
                             }, 0);
                         },
 
@@ -1119,10 +2111,14 @@
 
                         get remainingCredit() {
                             var paid = Math.max(0, Number(this.paidAmount) || 0);
-                            return Math.max(0, this.cartTotal - paid);
+                            return Math.max(0, Math.round((this.cartTotal - paid) * 100) / 100);
                         },
 
                         submitInvoice: function () {
+                            if (this.hasAnyStockOverflow) {
+                                this.$store.ui.notify('توجد أصناف تتجاوز الكمية المتوفرة في السيارة — يرجى تعديلها أولاً.', 'danger');
+                                return;
+                            }
                             this.$store.ui.showPhase3Notice();
                         },
 

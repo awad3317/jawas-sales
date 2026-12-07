@@ -9,6 +9,78 @@
     var HOME_PATH = '/app';
     var API_BASE = '/api/v1/distributor';
 
+    var ARABIC_INDIC = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+    var EASTERN_ARABIC = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+
+    function toWesternDigits(value) {
+        var str = String(value == null ? '' : value);
+        for (var i = 0; i < 10; i++) {
+            str = str.split(ARABIC_INDIC[i]).join(String(i));
+            str = str.split(EASTERN_ARABIC[i]).join(String(i));
+        }
+        return str;
+    }
+
+    /**
+     * Sanitize pasted/typed Yemeni phone input into at most 9 local digits (strips +967, 00967, 967, or leading 0).
+     */
+    function sanitizeLocalPhoneInput(raw) {
+        var digits = toWesternDigits(raw).replace(/[^0-9]/g, '');
+        if (!digits) {
+            return '';
+        }
+        if (digits.indexOf('00967') === 0 && digits.length > 5) {
+            digits = digits.slice(5);
+        } else if (digits.indexOf('967') === 0 && digits.length >= 11) {
+            digits = digits.slice(3);
+        } else if (digits.charAt(0) === '0' && digits.length >= 10) {
+            digits = digits.slice(1);
+        }
+        return digits.slice(0, 9);
+    }
+
+    /**
+     * Normalize a Yemeni phone string to 967XXXXXXXXX when 9 valid local digits exist.
+     */
+    function normalizeYemeniPhone(raw) {
+        var trimmed = toWesternDigits(raw).trim();
+        if (!trimmed) {
+            return null;
+        }
+        var cleaned = trimmed.replace(/[\s\-\+\(\)\.]+/g, '');
+        if (!cleaned) {
+            return null;
+        }
+        if (!/^\d+$/.test(cleaned)) {
+            return cleaned;
+        }
+        if (cleaned.length === 14 && cleaned.indexOf('00967') === 0) {
+            cleaned = cleaned.slice(5);
+        } else if (cleaned.length === 12 && cleaned.indexOf('967') === 0) {
+            cleaned = cleaned.slice(3);
+        } else if (cleaned.length === 10 && cleaned.charAt(0) === '0') {
+            cleaned = cleaned.slice(1);
+        }
+        if (cleaned.length === 9) {
+            return '967' + cleaned;
+        }
+        return cleaned;
+    }
+
+    /**
+     * Format stored 967XXXXXXXXX phone into 9-digit local phone for UI display.
+     */
+    function formatLocalPhone(phone) {
+        if (!phone) {
+            return '';
+        }
+        var norm = normalizeYemeniPhone(phone) || String(phone).trim();
+        if (norm.length === 12 && norm.indexOf('967') === 0) {
+            return norm.slice(3);
+        }
+        return norm;
+    }
+
     function safeGet(key) {
         try {
             return window.localStorage.getItem(key);
@@ -241,6 +313,7 @@
 
                 return {
                     ok: response.ok && (!json || json.success !== false),
+                    isNetworkError: false,
                     status: response.status,
                     payload: json,
                     data: json && json.data !== undefined ? json.data : null,
@@ -254,6 +327,7 @@
         }).catch(function () {
             return {
                 ok: false,
+                isNetworkError: true,
                 status: 0,
                 payload: null,
                 data: null,
@@ -274,11 +348,13 @@
     }
 
     function login(phone, password) {
+        var normalizedPhone = normalizeYemeniPhone(phone) || String(phone || '').trim();
+
         return request('/auth/login', {
             method: 'POST',
             skipAuthRedirect: true,
             body: {
-                phone: String(phone || '').trim(),
+                phone: normalizedPhone,
                 password: String(password || ''),
                 device_id: getDeviceId()
             }
@@ -357,16 +433,20 @@
         return request('/custodies', { method: 'GET' });
     }
 
-    function createCustody(formData) {
+    function createCustody(formDataOrJson) {
         return request('/custodies', {
             method: 'POST',
-            body: formData
+            body: formDataOrJson
         });
     }
 
     window.JawasApi = {
         LOGIN_PATH: LOGIN_PATH,
         HOME_PATH: HOME_PATH,
+        toWesternDigits: toWesternDigits,
+        sanitizeLocalPhoneInput: sanitizeLocalPhoneInput,
+        normalizeYemeniPhone: normalizeYemeniPhone,
+        formatLocalPhone: formatLocalPhone,
         getToken: getToken,
         setToken: setToken,
         clearAuth: clearAuth,

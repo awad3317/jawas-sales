@@ -34,7 +34,6 @@
         <div class="bg-brand-header text-on-brand-header rounded-b-xl p-4 pb-5 shadow-md">
             <div class="flex items-start justify-between gap-3 mb-4">
                 <div class="flex items-center gap-3">
-                    {{-- White Square Badge (storefront icon) --}}
                     <div class="w-11 h-11 rounded-xl bg-white text-brand-header flex items-center justify-center shadow-sm shrink-0">
                         <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M3 9.5L4.5 4h15L21 9.5M3 9.5a2.5 2.5 0 005 0 2.5 2.5 0 005 0 2.5 2.5 0 005 0 2.5 2.5 0 003 0M5 12v8h14v-8M9 20v-5h6v5" />
@@ -76,16 +75,27 @@
                 </div>
             </div>
 
-            {{-- Distributor Pill Card --}}
-            <div class="bg-white/12 border border-white/15 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
-                <div>
-                    <div class="text-sm font-bold text-white">{{ $distributor['name'] ?? 'أحمد باوزير' }}</div>
-                    <div class="flex items-center gap-1.5 text-xs text-emerald-100 mt-0.5">
-                        <span class="w-2 h-2 rounded-full bg-success inline-block animate-pulse"></span>
-                        <span>متصل • آخر مزامنة <span x-text="$store.ui.lastSyncTime">10:30 ص</span></span>
+            {{-- Live Distributor Pill Card --}}
+            <div class="bg-white/12 border border-white/15 rounded-xl px-3.5 py-2.5 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="text-sm font-bold text-white truncate" x-text="$store.ui.distributorName">
+                            {{ $distributor['name'] ?? 'أحمد باوزير' }}
+                        </div>
+                        <div class="flex items-center gap-1.5 text-xs text-emerald-100 mt-0.5">
+                            <span class="w-2 h-2 rounded-full bg-success inline-block animate-pulse"></span>
+                            <span>آخر تحديث: <span x-text="$store.ui.lastSyncTime">الآن</span></span>
+                        </div>
                     </div>
+
+                    <span
+                        class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full shrink-0"
+                        :class="$store.ui.hasOpenCycle ? 'bg-success text-on-success' : 'bg-warning text-on-warning'"
+                        x-text="$store.ui.hasOpenCycle ? 'الدورة مفتوحة' : 'لا توجد دورة'"
+                    >
+                        الدورة مفتوحة
+                    </span>
                 </div>
-                <span class="text-[11px] font-semibold bg-white/15 px-2 py-0.5 rounded-full">موزع ميداني</span>
             </div>
         </div>
 
@@ -97,6 +107,19 @@
                     الإجراءات الرئيسية
                 </div>
                 <nav class="space-y-1">
+                    {{-- الرئيسية / العملاء --}}
+                    <a
+                        href="{{ route('distributor.home') }}"
+                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition"
+                    >
+                        <span class="w-9 h-9 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-primary dark:text-dark-success-text flex items-center justify-center shrink-0">
+                            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l9-9 9 9M5 10v10h5v-6h4v6h5V10" />
+                            </svg>
+                        </span>
+                        <span class="flex-1">دفتر البقالات والعملاء</span>
+                    </a>
+
                     {{-- 1. استلام عهدة (بضاعة جديدة) --}}
                     <a
                         href="{{ route('distributor.custody') }}"
@@ -137,37 +160,19 @@
                         <span class="flex-1">فواتير الفترة الحالية</span>
                     </a>
 
-                    {{-- 4. ملخص التصفية --}}
+                    {{-- 4. تحديث البيانات الآن --}}
                     <button
                         type="button"
-                        @click="$store.ui.drawerOpen = false; $store.ui.notify('ملخص التصفية: الكاش 85,000 ر.ي • الآجل 140,000 ر.ي • المتبقي 24 كرتون', 'success')"
-                        class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-right hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition"
-                    >
-                        <span class="w-9 h-9 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high flex items-center justify-center shrink-0">
-                            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                            </svg>
-                        </span>
-                        <span class="flex-1">ملخص التصفية</span>
-                    </button>
-
-                    {{-- 5. مزامنة البيانات الآن + amber badge 3 --}}
-                    <button
-                        type="button"
-                        @click="$store.ui.syncNow()"
-                        class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-right hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition"
+                        @click="$store.ui.refreshData(false)"
+                        :disabled="$store.ui.syncing"
+                        class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-right hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition disabled:opacity-60"
                     >
                         <span class="w-9 h-9 rounded-lg bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text flex items-center justify-center shrink-0">
-                            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <svg :class="$store.ui.syncing ? 'animate-spin' : ''" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                             </svg>
                         </span>
-                        <span class="flex-1">مزامنة البيانات الآن</span>
-                        <span
-                            x-show="$store.ui.unsyncedCount > 0"
-                            x-text="$store.ui.unsyncedCount"
-                            class="min-w-[24px] h-6 px-2 rounded-full bg-warning text-on-warning text-xs font-extrabold flex items-center justify-center"
-                        >3</span>
+                        <span class="flex-1" x-text="$store.ui.syncing ? 'جاري تحديث البيانات...' : 'تحديث البيانات'">تحديث البيانات</span>
                     </button>
                 </nav>
             </div>
@@ -180,10 +185,10 @@
                     إدارة البيانات
                 </div>
                 <nav class="space-y-1">
-                    {{-- 6. إعدادات طابعة البلوتوث (RawBT) --}}
+                    {{-- إعدادات طابعة البلوتوث (RawBT) --}}
                     <button
                         type="button"
-                        @click="$store.ui.drawerOpen = false; $store.ui.notify('طابعة البلوتوث (RawBT) متصلة وجاهزة للطباعة الحرارية 80mm ✓', 'success')"
+                        @click="$store.ui.drawerOpen = false; $store.ui.notify('طابعة البلوتوث (RawBT) جاهزة للطباعة الحرارية 80mm ✓', 'success')"
                         class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-right hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition"
                     >
                         <span class="w-9 h-9 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high flex items-center justify-center shrink-0">
@@ -194,18 +199,19 @@
                         <span class="flex-1">إعدادات طابعة البلوتوث (RawBT)</span>
                     </button>
 
-                    {{-- 7. تسجيل الخروج (danger text) --}}
+                    {{-- تسجيل الخروج (Live API Logout) --}}
                     <button
                         type="button"
-                        @click="$store.ui.drawerOpen = false; $store.ui.notify('تنبيه: تأكد من مزامنة العمليات المعلقة قبل تسجيل الخروج', 'warning')"
-                        class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-right text-light-danger-text dark:text-dark-danger-text hover:bg-light-danger-bg dark:hover:bg-dark-danger-bg transition"
+                        @click="$store.ui.logout()"
+                        :disabled="$store.ui.loggingOut"
+                        class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-right text-light-danger-text dark:text-dark-danger-text hover:bg-light-danger-bg dark:hover:bg-dark-danger-bg transition disabled:opacity-60"
                     >
                         <span class="w-9 h-9 rounded-lg bg-light-danger-bg dark:bg-dark-danger-bg text-light-danger-text dark:text-dark-danger-text flex items-center justify-center shrink-0">
                             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                             </svg>
                         </span>
-                        <span class="flex-1">تسجيل الخروج</span>
+                        <span class="flex-1" x-text="$store.ui.loggingOut ? 'جاري تسجيل الخروج...' : 'تسجيل الخروج'">تسجيل الخروج</span>
                     </button>
                 </nav>
             </div>

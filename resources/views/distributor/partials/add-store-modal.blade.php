@@ -1,4 +1,4 @@
-{{-- Screen 3: Add New Grocery Store Bottom Sheet Modal --}}
+{{-- Screen 3: Add New Grocery Store Bottom Sheet Modal (Wired to POST /api/v1/distributor/customers) --}}
 <div
     x-cloak
     x-show="$store.ui.addStoreOpen"
@@ -34,9 +34,8 @@
         <div class="w-11 h-1.5 rounded-full bg-light-outline dark:bg-dark-outline mx-auto mb-4"></div>
 
         {{-- Sheet Header --}}
-        <div class="flex items-start justify-between gap-3 mb-5">
+        <div class="flex items-start justify-between gap-3 mb-4">
             <div class="flex items-center gap-3">
-                {{-- person_add Badge --}}
                 <div class="w-11 h-11 rounded-xl bg-light-success-bg dark:bg-dark-success-bg text-primary dark:text-dark-success-text flex items-center justify-center shrink-0">
                     <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
@@ -47,7 +46,7 @@
                 <div>
                     <h3 class="text-base font-bold text-light-on-surface dark:text-dark-on-surface">إضافة بقالة جديدة</h3>
                     <p class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-                        أدخل بيانات البقالة (يعمل بدون إنترنت)
+                        حفظ مباشر مع حماية عدم التكرار (client_uuid)
                     </p>
                 </div>
             </div>
@@ -64,6 +63,22 @@
             </button>
         </div>
 
+        {{-- API Validation Error Alert --}}
+        <div
+            x-cloak
+            x-show="$store.ui.newStore.errorMessage !== ''"
+            class="mb-3 rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger px-3.5 py-2.5 text-xs font-bold text-light-danger-text dark:text-dark-danger-text"
+            x-text="$store.ui.newStore.errorMessage"
+        ></div>
+
+        {{-- Soft Duplicate Warning (Non-blocking) --}}
+        <div
+            x-cloak
+            x-show="$store.ui.duplicateCustomerWarning !== ''"
+            class="mb-3 rounded-xl bg-light-warning-bg dark:bg-dark-warning-bg border border-warning px-3.5 py-2.5 text-xs font-bold text-light-warning-text dark:text-dark-warning-text"
+            x-text="$store.ui.duplicateCustomerWarning"
+        ></div>
+
         {{-- Form Inputs --}}
         <form @submit.prevent="$store.ui.submitNewStore()" class="space-y-4">
             {{-- 1. اسم البقالة / العميل --}}
@@ -74,37 +89,41 @@
                 <input
                     type="text"
                     x-model="$store.ui.newStore.name"
+                    :disabled="$store.ui.newStore.submitting"
                     placeholder="أدخل اسم البقالة"
-                    class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus:outline-none focus:border-primary"
+                    class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus:outline-none focus:border-primary disabled:opacity-60"
                 >
             </div>
 
             {{-- 2. رقم الهاتف / واتساب --}}
             <div>
                 <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
-                    رقم الهاتف / واتساب
+                    رقم الهاتف / واتساب (اختياري)
                 </label>
                 <input
                     type="tel"
                     dir="ltr"
                     x-model="$store.ui.newStore.phone"
+                    :disabled="$store.ui.newStore.submitting"
                     placeholder="967770000000"
-                    class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm text-left font-medium text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus:outline-none focus:border-primary"
+                    class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm text-left font-medium text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus:outline-none focus:border-primary disabled:opacity-60"
                 >
             </div>
 
-            {{-- 3. المنطقة / خط السير --}}
+            {{-- 3. المنطقة / خط السير (Live Regions from Bootstrap) --}}
             <div>
                 <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
                     المنطقة / خط السير
                 </label>
                 <select
-                    x-model="$store.ui.newStore.region"
-                    class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm font-medium text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary"
+                    x-model="$store.ui.newStore.region_id"
+                    :disabled="$store.ui.newStore.submitting"
+                    class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm font-medium text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary disabled:opacity-60"
                 >
-                    @foreach (($regions ?? ['المكلا', 'فوه', 'الشحر', 'الديس']) as $region)
-                        <option value="{{ $region }}">{{ $region }}</option>
-                    @endforeach
+                    <option value="">اختر المنطقة</option>
+                    <template x-for="reg in $store.ui.regions" :key="reg.id">
+                        <option :value="String(reg.id)" x-text="reg.name"></option>
+                    </template>
                 </select>
             </div>
 
@@ -112,14 +131,17 @@
             <div class="flex items-center gap-2.5 pt-2">
                 <button
                     type="submit"
-                    class="w-[70%] h-12 rounded-xl bg-primary text-on-primary text-sm font-bold shadow-sm hover:opacity-95 active:scale-[0.99] transition"
+                    :disabled="$store.ui.newStore.submitting"
+                    class="w-[70%] h-12 rounded-xl bg-primary text-on-primary text-sm font-bold shadow-sm hover:opacity-95 active:scale-[0.99] transition disabled:opacity-60"
                 >
-                    + إضافة بقالة
+                    <span x-show="!$store.ui.newStore.submitting">+ إضافة بقالة</span>
+                    <span x-cloak x-show="$store.ui.newStore.submitting">جاري الحفظ...</span>
                 </button>
                 <button
                     type="button"
                     @click="$store.ui.addStoreOpen = false"
-                    class="w-[30%] h-12 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-sm font-bold hover:opacity-90 transition"
+                    :disabled="$store.ui.newStore.submitting"
+                    class="w-[30%] h-12 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-sm font-bold hover:opacity-90 transition disabled:opacity-60"
                 >
                     إلغاء
                 </button>

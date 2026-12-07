@@ -1,12 +1,14 @@
-const CACHE_NAME = 'jawas-distributor-pwa-v1';
+const CACHE_NAME = 'jawas-distributor-pwa-v2';
 
 const PRECACHE_URLS = [
   '/app',
+  '/app/login',
   '/app/statement/1',
   '/app/pos',
   '/app/custody',
   '/app/inventory',
   '/manifest.json',
+  '/js/jawas-api.js',
   '/assets/css/distributor.css',
   '/assets/js/alpine.min.js'
 ];
@@ -43,31 +45,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (url.pathname.startsWith('/api/')) {
+    return;
+  }
+
   const isStaticAsset =
     url.pathname.startsWith('/assets/') ||
+    url.pathname.startsWith('/js/') ||
     url.pathname === '/manifest.json' ||
     url.pathname === '/favicon.ico';
 
   if (isStaticAsset) {
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        if (cached) {
-          return cached;
-        }
-
-        return fetch(request).then((response) => {
-          if (response && response.status === 200) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-          }
-          return response;
-        });
-      })
-    );
-    return;
-  }
-
-  if (url.pathname.startsWith('/app')) {
     event.respondWith(
       caches.match(request).then((cached) => {
         const networkFetch = fetch(request)
@@ -78,10 +66,25 @@ self.addEventListener('fetch', (event) => {
             }
             return response;
           })
-          .catch(() => cached || caches.match('/app'));
+          .catch(() => cached);
 
         return cached || networkFetch;
       })
+    );
+    return;
+  }
+
+  if (url.pathname.startsWith('/app')) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request).then((cached) => cached || caches.match('/app')))
     );
   }
 });

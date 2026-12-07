@@ -40,7 +40,7 @@
 
             <button
                 type="button"
-                @click="$store.ui.addStoreOpen = true"
+                @click="$store.ui.openAddStore()"
                 class="h-10 px-3.5 rounded-xl bg-warning text-on-warning text-xs font-extrabold shrink-0 hover:brightness-105 transition"
             >
                 + جديد
@@ -48,8 +48,12 @@
         </div>
     </header>
 
-    {{-- Search + Category Chips --}}
+    {{-- Phase 3 Notice + Search + Category Chips --}}
     <div class="px-4 pt-3 pb-2 space-y-2.5 bg-light-surface dark:bg-dark-surface">
+        <div class="rounded-xl bg-light-warning-bg dark:bg-dark-warning-bg border border-warning px-3.5 py-2 text-xs font-extrabold text-light-warning-text dark:text-dark-warning-text">
+            قيد التجهيز — سيتم ربط الفواتير والسندات في المرحلة القادمة
+        </div>
+
         <div class="relative">
             <input
                 type="search"
@@ -79,11 +83,10 @@
         </div>
     </div>
 
-    {{-- Product Cards (Scrollable above compact sticky bottom checkout panel) --}}
+    {{-- Product Cards --}}
     <main class="flex-1 px-4 pt-1 pb-48 space-y-3">
         <template x-for="product in filteredProducts" :key="product.id">
             <div class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-3.5 shadow-2xs space-y-3">
-                {{-- Title + Remaining Stock Badge --}}
                 <div class="flex items-start justify-between gap-2">
                     <h2 class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="product.name"></h2>
                     <span
@@ -92,7 +95,6 @@
                     ></span>
                 </div>
 
-                {{-- Unit Toggle: Carton vs Packet --}}
                 <div class="grid grid-cols-2 gap-2">
                     <button
                         type="button"
@@ -100,9 +102,9 @@
                         :class="product.unit === 'carton'
                             ? 'bg-primary/12 dark:bg-primary/25 border-primary text-primary dark:text-dark-success-text font-extrabold'
                             : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant font-semibold'"
-                        class="h-9 px-2.5 rounded-xl border text-xs transition flex items-center justify-center"
+                        class="h-9 px-2.5 rounded-xl border text-xs transition flex items-center justify-center tabular-nums"
                     >
-                        <span>كرتون — <span x-text="formatMoney(product.carton_price)"></span> ر.ي</span>
+                        <span><span x-text="product.large_unit_name || 'كرتون'"></span> — <span x-text="formatMoney(product.carton_price)"></span> ر.ي</span>
                     </button>
 
                     <button
@@ -111,13 +113,12 @@
                         :class="product.unit === 'packet'
                             ? 'bg-primary/12 dark:bg-primary/25 border-primary text-primary dark:text-dark-success-text font-extrabold'
                             : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant dark:border-dark-outline text-light-on-surface-variant dark:text-dark-on-surface-variant font-semibold'"
-                        class="h-9 px-2.5 rounded-xl border text-xs transition flex items-center justify-center"
+                        class="h-9 px-2.5 rounded-xl border text-xs transition flex items-center justify-center tabular-nums"
                     >
-                        <span>باكت — <span x-text="formatMoney(product.packet_price)"></span> ر.ي</span>
+                        <span><span x-text="product.small_unit_name || 'باكت'"></span> — <span x-text="formatMoney(product.packet_price)"></span> ر.ي</span>
                     </button>
                 </div>
 
-                {{-- Clearance Toggle (when available) --}}
                 <template x-if="product.has_clearance">
                     <button
                         type="button"
@@ -138,8 +139,7 @@
                     </button>
                 </template>
 
-                {{-- Quantity Stepper + Line Subtotal --}}
-                <div class="flex items-center justify-between pt-0.5">
+                <div class="flex items-center justify-between pt-0.5 tabular-nums">
                     <div class="flex items-center gap-2">
                         <button
                             type="button"
@@ -173,9 +173,8 @@
         </template>
     </main>
 
-    {{-- Compact Sticky Bottom Checkout Panel (Optimized for 390px viewports) --}}
-    <footer class="fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline dark:border-dark-outline px-3.5 py-2.5 shadow-2xl space-y-2">
-        {{-- Row 1 & Row 2 Compact: Live Total + [ كاش | آجل ] Toggle --}}
+    {{-- Compact Sticky Bottom Checkout Panel --}}
+    <footer class="fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline dark:border-dark-outline px-3.5 py-2.5 shadow-2xl space-y-2 tabular-nums">
         <div class="flex items-center justify-between gap-2">
             <div class="flex items-baseline gap-1.5">
                 <span class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">الإجمالي:</span>
@@ -207,7 +206,6 @@
             </div>
         </div>
 
-        {{-- Row 3: Partial Payment Input + Live Remaining Credit Badge --}}
         <div class="flex items-center gap-2">
             <div class="flex items-center gap-1.5 flex-1 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-xl px-2.5 h-9">
                 <label class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
@@ -228,7 +226,6 @@
             </div>
         </div>
 
-        {{-- CTA Button --}}
         <button
             type="button"
             @click="submitInvoice()"

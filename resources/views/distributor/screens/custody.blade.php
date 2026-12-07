@@ -10,26 +10,92 @@
     ]))"
     class="flex-1 flex flex-col min-h-screen"
 >
-    {{-- Top Bar --}}
-    <header class="sticky top-0 z-30 bg-brand-header text-on-brand-header px-4 py-3.5 shadow-md">
-        <div class="flex items-center gap-3">
-            <a
-                href="{{ route('distributor.home') }}"
-                class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 transition"
-                aria-label="رجوع"
-            >
-                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 5l7 7-7 7" />
-                </svg>
-            </a>
-            <div>
-                <h1 class="text-base font-extrabold leading-tight">استلام بضاعة (عهدة جديدة)</h1>
-                <p class="text-[11px] text-emerald-100/85 mt-0.5">مطابقة الفاتورة الورقية مع كميات التحميل</p>
+    {{-- Top Bar + Segmented Tabs (New Custody vs Custody History) --}}
+    <header class="sticky top-0 z-30 bg-brand-header text-on-brand-header px-4 pt-3.5 pb-3 shadow-md space-y-3">
+        <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-3 min-w-0">
+                <a
+                    href="{{ route('distributor.home') }}"
+                    class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 transition"
+                    aria-label="رجوع"
+                >
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 5l7 7-7 7" />
+                    </svg>
+                </a>
+                <div class="min-w-0">
+                    <h1 class="text-base font-extrabold leading-tight truncate">استلام بضاعة (عهدة جديدة)</h1>
+                    <p class="text-[11px] text-emerald-100/85 mt-0.5 truncate">مطابقة الفاتورة الورقية بالكرتون والوحدة الصغرى</p>
+                </div>
             </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-black/20">
+            <button
+                type="button"
+                @click="activeTab = 'receive'"
+                :class="activeTab === 'receive'
+                    ? 'bg-white text-brand-header shadow-sm'
+                    : 'text-emerald-100 hover:bg-white/10'"
+                class="h-9 rounded-lg text-xs font-extrabold transition"
+            >
+                استلام عهدة جديدة
+            </button>
+            <button
+                type="button"
+                @click="activeTab = 'history'; loadHistory();"
+                :class="activeTab === 'history'
+                    ? 'bg-white text-brand-header shadow-sm'
+                    : 'text-emerald-100 hover:bg-white/10'"
+                class="h-9 rounded-lg text-xs font-extrabold transition"
+            >
+                سجل العهد (<span class="tabular-nums" x-text="custodiesHistory.length">0</span>)
+            </button>
         </div>
     </header>
 
-    <main class="flex-1 px-4 pt-4 pb-36 space-y-4">
+    {{-- TAB 1: Receive New Custody --}}
+    <main x-show="activeTab === 'receive'" class="flex-1 px-4 pt-4 pb-44 space-y-4">
+        {{-- API / Validation Error Alert --}}
+        <div
+            x-cloak
+            x-show="errorMessage !== ''"
+            class="rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger px-3.5 py-3 text-xs font-extrabold text-light-danger-text dark:text-dark-danger-text"
+            x-text="errorMessage"
+        ></div>
+
+        {{-- Submission Confirmation Card --}}
+        <template x-if="lastSubmittedCustody">
+            <div
+                class="rounded-2xl border p-3.5 space-y-2"
+                :class="lastSubmittedCustody.is_matched
+                    ? 'bg-light-success-bg dark:bg-dark-success-bg border-success text-light-success-text dark:text-dark-success-text'
+                    : 'bg-light-warning-bg dark:bg-dark-warning-bg border-warning text-light-warning-text dark:text-dark-warning-text'"
+            >
+                <div class="flex items-center justify-between gap-2">
+                    <div class="text-xs font-extrabold">
+                        <span x-show="lastSubmittedCustody.is_matched">
+                            ✓ تم اعتماد العهدة #<span x-text="lastSubmittedCustody.paper_invoice_number"></span> — مطابقة للفاتورة الورقية
+                        </span>
+                        <span x-show="!lastSubmittedCustody.is_matched">
+                            ⚠ تم اعتماد العهدة #<span x-text="lastSubmittedCustody.paper_invoice_number"></span> — تم تسجيل فارق للمراجعة
+                        </span>
+                    </div>
+                    <button
+                        type="button"
+                        @click="activeTab = 'history'"
+                        class="text-[11px] font-extrabold underline shrink-0"
+                    >
+                        عرض السجل
+                    </button>
+                </div>
+                <div class="text-[11px] font-bold tabular-nums">
+                    إجمالي الورقية: <span x-text="formatMoney(lastSubmittedCustody.paper_invoice_total)"></span> ر.ي •
+                    المحسوب: <span x-text="formatMoney(lastSubmittedCustody.calculated_total)"></span> ر.ي
+                </div>
+            </div>
+        </template>
+
         {{-- Paper Invoice Card --}}
         <section class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-4 shadow-2xs space-y-3.5">
             <div class="grid grid-cols-2 gap-3">
@@ -40,7 +106,8 @@
                     <input
                         type="text"
                         x-model="invoiceNumber"
-                        :disabled="isLocked"
+                        :disabled="submitting"
+                        placeholder="مثال: INV-5001"
                         class="w-full h-11 px-3 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary disabled:opacity-60"
                     >
                 </div>
@@ -51,10 +118,13 @@
                     </label>
                     <input
                         type="number"
-                        inputmode="numeric"
+                        inputmode="decimal"
+                        min="0"
+                        step="any"
                         x-model="paperTotal"
-                        :disabled="isLocked"
-                        class="w-full h-11 px-3 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary disabled:opacity-60"
+                        :disabled="submitting"
+                        placeholder="0"
+                        class="w-full h-11 px-3 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary disabled:opacity-60"
                     >
                 </div>
             </div>
@@ -66,7 +136,7 @@
                     accept="image/*"
                     capture="environment"
                     @change="handlePhotoUpload($event)"
-                    :disabled="isLocked"
+                    :disabled="submitting"
                     class="sr-only"
                 >
                 <div class="rounded-xl border-2 border-dashed border-primary/50 dark:border-dark-success-text/40 bg-light-success-bg/50 dark:bg-dark-success-bg/30 p-3.5 text-center hover:border-primary transition">
@@ -109,50 +179,184 @@
             </label>
         </section>
 
-        {{-- Fast Bulk Quantity List --}}
+        {{-- Mixed-Unit Quantity List (Cartons + Small Units without auto-conversion) --}}
         <section class="space-y-2.5">
-            <h2 class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface px-1">
-                كميات الأصناف المستلمة
-            </h2>
+            <div class="flex items-center justify-between px-1">
+                <h2 class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface">
+                    كميات الأصناف المستلمة
+                </h2>
+                <span class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    أدخل الكميات كما في الفاتورة الورقية
+                </span>
+            </div>
 
-            <template x-for="item in items" :key="item.id">
-                <div class="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-3.5 shadow-2xs flex items-center justify-between gap-3">
-                    <div class="min-w-0">
-                        <div class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="item.name"></div>
-                        <div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-                            <span x-text="formatMoney(item.carton_price)"></span> ر.ي / كرتون
+            <template x-for="line in lines" :key="line.product_id">
+                <div class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-3.5 shadow-2xs space-y-3">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="line.name"></div>
+                            <div class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5 tabular-nums">
+                                <span x-text="formatMoney(line.carton_price)"></span> ر.ي / <span x-text="line.large_unit_name"></span>
+                                •
+                                <span x-text="formatMoney(line.small_unit_price)"></span> ر.ي / <span x-text="line.small_unit_name"></span>
+                            </div>
                         </div>
+
+                        <span
+                            x-show="lineTotal(line) > 0"
+                            class="px-2.5 py-0.5 rounded-lg bg-light-success-bg dark:bg-dark-success-bg text-light-success-text dark:text-dark-success-text text-xs font-extrabold tabular-nums shrink-0"
+                        >
+                            <span x-text="formatMoney(lineTotal(line))"></span> ر.ي
+                        </span>
                     </div>
 
-                    <div class="flex items-center gap-2 shrink-0">
-                        <input
-                            type="number"
-                            inputmode="numeric"
-                            min="0"
-                            x-model="item.qty"
-                            :disabled="isLocked"
-                            class="w-16 h-10 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-center text-base font-extrabold text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary disabled:opacity-60"
-                        >
-                        <span class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                            كرتون
-                        </span>
+                    {{-- Two Distinct Inputs: Large Unit (cartons_qty) + Small Unit (small_units_qty) --}}
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div class="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-3 py-1.5 flex items-center justify-between gap-2">
+                            <label class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant" x-text="line.large_unit_name">
+                                كرتون
+                            </label>
+                            <input
+                                type="number"
+                                inputmode="numeric"
+                                min="0"
+                                step="1"
+                                x-model="line.cartons_qty"
+                                :disabled="submitting"
+                                class="w-16 h-8 bg-transparent text-center text-base font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface focus:outline-none"
+                            >
+                        </div>
+
+                        <div class="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-3 py-1.5 flex items-center justify-between gap-2">
+                            <label class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant" x-text="line.small_unit_name">
+                                باكت
+                            </label>
+                            <input
+                                type="number"
+                                inputmode="numeric"
+                                min="0"
+                                step="1"
+                                x-model="line.small_units_qty"
+                                :disabled="submitting"
+                                class="w-16 h-8 bg-transparent text-center text-base font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface focus:outline-none"
+                            >
+                        </div>
                     </div>
                 </div>
             </template>
         </section>
+
+        {{-- Live Real-Time Comparison Box --}}
+        <section
+            x-show="selectedLines.length > 0 || hasPaperTotal"
+            class="rounded-2xl border p-3.5 space-y-1.5"
+            :class="isMatched
+                ? 'bg-light-success-bg dark:bg-dark-success-bg border-success text-light-success-text dark:text-dark-success-text'
+                : 'bg-light-warning-bg dark:bg-dark-warning-bg border-warning text-light-warning-text dark:text-dark-warning-text'"
+        >
+            <div class="text-xs font-extrabold">
+                <span x-show="isMatched">✓ مطابق للفاتورة الورقية</span>
+                <span x-show="!isMatched">
+                    يوجد فارق بمقدار <span class="tabular-nums" x-text="formatMoney(absDifference)"></span> ر.ي — سيتم تسجيل ملاحظة للمراجعة
+                </span>
+            </div>
+            <div class="text-[11px] font-semibold tabular-nums">
+                مجموع الأصناف المحسوب: <span x-text="formatMoney(itemsTotal)"></span> ر.ي •
+                إجمالي الورقية: <span x-text="formatMoney(paperTotalNumber)"></span> ر.ي
+            </div>
+        </section>
     </main>
 
-    {{-- Sticky Bottom Reconciliation Bar --}}
-    <footer class="fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline dark:border-dark-outline px-4 py-3 shadow-2xl space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
+    {{-- TAB 2: Custody History (Live from GET /api/v1/distributor/custodies) --}}
+    <main x-cloak x-show="activeTab === 'history'" class="flex-1 px-4 py-4 space-y-3">
+        <div class="flex items-center justify-between px-1">
+            <h2 class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface">
+                سجل العهد المستلمة
+            </h2>
+            <button
+                type="button"
+                @click="loadHistory()"
+                :disabled="loadingHistory"
+                class="text-xs font-extrabold text-primary dark:text-dark-success-text hover:underline disabled:opacity-60"
+            >
+                <span x-show="!loadingHistory">تحديث السجل</span>
+                <span x-show="loadingHistory">جاري التحميل...</span>
+            </button>
+        </div>
+
+        <div
+            x-show="!loadingHistory && custodiesHistory.length === 0"
+            class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-6 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
+        >
+            لا توجد عهد مستلمة حتى الآن.
+        </div>
+
+        <template x-for="custody in custodiesHistory" :key="custody.id">
+            <div class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-4 shadow-2xs space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <h3 class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface">
+                            فاتورة ورقية #<span x-text="custody.paper_invoice_number"></span>
+                        </h3>
+                        <p class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5" x-text="formatDateLabel(custody.device_created_at)"></p>
+                    </div>
+
+                    <span
+                        class="px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0"
+                        :class="custody.is_matched
+                            ? 'bg-light-success-bg dark:bg-dark-success-bg text-light-success-text dark:text-dark-success-text'
+                            : 'bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text'"
+                        x-text="custody.is_matched ? '✓ مطابق للفاتورة الورقية' : '⚠ مسجل بفارق للمراجعة'"
+                    ></span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 rounded-xl bg-light-surface dark:bg-dark-surface p-2.5 text-xs tabular-nums">
+                    <div>
+                        <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">إجمالي الورقية:</span>
+                        <div class="font-extrabold text-light-on-surface dark:text-dark-on-surface mt-0.5">
+                            <span x-text="formatMoney(custody.paper_invoice_total)"></span> ر.ي
+                        </div>
+                    </div>
+                    <div>
+                        <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">إجمالي الأصناف:</span>
+                        <div class="font-extrabold text-light-on-surface dark:text-dark-on-surface mt-0.5">
+                            <span x-text="formatMoney(custody.calculated_total)"></span> ر.ي
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Items Breakdown (Cartons + Small Units) --}}
+                <div class="space-y-1.5 pt-1 border-t border-light-outline-variant dark:border-dark-outline">
+                    <template x-for="item in (custody.items || [])" :key="item.id">
+                        <div class="flex items-center justify-between text-xs gap-2">
+                            <span class="font-bold text-light-on-surface dark:text-dark-on-surface truncate" x-text="item.product_name || ('صنف #' + item.product_id)"></span>
+                            <div class="flex items-center gap-2 shrink-0 tabular-nums">
+                                <span class="px-2 py-0.5 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high font-bold text-[11px]" x-text="formatCustodyItemUnits(item)"></span>
+                                <span class="font-extrabold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                    <span x-text="formatMoney(item.line_total)"></span> ر.ي
+                                </span>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </template>
+    </main>
+
+    {{-- Sticky Bottom Reconciliation & Submit Bar (Receive Tab) --}}
+    <footer
+        x-show="activeTab === 'receive'"
+        class="fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline dark:border-dark-outline px-4 py-3 shadow-2xl space-y-2.5"
+    >
+        <div class="flex items-center justify-between gap-2 tabular-nums">
             <div class="text-xs space-y-0.5">
                 <div class="text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     مجموع الأصناف:
-                    <strong class="text-light-on-surface dark:text-dark-on-surface font-extrabold" x-text="formatMoney(itemsTotal) + ' ر.ي'"></strong>
+                    <strong class="text-light-on-surface dark:text-dark-on-surface font-extrabold" x-text="formatMoney(itemsTotal) + ' ر.ي'">0 ر.ي</strong>
                 </div>
                 <div class="text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     الفاتورة الورقية:
-                    <strong class="text-light-on-surface dark:text-dark-on-surface font-extrabold" x-text="formatMoney(paperTotal) + ' ر.ي'"></strong>
+                    <strong class="text-light-on-surface dark:text-dark-on-surface font-extrabold" x-text="formatMoney(paperTotalNumber) + ' ر.ي'">0 ر.ي</strong>
                 </div>
             </div>
 
@@ -161,26 +365,26 @@
                     x-show="isMatched"
                     class="inline-flex items-center px-3 py-1.5 rounded-xl bg-light-success-bg dark:bg-dark-success-bg border border-success text-light-success-text dark:text-dark-success-text text-xs font-extrabold"
                 >
-                    ✓ متطابق
+                    مطابق للفاتورة الورقية
                 </span>
                 <span
                     x-cloak
                     x-show="!isMatched"
-                    class="inline-flex items-center px-3 py-1.5 rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger text-light-danger-text dark:text-dark-danger-text text-xs font-extrabold"
+                    class="inline-flex items-center px-3 py-1.5 rounded-xl bg-light-warning-bg dark:bg-dark-warning-bg border border-warning text-light-warning-text dark:text-dark-warning-text text-xs font-extrabold"
                 >
-                    فرق: <span class="mx-1" dir="ltr" x-text="formatMoney(difference)"></span> ر.ي
+                    فارق: <span class="mx-1" dir="ltr" x-text="formatMoney(absDifference)"></span> ر.ي
                 </span>
             </div>
         </div>
 
         <button
             type="button"
-            @click="lockCustody()"
-            :disabled="isLocked"
+            @click="submitCustody()"
+            :disabled="submitting"
             class="w-full h-11 rounded-xl bg-primary text-on-primary text-sm font-extrabold shadow-sm hover:opacity-95 active:scale-[0.99] transition disabled:opacity-60"
         >
-            <span x-show="!isLocked">اعتماد وقفل العهدة</span>
-            <span x-cloak x-show="isLocked">✓ تم اعتماد وقفل العهدة</span>
+            <span x-show="!submitting">اعتماد وقفل العهدة</span>
+            <span x-cloak x-show="submitting">جاري رفع واعتماد العهدة...</span>
         </button>
     </footer>
 </div>

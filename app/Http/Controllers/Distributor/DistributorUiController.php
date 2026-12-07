@@ -9,6 +9,14 @@ use Illuminate\Http\Request;
 class DistributorUiController extends Controller
 {
     /**
+     * Render Distributor Login Screen.
+     */
+    public function login(): View
+    {
+        return view('distributor.screens.login');
+    }
+
+    /**
      * Render Screen 1: Grocery Ledger & Summary (Home).
      */
     public function home(): View

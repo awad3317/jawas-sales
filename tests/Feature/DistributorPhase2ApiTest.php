@@ -11,6 +11,7 @@ use App\Models\SettlementCycle;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Models\VanStock;
+use App\Services\Distributor\CustodyService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -348,5 +349,276 @@ class DistributorPhase2ApiTest extends TestCase
 
         $this->assertSame($initialCustodiesCount, Custody::query()->count());
         $this->assertCount(0, Storage::disk('local')->allFiles('custodies'));
+    }
+
+    public function test_receive_custody_supports_mixed_units_and_small_units_only_accurately(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+
+        $distributor = User::query()->where('phone', '967770000002')->firstOrFail();
+        $token = $distributor->createToken('phase2-mixed-units')->plainTextToken;
+
+        // Ulker: carton_price = 5800.00, small_unit_price = 500.00, units_per_carton = 12, initial van stock = 105
+        $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail();
+        // Rani: carton_price = 4200.00, small_unit_price = 400.00, units_per_carton = 12, initial van stock = 134
+        $rani = Product::query()->where('sku', 'JWS-JUC-001')->firstOrFail();
+
+        $pngTemp = UploadedFile::fake()->image('mixed-invoice.png', 500, 700);
+        $base64Png = 'data:image/png;base64,'.base64_encode((string) file_get_contents($pngTemp->getRealPath()));
+
+        // Mixed units (1 carton + 4 small = 16 base units; 5800 + 2000 = 7800.00)
+        // + Small-units-only (0 cartons + 5 small = 5 base units; 0 + 2000 = 2000.00)
+        // Total = 9800.00
+        $mixedResponse = $this->withToken($token)->postJson('/api/v1/distributor/custodies', [
+            'client_uuid' => (string) Str::uuid(),
+            'paper_invoice_number' => 'MIX-6001',
+            'paper_invoice_total' => '9800.00',
+            'device_created_at' => now()->toIso8601String(),
+            'paper_photo_base64' => $base64Png,
+            'items' => [
+                [
+                    'product_id' => $ulker->id,
+                    'cartons_qty' => 1,
+                    'small_units_qty' => 4,
+                ],
+                [
+                    'product_id' => $rani->id,
+                    'cartons_qty' => 0,
+                    'small_units_qty' => 5,
+                ],
+            ],
+        ]);
+
+        $mixedResponse->assertStatus(201)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.calculated_total', '9800.00')
+            ->assertJsonPath('data.paper_invoice_total', '9800.00')
+            ->assertJsonPath('data.is_matched', true)
+            ->assertJsonPath('data.items.0.cartons_qty', 1)
+            ->assertJsonPath('data.items.0.small_units_qty', 4)
+            ->assertJsonPath('data.items.0.base_units_qty', 16)
+            ->assertJsonPath('data.items.0.carton_price_snapshot', '5800.00')
+            ->assertJsonPath('data.items.0.small_unit_price_snapshot', '500.00')
+            ->assertJsonPath('data.items.0.line_total', '7800.00')
+            ->assertJsonPath('data.items.1.cartons_qty', 0)
+            ->assertJsonPath('data.items.1.small_units_qty', 5)
+            ->assertJsonPath('data.items.1.base_units_qty', 5)
+            ->assertJsonPath('data.items.1.carton_price_snapshot', '4200.00')
+            ->assertJsonPath('data.items.1.small_unit_price_snapshot', '400.00')
+            ->assertJsonPath('data.items.1.line_total', '2000.00');
+
+        $mixedCustodyId = (int) $mixedResponse->json('data.id');
+
+        // Ulker: 105 + 16 = 121; Rani: 134 + 5 = 139
+        $this->assertSame(
+            121,
+            (int) VanStock::query()->where('distributor_id', $distributor->id)->where('product_id', $ulker->id)->value('quantity_base_units')
+        );
+        $this->assertSame(
+            139,
+            (int) VanStock::query()->where('distributor_id', $distributor->id)->where('product_id', $rani->id)->value('quantity_base_units')
+        );
+
+        $this->assertDatabaseHas('stock_movements', [
+            'reference_type' => 'custody',
+            'reference_id' => $mixedCustodyId,
+            'product_id' => $ulker->id,
+            'quantity_change' => 16,
+            'balance_after' => 121,
+        ]);
+        $this->assertDatabaseHas('stock_movements', [
+            'reference_type' => 'custody',
+            'reference_id' => $mixedCustodyId,
+            'product_id' => $rani->id,
+            'quantity_change' => 5,
+            'balance_after' => 139,
+        ]);
+
+        // Standalone small-units-only custody (cartons_qty omitted completely)
+        $smallOnlyResponse = $this->withToken($token)->postJson('/api/v1/distributor/custodies', [
+            'client_uuid' => (string) Str::uuid(),
+            'paper_invoice_number' => 'SML-6002',
+            'paper_invoice_total' => '2000.00',
+            'device_created_at' => now()->toIso8601String(),
+            'paper_photo_base64' => $base64Png,
+            'items' => [
+                [
+                    'product_id' => $rani->id,
+                    'small_units_qty' => 5,
+                ],
+            ],
+        ]);
+
+        $smallOnlyResponse->assertStatus(201)
+            ->assertJsonPath('data.is_matched', true)
+            ->assertJsonPath('data.calculated_total', '2000.00')
+            ->assertJsonPath('data.items.0.cartons_qty', 0)
+            ->assertJsonPath('data.items.0.small_units_qty', 5)
+            ->assertJsonPath('data.items.0.base_units_qty', 5);
+
+        $this->assertSame(
+            144,
+            (int) VanStock::query()->where('distributor_id', $distributor->id)->where('product_id', $rani->id)->value('quantity_base_units')
+        );
+    }
+
+    public function test_receive_custody_rejects_items_with_zero_cartons_and_zero_small_units(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+
+        $distributor = User::query()->where('phone', '967770000002')->firstOrFail();
+        $token = $distributor->createToken('phase2-zero-qty')->plainTextToken;
+
+        $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail();
+        $pngTemp = UploadedFile::fake()->image('zero-invoice.png', 400, 400);
+        $base64Png = 'data:image/png;base64,'.base64_encode((string) file_get_contents($pngTemp->getRealPath()));
+
+        $response = $this->withToken($token)->postJson('/api/v1/distributor/custodies', [
+            'client_uuid' => (string) Str::uuid(),
+            'paper_invoice_number' => 'ZERO-7001',
+            'paper_invoice_total' => '0.00',
+            'device_created_at' => now()->toIso8601String(),
+            'paper_photo_base64' => $base64Png,
+            'items' => [
+                [
+                    'product_id' => $ulker->id,
+                    'cartons_qty' => 0,
+                    'small_units_qty' => 0,
+                ],
+            ],
+        ]);
+
+        $response->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonStructure([
+                'success',
+                'message',
+                'errors' => ['items.0'],
+            ]);
+    }
+
+    public function test_paper_invoice_number_normalization_global_uniqueness_and_idempotent_retry(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+
+        $distributor1 = User::query()->where('phone', '967770000002')->firstOrFail();
+        $token1 = $distributor1->createToken('dist-1')->plainTextToken;
+
+        $distributor2 = User::factory()->create([
+            'name' => 'سالم باحارثة',
+            'phone' => '967770000055',
+            'role' => 'distributor',
+            'region_id' => $distributor1->region_id,
+            'is_active' => true,
+        ]);
+        SettlementCycle::query()->create([
+            'distributor_id' => $distributor2->id,
+            'status' => 'open',
+            'opened_at' => now(),
+        ]);
+        $token2 = $distributor2->createToken('dist-2')->plainTextToken;
+
+        $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail();
+        $pngTemp = UploadedFile::fake()->image('inv01.png', 400, 400);
+        $base64Png = 'data:image/png;base64,'.base64_encode((string) file_get_contents($pngTemp->getRealPath()));
+
+        $originalUuid = (string) Str::uuid();
+
+        // 1. First create with lowercase, outer spaces, and Arabic-Indic digits: "  inv-٠١  " -> normalized to "INV-01"
+        $firstResponse = $this->withToken($token1)->postJson('/api/v1/distributor/custodies', [
+            'client_uuid' => $originalUuid,
+            'paper_invoice_number' => '  inv-٠١  ',
+            'paper_invoice_total' => '5800.00',
+            'device_created_at' => now()->toIso8601String(),
+            'paper_photo_base64' => $base64Png,
+            'items' => [
+                ['product_id' => $ulker->id, 'cartons_qty' => 1],
+            ],
+        ]);
+
+        $firstResponse->assertStatus(201)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.paper_invoice_number', 'INV-01');
+
+        $createdCustodyId = (int) $firstResponse->json('data.id');
+        $stockAfterFirst = (int) VanStock::query()
+            ->where('distributor_id', $distributor1->id)
+            ->where('product_id', $ulker->id)
+            ->value('quantity_base_units');
+
+        // 2. Idempotent retry with EXACT SAME client_uuid + same paper_invoice_number MUST still return 200 OK
+        $idempotentRetry = $this->withToken($token1)->postJson('/api/v1/distributor/custodies', [
+            'client_uuid' => $originalUuid,
+            'paper_invoice_number' => 'INV-01',
+            'paper_invoice_total' => '5800.00',
+            'device_created_at' => now()->toIso8601String(),
+            'paper_photo_base64' => $base64Png,
+            'items' => [
+                ['product_id' => $ulker->id, 'cartons_qty' => 1],
+            ],
+        ]);
+
+        $idempotentRetry->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.id', $createdCustodyId);
+
+        $this->assertSame(
+            $stockAfterFirst,
+            (int) VanStock::query()->where('distributor_id', $distributor1->id)->where('product_id', $ulker->id)->value('quantity_base_units')
+        );
+
+        // 3. Duplicate paper_invoice_number with a NEW client_uuid from SAME distributor (Arabic/Eastern/lowercase/spaces variations) -> 422
+        foreach (['INV-01', '  inv-01  ', 'INV-٠١', 'inv-۰۱'] as $duplicateVariant) {
+            $dupSameDist = $this->withToken($token1)->postJson('/api/v1/distributor/custodies', [
+                'client_uuid' => (string) Str::uuid(),
+                'paper_invoice_number' => $duplicateVariant,
+                'paper_invoice_total' => '5800.00',
+                'device_created_at' => now()->toIso8601String(),
+                'paper_photo_base64' => $base64Png,
+                'items' => [
+                    ['product_id' => $ulker->id, 'cartons_qty' => 1],
+                ],
+            ]);
+
+            $dupSameDist->assertStatus(422)
+                ->assertJsonPath('success', false)
+                ->assertJsonPath('errors.paper_invoice_number.0', 'رقم الفاتورة الورقية مسجّل مسبقاً في النظام.');
+        }
+
+        // 4. Duplicate paper_invoice_number from a DIFFERENT distributor -> 422
+        $dupOtherDist = $this->withToken($token2)->postJson('/api/v1/distributor/custodies', [
+            'client_uuid' => (string) Str::uuid(),
+            'paper_invoice_number' => '  inv-٠١ ',
+            'paper_invoice_total' => '5800.00',
+            'device_created_at' => now()->toIso8601String(),
+            'paper_photo_base64' => $base64Png,
+            'items' => [
+                ['product_id' => $ulker->id, 'cartons_qty' => 1],
+            ],
+        ]);
+
+        $dupOtherDist->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'رقم الفاتورة الورقية مسجّل مسبقاً في النظام.')
+            ->assertJsonPath('errors.paper_invoice_number.0', 'رقم الفاتورة الورقية مسجّل مسبقاً في النظام.');
+
+        // 5. Direct CustodyService call (Phase 4 SyncService protection) also normalizes and rejects duplicates
+        $serviceResult = app(CustodyService::class)->receiveCustody($distributor2, [
+            'client_uuid' => (string) Str::uuid(),
+            'paper_invoice_number' => '  inv-۰۱ ',
+            'paper_invoice_total' => '5800.00',
+            'device_created_at' => now()->toIso8601String(),
+            'paper_photo_base64' => $base64Png,
+            'items' => [
+                ['product_id' => $ulker->id, 'cartons_qty' => 1],
+            ],
+        ]);
+
+        $this->assertFalse($serviceResult['success']);
+        $this->assertSame(422, $serviceResult['status']);
+        $this->assertSame('رقم الفاتورة الورقية مسجّل مسبقاً في النظام.', $serviceResult['message']);
     }
 }

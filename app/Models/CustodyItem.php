@@ -13,8 +13,10 @@ class CustodyItem extends Model
         'custody_id',
         'product_id',
         'cartons_qty',
+        'small_units_qty',
         'base_units_qty',
         'carton_price_snapshot',
+        'small_unit_price_snapshot',
         'line_total',
     ];
 
@@ -25,8 +27,10 @@ class CustodyItem extends Model
     {
         return [
             'cartons_qty' => 'integer',
+            'small_units_qty' => 'integer',
             'base_units_qty' => 'integer',
             'carton_price_snapshot' => 'decimal:2',
+            'small_unit_price_snapshot' => 'decimal:2',
             'line_total' => 'decimal:2',
         ];
     }

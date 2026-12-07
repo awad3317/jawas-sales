@@ -40,7 +40,7 @@ class DatabaseSchemaTest extends TestCase
             'customer_ledger_entries' => ['id', 'customer_id', 'distributor_id', 'settlement_cycle_id', 'entry_type', 'reference_id', 'currency_code', 'exchange_rate', 'amount_original', 'debit', 'credit', 'balance_after', 'device_created_at', 'created_at'],
             'settlement_cycles' => ['id', 'distributor_id', 'status', 'opened_at', 'closed_at', 'closed_by', 'expected_cash', 'received_cash', 'cash_variance', 'notes'],
             'custodies' => ['id', 'client_uuid', 'distributor_id', 'settlement_cycle_id', 'paper_invoice_number', 'paper_invoice_total', 'calculated_total', 'is_matched', 'paper_photo_path', 'is_locked', 'device_created_at', 'synced_at'],
-            'custody_items' => ['id', 'custody_id', 'product_id', 'cartons_qty', 'base_units_qty', 'carton_price_snapshot', 'line_total'],
+            'custody_items' => ['id', 'custody_id', 'product_id', 'cartons_qty', 'small_units_qty', 'base_units_qty', 'carton_price_snapshot', 'small_unit_price_snapshot', 'line_total'],
             'van_stocks' => ['id', 'distributor_id', 'product_id', 'quantity_base_units', 'updated_at'],
             'stock_movements' => ['id', 'distributor_id', 'product_id', 'settlement_cycle_id', 'movement_type', 'reference_type', 'reference_id', 'quantity_change', 'balance_after', 'device_created_at', 'created_at'],
             'invoices' => ['id', 'client_uuid', 'invoice_number', 'distributor_id', 'customer_id', 'settlement_cycle_id', 'payment_type', 'currency_code', 'exchange_rate', 'subtotal_base', 'discount_total_base', 'grand_total_original', 'grand_total_base', 'paid_amount_original', 'paid_amount_base', 'remaining_credit_base', 'reprint_count', 'gps_lat', 'gps_lng', 'device_created_at', 'synced_at'],

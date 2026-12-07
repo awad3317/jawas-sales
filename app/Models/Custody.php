@@ -37,6 +37,27 @@ class Custody extends Model
         ];
     }
 
+    /**
+     * Normalize a paper invoice number (trim whitespace, convert Arabic/Eastern digits to 0-9, uppercase).
+     */
+    public static function normalizePaperInvoiceNumber(?string $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        $normalized = preg_replace('/^\s+|\s+$/u', '', $value) ?? trim($value);
+
+        $arabicIndic = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+        $easternArabic = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+        $western = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+        $normalized = str_replace($arabicIndic, $western, $normalized);
+        $normalized = str_replace($easternArabic, $western, $normalized);
+
+        return mb_strtoupper($normalized, 'UTF-8');
+    }
+
     public function distributor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'distributor_id');

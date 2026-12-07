@@ -275,8 +275,10 @@ class DatabaseSeeder extends Seeder
                         'custody_id' => $custody->id,
                         'product_id' => $line['product']->id,
                         'cartons_qty' => $line['cartons'],
+                        'small_units_qty' => 0,
                         'base_units_qty' => $baseUnits,
                         'carton_price_snapshot' => $line['price'],
+                        'small_unit_price_snapshot' => $line['product']->small_unit_price,
                         'line_total' => $line['total'],
                     ]);
 

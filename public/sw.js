@@ -1,12 +1,8 @@
-const CACHE_NAME = 'jawas-distributor-pwa-v2';
+const CACHE_NAME = 'jawas-distributor-pwa-v3';
 
 const PRECACHE_URLS = [
   '/app',
   '/app/login',
-  '/app/statement/1',
-  '/app/pos',
-  '/app/custody',
-  '/app/inventory',
   '/manifest.json',
   '/js/jawas-api.js',
   '/assets/css/distributor.css',
@@ -15,23 +11,43 @@ const PRECACHE_URLS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS))
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .catch(() => undefined)
   );
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
-      )
-    )
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+      ))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
+
+/**
+ * Network-First: always try the network (bypassing the HTTP cache) so testers see
+ * fresh HTML/CSS/JS on refresh; fall back to the cached copy only when offline.
+ * Versioned assets (?v=filemtime) are matched with ignoreSearch so offline still works.
+ */
+function networkFirst(request, offlineFallbackUrl) {
+  return fetch(request, { cache: 'no-store' })
+    .then((response) => {
+      if (response && response.status === 200 && response.type === 'basic') {
+        const clone = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+      }
+      return response;
+    })
+    .catch(() =>
+      caches.match(request)
+        .then((cached) => cached || caches.match(request, { ignoreSearch: true }))
+        .then((cached) => cached || (offlineFallbackUrl ? caches.match(offlineFallbackUrl) : undefined))
+    );
+}
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
@@ -45,6 +61,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Never intercept API calls — always live.
   if (url.pathname.startsWith('/api/')) {
     return;
   }
@@ -56,35 +73,11 @@ self.addEventListener('fetch', (event) => {
     url.pathname === '/favicon.ico';
 
   if (isStaticAsset) {
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        const networkFetch = fetch(request)
-          .then((response) => {
-            if (response && response.status === 200) {
-              const clone = response.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-            }
-            return response;
-          })
-          .catch(() => cached);
-
-        return cached || networkFetch;
-      })
-    );
+    event.respondWith(networkFirst(request, null));
     return;
   }
 
-  if (url.pathname.startsWith('/app')) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.status === 200) {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-          }
-          return response;
-        })
-        .catch(() => caches.match(request).then((cached) => cached || caches.match('/app')))
-    );
+  if (request.mode === 'navigate' || url.pathname.startsWith('/app')) {
+    event.respondWith(networkFirst(request, '/app'));
   }
 });

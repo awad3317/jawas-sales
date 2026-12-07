@@ -38,8 +38,8 @@
     </div>
 
     {{-- Login Card --}}
-    <main class="flex-1 px-5 -mt-4">
-        <div class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-5 shadow-md space-y-4">
+    <main class="flex-1 w-full px-4 -mt-4">
+        <div class="w-full overflow-hidden rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-5 sm:p-6 shadow-md space-y-5">
             <div>
                 <h2 class="text-base font-extrabold text-light-on-surface dark:text-dark-on-surface">
                     تسجيل دخول الموزع
@@ -57,7 +57,7 @@
                 x-text="errorMessage"
             ></div>
 
-            <form @submit.prevent="submitLogin()" class="space-y-4">
+            <form @submit.prevent="submitLogin()" class="space-y-5">
                 {{-- Phone --}}
                 <div>
                     <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
@@ -70,7 +70,7 @@
                         :disabled="loading"
                         placeholder="967770000002"
                         autocomplete="username"
-                        class="w-full h-12 px-4 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm font-bold text-left text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/60 focus:outline-none focus:border-primary disabled:opacity-60"
+                        class="block w-full min-w-0 h-12 px-4 py-3 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm font-bold text-left tabular-nums text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/60 focus:outline-none focus:border-primary disabled:opacity-60"
                     >
                 </div>
 
@@ -79,7 +79,7 @@
                     <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
                         كلمة المرور
                     </label>
-                    <div class="relative">
+                    <div class="relative w-full">
                         <input
                             :type="showPassword ? 'text' : 'password'"
                             dir="ltr"
@@ -87,21 +87,22 @@
                             :disabled="loading"
                             placeholder="••••••••"
                             autocomplete="current-password"
-                            class="w-full h-12 pl-12 pr-4 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm font-bold text-left text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary disabled:opacity-60"
+                            class="block w-full min-w-0 h-12 py-3 pl-4 pr-16 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm font-bold text-left text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary disabled:opacity-60"
                         >
                         <button
                             type="button"
                             @click="showPassword = !showPassword"
-                            class="absolute left-3 top-3 text-xs font-bold text-primary dark:text-dark-success-text px-1.5 py-1"
+                            :aria-label="showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'"
+                            class="absolute right-3 top-1/2 -translate-y-1/2 h-8 min-w-[3rem] px-2 rounded-lg text-xs font-bold text-primary dark:text-dark-success-text hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition"
                             x-text="showPassword ? 'إخفاء' : 'إظهار'"
-                        ></button>
+                        >إظهار</button>
                     </div>
                 </div>
 
                 {{-- Device ID Indicator --}}
-                <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/50 text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    <span>معرف الجهاز المرتبط:</span>
-                    <span dir="ltr" class="font-bold tabular-nums" x-text="deviceId"></span>
+                <div class="flex items-center justify-between gap-2 min-w-0 px-3 py-2 rounded-xl bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/50 text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    <span class="shrink-0">معرف الجهاز المرتبط:</span>
+                    <span dir="ltr" class="font-bold tabular-nums truncate" x-text="deviceId"></span>
                 </div>
 
                 <button

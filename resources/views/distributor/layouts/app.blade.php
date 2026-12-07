@@ -31,8 +31,14 @@
     </script>
 
     <link rel="manifest" href="{{ asset('manifest.json') }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}">
-    <script src="{{ asset('js/jawas-api.js') }}"></script>
+    @php
+        $distributorCssPath = public_path('assets/css/distributor.css');
+        $jawasApiJsPath = public_path('js/jawas-api.js');
+        $distributorCssVersion = is_file($distributorCssPath) ? filemtime($distributorCssPath) : time();
+        $jawasApiJsVersion = is_file($jawasApiJsPath) ? filemtime($jawasApiJsPath) : time();
+    @endphp
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
+    <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
         <script>
             if (window.JawasApi) {

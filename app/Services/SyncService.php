@@ -448,6 +448,9 @@ class SyncService
         $status = $result['created'] ? 'synced' : 'duplicate';
         if ($status === 'duplicate') {
             $duplicateInvoiceUuids[$lowerUuid] = true;
+            foreach ($invoice->payments as $linkedPayment) {
+                $duplicatePaymentUuids[strtolower($linkedPayment->client_uuid)] = true;
+            }
         }
 
         return [

@@ -61,7 +61,8 @@ class Customer extends Model
 
         $converted = str_replace($arabicIndic, $western, $trimmed);
         $converted = str_replace($easternArabic, $western, $converted);
-        $cleaned = preg_replace('/[\s\-\+\(\)\.]+/u', '', $converted) ?? $converted;
+        // Strip whitespace, punctuation formatting, directional marks (RTL/LTR), and Unicode dashes
+        $cleaned = preg_replace('/[\s\-\+\(\)\.\p{Cf}\p{Pd}]+/u', '', $converted) ?? $converted;
 
         if ($cleaned === '') {
             return null;

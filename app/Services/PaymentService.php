@@ -197,10 +197,14 @@ class PaymentService
                         ->lockForUpdate()
                         ->first();
 
-                    if ($targetInvoice === null || (int) $targetInvoice->customer_id !== (int) $customer->id) {
+                    if (
+                        $targetInvoice === null
+                        || (int) $targetInvoice->customer_id !== (int) $customer->id
+                        || (int) $targetInvoice->distributor_id !== (int) $distributor->id
+                    ) {
                         throw DomainValidationException::withMessage(
                             'invoice_id',
-                            'الفاتورة المحددة غير موجودة أو لا تتبع نفس العميل.'
+                            'الفاتورة المحددة غير موجودة أو لا تتبع نفس العميل والموزع.'
                         );
                     }
 

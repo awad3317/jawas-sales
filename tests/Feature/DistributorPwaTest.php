@@ -37,7 +37,7 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=11', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=12', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('apple-touch-icon.png', false)
             ->assertSee('jawasHaptic', false)
@@ -182,7 +182,7 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v11', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v12', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-192.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-512.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-maskable-512.png', $swContents);
@@ -260,11 +260,14 @@ class DistributorPwaTest extends TestCase
         $this->assertStringContainsString('.jawas-ledger-payment', $overrideCss);
         $this->assertStringContainsString('.dark .jawas-ledger-payment', $overrideCss);
         $this->assertStringContainsString('.jawas-ledger-opening', $overrideCss);
-        $this->assertStringContainsString('border-left-width: 4px !important', $overrideCss);
+        $this->assertStringContainsString('border-right-width: 4px !important', $overrideCss);
+        $this->assertStringContainsString('border-right-color: #f43f5e !important', $overrideCss);
+        $this->assertStringContainsString('border-right-color: #10b981 !important', $overrideCss);
+        $this->assertStringNotContainsString('border-left-width: 4px', $overrideCss);
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
-        $this->assertStringContainsString('?v=11', $layoutContents);
+        $this->assertStringContainsString('?v=12', $layoutContents);
         $this->assertStringContainsString('getCachedCustomerStatement', $layoutContents);
         $this->assertStringContainsString('fetchCustomerStatement', $layoutContents);
         $this->assertStringContainsString('getPendingCustomerEntries', $layoutContents);
@@ -282,6 +285,8 @@ class DistributorPwaTest extends TestCase
         $this->assertStringContainsString('jawas-ledger-invoice', $statementView);
         $this->assertStringContainsString('jawas-ledger-payment', $statementView);
         $this->assertStringContainsString('jawas-ledger-opening', $statementView);
+        $this->assertStringContainsString('border-r-4', $statementView);
+        $this->assertStringNotContainsString('border-l-4', $statementView);
 
         $receiptModal = (string) file_get_contents(resource_path('views/distributor/partials/receipt-modal.blade.php'));
         $this->assertStringNotContainsString('📍', $receiptModal);

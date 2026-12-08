@@ -660,27 +660,27 @@ html.dark .jawas-install-card {
 }
 
 /* =====================================================================
-   Part 9: Customer Statement Ledger Cards — Preserved Left Border in Dark Mode
+   Part 9: Customer Statement Ledger Cards — Preserved Right Accent Border (RTL)
    ===================================================================== */
 .jawas-ledger-card {
-    border-left-width: 4px !important;
-    border-left-style: solid !important;
+    border-right-width: 4px !important;
+    border-right-style: solid !important;
 }
 
 .jawas-ledger-invoice,
 html.dark .jawas-ledger-invoice,
 .dark .jawas-ledger-invoice {
-    border-left-color: #f43f5e !important;
+    border-right-color: #f43f5e !important;
 }
 
 .jawas-ledger-payment,
 html.dark .jawas-ledger-payment,
 .dark .jawas-ledger-payment {
-    border-left-color: #10b981 !important;
+    border-right-color: #10b981 !important;
 }
 
 .jawas-ledger-opening,
 html.dark .jawas-ledger-opening,
 .dark .jawas-ledger-opening {
-    border-left-color: #64748b !important;
+    border-right-color: #64748b !important;
 }

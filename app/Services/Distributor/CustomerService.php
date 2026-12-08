@@ -11,6 +11,7 @@ use App\Services\StatementService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class CustomerService
 {
@@ -20,9 +21,10 @@ class CustomerService
      * @param  array{region_id?: mixed, search?: mixed, has_debt?: mixed}  $filters
      * @return Collection<int, Customer>
      */
-    public function listActiveCustomers(array $filters = []): Collection
+    public function listActiveCustomers(User $distributor, array $filters = []): Collection
     {
         $query = Customer::query()
+            ->forDistributorRoute($distributor)
             ->select([
                 'id',
                 'client_uuid',
@@ -83,16 +85,29 @@ class CustomerService
     public function createOrGet(User $distributor, array $data): array
     {
         return DB::transaction(function () use ($distributor, $data): array {
+            $requestedRegionId = (int) ($data['region_id'] ?? 0);
+
             $existing = Customer::query()
                 ->where('client_uuid', $data['client_uuid'])
                 ->lockForUpdate()
                 ->first();
 
             if ($existing !== null) {
+                if (! $distributor->canAccessRegion((int) $existing->region_id)) {
+                    throw new AccessDeniedHttpException('لا تملك صلاحية الوصول أو التعامل مع بقالة خارج مناطق خط سيرك.');
+                }
+
                 return [
                     'customer' => $existing,
                     'created' => false,
                 ];
+            }
+
+            if (! $distributor->canAccessRegion($requestedRegionId)) {
+                throw DomainValidationException::withMessage(
+                    'region_id',
+                    'المنطقة المختارة غير مدرجة ضمن خط سيرك المعتمد.'
+                );
             }
 
             $deviceCreatedAt = $this->parseDeviceTimestamp(
@@ -157,6 +172,13 @@ class CustomerService
                 ->with('region:id,name')
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            if (
+                ! $distributor->canAccessRegion((int) $lockedCustomer->region_id)
+                || ! $distributor->canAccessRegion((int) ($data['region_id'] ?? 0))
+            ) {
+                throw new AccessDeniedHttpException('لا تملك صلاحية تعديل بقالة خارج مناطق خط سيرك.');
+            }
 
             $oldName = trim((string) $lockedCustomer->name);
             $oldPhone = $lockedCustomer->phone !== null && trim((string) $lockedCustomer->phone) !== ''

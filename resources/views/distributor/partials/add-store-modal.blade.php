@@ -134,7 +134,7 @@
                 >
                     <option value="">اختر المنطقة</option>
                     <template x-for="reg in $store.ui.regions" :key="reg.id">
-                        <option :value="String(reg.id)" x-text="reg.name"></option>
+                        <option :value="String(reg.id)" x-text="reg.name" :selected="String($store.ui.newStore.region_id) === String(reg.id)"></option>
                     </template>
                 </select>
             </div>

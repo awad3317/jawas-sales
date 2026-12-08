@@ -210,11 +210,11 @@ class DistributorPhase1ApiTest extends TestCase
                 ->assertJsonPath('data.distributor.name', 'أحمد باوزير')
                 ->assertJsonPath('data.settlement_cycle.status', 'open')
                 ->assertJsonCount(3, 'data.currencies')
-                ->assertJsonCount(4, 'data.regions')
+                ->assertJsonCount(2, 'data.regions')
                 ->assertJsonCount(3, 'data.categories')
                 ->assertJsonCount(4, 'data.products')
                 ->assertJsonCount(4, 'data.van_stocks')
-                ->assertJsonCount(6, 'data.customers')
+                ->assertJsonCount(5, 'data.customers')
                 ->assertJsonPath('data.currencies.0.code', 'YER')
                 ->assertJsonPath('data.currencies.0.is_base', true)
                 ->assertJsonPath('data.van_stocks.0.quantity_base_units', 105)
@@ -286,7 +286,7 @@ class DistributorPhase1ApiTest extends TestCase
             $scaledResponse->assertOk()
                 ->assertJsonCount(19, 'data.products')
                 ->assertJsonCount(19, 'data.van_stocks')
-                ->assertJsonCount(21, 'data.customers');
+                ->assertJsonCount(20, 'data.customers');
 
             $this->assertLessThanOrEqual(
                 $baselineQueryCount,

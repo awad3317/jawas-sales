@@ -260,6 +260,8 @@ class SyncService
             $result = $this->customerService->createOrGet($distributor, $validator->validated());
         } catch (DomainValidationException $e) {
             return $this->failedItem($clientUuid, $e->domainMessage, $e->errors());
+        } catch (HttpExceptionInterface $e) {
+            return $this->failedItem($clientUuid, $e->getMessage() ?: 'غير مصرح بتنفيذ العملية.', ['customer' => [$e->getMessage()]]);
         } catch (Throwable) {
             return $this->failedItem($clientUuid, 'حدث خطأ أثناء مزامنة بيانات البقالة.', ['customer' => ['حدث خطأ أثناء مزامنة بيانات البقالة.']]);
         }
@@ -366,6 +368,15 @@ class SyncService
             $updatedCustomer = $this->customerService->update($distributor, $customer, $validator->validated());
         } catch (DomainValidationException $e) {
             $failed = $this->failedItem($updateUuid, $e->domainMessage, $e->errors());
+            $failed['update_uuid'] = $updateUuid;
+
+            return $failed;
+        } catch (HttpExceptionInterface $e) {
+            $failed = $this->failedItem(
+                $updateUuid,
+                $e->getMessage() ?: 'غير مصرح بتنفيذ العملية.',
+                ['customer_update' => [$e->getMessage()]]
+            );
             $failed['update_uuid'] = $updateUuid;
 
             return $failed;

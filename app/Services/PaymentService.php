@@ -190,6 +190,10 @@ class PaymentService
                     );
                 }
 
+                if (! $distributor->canAccessRegion((int) $customer->region_id)) {
+                    throw new AccessDeniedHttpException('لا تملك صلاحية الوصول أو التعامل مع بقالة خارج مناطق خط سيرك.');
+                }
+
                 $targetInvoice = null;
                 if (! empty($data['invoice_id'])) {
                     $targetInvoice = Invoice::query()

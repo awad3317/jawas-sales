@@ -261,6 +261,10 @@ class InvoiceService
                     );
                 }
 
+                if (! $distributor->canAccessRegion((int) $customer->region_id)) {
+                    throw new AccessDeniedHttpException('لا تملك صلاحية الوصول أو التعامل مع بقالة خارج مناطق خط سيرك.');
+                }
+
                 // C. Sort items by product_id ascending to prevent deadlocks during row locking
                 $sortedItems = $normalizedItems;
                 usort(

@@ -178,7 +178,8 @@
                 <button
                     type="button"
                     @click="openEntryReceipt(pendingEntry)"
-                    class="w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-warning border-r-4 p-3.5 shadow-2xs flex items-center justify-between gap-3 hover:opacity-95 transition"
+                    class="jawas-ledger-card jawas-tap w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-warning p-3.5 shadow-2xs flex items-center justify-between gap-3 hover:opacity-95 transition"
+                    :class="(pendingEntry.entry_type === 'invoice' || Number(pendingEntry.debit) > 0) ? 'jawas-ledger-invoice' : 'jawas-ledger-payment'"
                 >
                     <div class="min-w-0 space-y-0.5">
                         <div class="flex items-center gap-1.5 flex-wrap">
@@ -276,8 +277,8 @@
                             type="button"
                             @click="openEntryReceipt(entry)"
                             :disabled="loadingEntryId === entry.id"
-                            class="jawas-tap w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline border-r-4 p-3.5 shadow-2xs flex items-center justify-between gap-3 hover:border-primary/50 transition disabled:opacity-60"
-                            :class="Number(entry.debit) > 0 ? 'border-r-danger' : 'border-r-success'"
+                            class="jawas-ledger-card jawas-tap w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-3.5 shadow-2xs flex items-center justify-between gap-3 hover:border-primary/50 transition disabled:opacity-60"
+                            :class="(entry.entry_type === 'invoice' || Number(entry.debit) > 0) ? 'jawas-ledger-invoice' : 'jawas-ledger-payment'"
                         >
                             <div class="min-w-0 space-y-0.5">
                                 <div class="flex items-center gap-1.5 flex-wrap">
@@ -328,8 +329,8 @@
                     {{-- Informational Opening Balance / Adjustment Entry (Non-clickable) --}}
                     <template x-if="!isEntryPrintable(entry)">
                         <div
-                            class="w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline border-r-4 p-3.5 shadow-2xs flex items-center justify-between gap-3"
-                            :class="Number(entry.debit) > 0 ? 'border-r-danger' : 'border-r-success'"
+                            class="jawas-ledger-card w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-3.5 shadow-2xs flex items-center justify-between gap-3"
+                            :class="entry.entry_type === 'opening_balance' ? 'jawas-ledger-opening' : (Number(entry.debit) > 0 ? 'jawas-ledger-invoice' : 'jawas-ledger-payment')"
                         >
                             <div class="min-w-0 space-y-0.5">
                                 <div class="flex items-center gap-1.5 flex-wrap">

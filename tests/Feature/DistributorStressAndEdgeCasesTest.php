@@ -50,6 +50,7 @@ class DistributorStressAndEdgeCasesTest extends TestCase
             'region_id' => $region->id,
             'is_active' => true,
         ]);
+        $distributor->assignedRegions()->sync([$region->id]);
 
         $cycle = SettlementCycle::query()->create([
             'distributor_id' => $distributor->id,
@@ -782,7 +783,7 @@ class DistributorStressAndEdgeCasesTest extends TestCase
         $ctxB = $this->createCleanDistributorContext('967770000110');
 
         $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail();
-        $customer = Customer::query()->where('name', 'بقالة السعادة')->firstOrFail();
+        $customer = Customer::query()->where('name', 'بقالة الأمل')->firstOrFail();
 
         // Distributor A loads stock, creates custody, partial invoice, and standalone payment
         $this->withToken($ctxA['token'])->postJson('/api/v1/distributor/custodies', [
@@ -881,7 +882,7 @@ class DistributorStressAndEdgeCasesTest extends TestCase
         $token = $ctx['token'];
 
         $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail();
-        $customer = Customer::query()->where('name', 'بقالة السعادة')->firstOrFail();
+        $customer = Customer::query()->where('name', 'بقالة الأمل')->firstOrFail();
 
         // Deactivate distributor while token remains active in DB
         $distributor->update(['is_active' => false]);

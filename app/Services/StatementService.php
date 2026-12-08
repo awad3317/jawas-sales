@@ -12,6 +12,7 @@ use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class StatementService
 {
@@ -141,8 +142,12 @@ class StatementService
      * @param  array{from_date?: mixed, to_date?: mixed, type?: mixed, per_page?: mixed, page?: mixed}  $filters
      * @return array<string, mixed>
      */
-    public function getCustomerStatement(Customer $customer, array $filters = []): array
+    public function getCustomerStatement(Customer $customer, array $filters = [], ?User $distributor = null): array
     {
+        if ($distributor !== null && ! $distributor->canAccessRegion((int) $customer->region_id)) {
+            throw new AccessDeniedHttpException('لا تملك صلاحية الوصول أو التعامل مع بقالة خارج مناطق خط سيرك.');
+        }
+
         self::reconcileCustomerOpeningBalance($customer);
         $customer->refresh();
         $customer->loadMissing(['region:id,name']);

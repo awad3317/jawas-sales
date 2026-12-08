@@ -27,7 +27,11 @@ class CustomerController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        /** @var User $distributor */
+        $distributor = $request->user();
+
         $customers = $this->customerService->listActiveCustomers(
+            $distributor,
             $request->only(['region_id', 'search', 'has_debt'])
         );
 
@@ -116,7 +120,10 @@ class CustomerController extends Controller
             );
         }
 
-        $statement = $this->statementService->getCustomerStatement($customer, $validator->validated());
+        /** @var User $distributor */
+        $distributor = $request->user();
+
+        $statement = $this->statementService->getCustomerStatement($customer, $validator->validated(), $distributor);
 
         return ApiResponseClass::sendResponse(
             $statement,

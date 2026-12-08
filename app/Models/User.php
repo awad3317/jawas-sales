@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -48,6 +49,41 @@ class User extends Authenticatable
     public function region(): BelongsTo
     {
         return $this->belongsTo(Region::class);
+    }
+
+    public function assignedRegions(): BelongsToMany
+    {
+        return $this->belongsToMany(Region::class, 'distributor_region', 'distributor_id', 'region_id')
+            ->withTimestamps();
+    }
+
+    /**
+     * Return active region IDs assigned to this distributor's route.
+     *
+     * @return array<int, int>
+     */
+    public function assignedRegionIds(): array
+    {
+        if ($this->relationLoaded('assignedRegions')) {
+            return $this->assignedRegions
+                ->filter(fn (Region $region): bool => $region->is_active !== false)
+                ->pluck('id')
+                ->map(fn ($id): int => (int) $id)
+                ->values()
+                ->all();
+        }
+
+        return $this->assignedRegions()
+            ->where('regions.is_active', true)
+            ->pluck('regions.id')
+            ->map(fn ($id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    public function canAccessRegion(int $regionId): bool
+    {
+        return in_array($regionId, $this->assignedRegionIds(), true);
     }
 
     public function createdCustomers(): HasMany

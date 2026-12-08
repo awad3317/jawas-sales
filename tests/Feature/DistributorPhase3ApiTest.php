@@ -32,7 +32,7 @@ class DistributorPhase3ApiTest extends TestCase
         $token = $distributor->createToken('phase3-cash-invoice')->plainTextToken;
 
         // بقالة السعادة starts with current_balance = 0.00
-        $customer = Customer::query()->where('name', 'بقالة السعادة')->firstOrFail();
+        $customer = Customer::query()->where('name', 'بقالة الخير')->firstOrFail();
         $this->assertSame('0.00', $customer->current_balance);
 
         // بسكويت أولكر: carton_price = 5800.00, small_unit_price = 500.00, units_per_carton = 12, initial van stock = 105
@@ -197,7 +197,7 @@ class DistributorPhase3ApiTest extends TestCase
 
         $distributor = User::query()->where('phone', '967770000002')->firstOrFail();
         $token = $distributor->createToken('phase3-clearance')->plainTextToken;
-        $customer = Customer::query()->where('name', 'بقالة السعادة')->firstOrFail();
+        $customer = Customer::query()->where('name', 'بقالة الخير')->firstOrFail();
 
         // Ulker has active seeded clearance: clearance_carton_price = 3,500.00 (standard 5,800.00), small_unit_price = 500.00
         $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail();
@@ -275,7 +275,7 @@ class DistributorPhase3ApiTest extends TestCase
 
         $distributor = User::query()->where('phone', '967770000002')->firstOrFail();
         $token = $distributor->createToken('phase3-stock-rollback')->plainTextToken;
-        $customer = Customer::query()->where('name', 'بقالة السعادة')->firstOrFail();
+        $customer = Customer::query()->where('name', 'بقالة الخير')->firstOrFail();
 
         $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail();   // stock = 105
         $tiffany = Product::query()->where('sku', 'JWS-BSC-002')->firstOrFail(); // stock = 25 (2 cartons + 1 packet)
@@ -319,7 +319,7 @@ class DistributorPhase3ApiTest extends TestCase
 
         $distributor = User::query()->where('phone', '967770000002')->firstOrFail();
         $token = $distributor->createToken('phase3-idempotency')->plainTextToken;
-        $customer = Customer::query()->where('name', 'بقالة السعادة')->firstOrFail();
+        $customer = Customer::query()->where('name', 'بقالة الخير')->firstOrFail();
         $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail();
 
         $clientUuid = (string) Str::uuid();

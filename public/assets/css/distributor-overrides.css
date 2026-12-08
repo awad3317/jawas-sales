@@ -658,3 +658,29 @@ html.dark .jawas-install-card {
     background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(245, 158, 11, 0.14));
     border-color: rgba(52, 211, 153, 0.28);
 }
+
+/* =====================================================================
+   Part 9: Customer Statement Ledger Cards — Preserved Left Border in Dark Mode
+   ===================================================================== */
+.jawas-ledger-card {
+    border-left-width: 4px !important;
+    border-left-style: solid !important;
+}
+
+.jawas-ledger-invoice,
+html.dark .jawas-ledger-invoice,
+.dark .jawas-ledger-invoice {
+    border-left-color: #f43f5e !important;
+}
+
+.jawas-ledger-payment,
+html.dark .jawas-ledger-payment,
+.dark .jawas-ledger-payment {
+    border-left-color: #10b981 !important;
+}
+
+.jawas-ledger-opening,
+html.dark .jawas-ledger-opening,
+.dark .jawas-ledger-opening {
+    border-left-color: #64748b !important;
+}

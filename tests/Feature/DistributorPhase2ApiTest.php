@@ -105,7 +105,7 @@ class DistributorPhase2ApiTest extends TestCase
             ->getJson('/api/v1/distributor/customers')
             ->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonCount(7, 'data');
+            ->assertJsonCount(6, 'data');
 
         $this->withToken($token)
             ->getJson('/api/v1/distributor/customers?region_id='.$fuwah->id)

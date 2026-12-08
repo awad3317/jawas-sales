@@ -71,6 +71,27 @@ class DatabaseSeeder extends Seeder
                     'is_active' => true,
                 ]
             );
+            $distributor->assignedRegions()->sync([
+                $regions['المكلا']->id,
+                $regions['فوه']->id,
+            ]);
+
+            $shihrDistributor = User::query()->updateOrCreate(
+                ['phone' => '967770000003'],
+                [
+                    'name' => 'سعيد العمودي',
+                    'email' => 'saeed@jawas-sales.local',
+                    'password' => Hash::make('password'),
+                    'role' => 'distributor',
+                    'region_id' => $regions['الشحر']->id,
+                    'device_id' => 'JAWAS-ANDROID-002',
+                    'last_synced_at' => $now,
+                    'is_active' => true,
+                ]
+            );
+            $shihrDistributor->assignedRegions()->sync([
+                $regions['الشحر']->id,
+            ]);
 
             // 3. Currencies (YER base = 1.0000, SAR = 530.0000, USD = 2000.0000)
             $currenciesData = [

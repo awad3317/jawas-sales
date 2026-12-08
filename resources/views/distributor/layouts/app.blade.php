@@ -46,7 +46,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=10">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=11">
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
@@ -1034,10 +1034,21 @@
                         this.customers = window.sortCustomersArabic(Array.isArray(data.customers) ? data.customers : []);
                         this.lastSyncTime = window.JawasApi ? window.JawasApi.getLastSyncLabel() : 'الآن';
 
-                        if (this.regions.length > 0 && !this.newStore.region_id) {
-                            this.newStore.region_id = String(
-                                (this.distributor && this.distributor.region_id) || this.regions[0].id
-                            );
+                        if (this.regions.length === 1) {
+                            this.newStore.region_id = String(this.regions[0].id);
+                        } else if (this.regions.length > 0) {
+                            var regionExists = this.regions.some(function (r) {
+                                return String(r.id) === String(this.newStore.region_id);
+                            }, this);
+                            if (!this.newStore.region_id || !regionExists) {
+                                var distRegId = this.distributor && this.distributor.region_id ? String(this.distributor.region_id) : '';
+                                var distRegAllowed = this.regions.some(function (r) {
+                                    return String(r.id) === distRegId;
+                                });
+                                this.newStore.region_id = distRegAllowed ? distRegId : String(this.regions[0].id);
+                            }
+                        } else {
+                            this.newStore.region_id = '';
                         }
                     },
 
@@ -1768,10 +1779,21 @@
                         if (!this.newStore.client_uuid && window.JawasApi) {
                             this.newStore.client_uuid = window.JawasApi.generateUuid();
                         }
-                        if (!this.newStore.region_id && this.regions.length > 0) {
-                            this.newStore.region_id = String(
-                                (this.distributor && this.distributor.region_id) || this.regions[0].id
-                            );
+                        if (this.regions.length === 1) {
+                            this.newStore.region_id = String(this.regions[0].id);
+                        } else if (this.regions.length > 0) {
+                            var selectedValid = this.regions.some(function (r) {
+                                return String(r.id) === String(this.newStore.region_id);
+                            }, this);
+                            if (!this.newStore.region_id || !selectedValid) {
+                                var distRegId = this.distributor && this.distributor.region_id ? String(this.distributor.region_id) : '';
+                                var distRegAllowed = this.regions.some(function (r) {
+                                    return String(r.id) === distRegId;
+                                });
+                                this.newStore.region_id = distRegAllowed ? distRegId : String(this.regions[0].id);
+                            }
+                        } else {
+                            this.newStore.region_id = '';
                         }
                         this.newStore.errorMessage = '';
                         this.addStoreOpen = true;
@@ -2003,6 +2025,14 @@
                             var self = this;
 
                             window.addEventListener('jawas:bootstrap-updated', function (e) {
+                                if (e.detail && Array.isArray(e.detail.regions) && self.selectedRegionId) {
+                                    var stillAllowed = e.detail.regions.some(function (r) {
+                                        return String(r.id) === String(self.selectedRegionId);
+                                    });
+                                    if (!stillAllowed) {
+                                        self.selectedRegionId = '';
+                                    }
+                                }
                                 if (e.detail && Array.isArray(e.detail.customers) && !self.selectedRegionId && !self.hasDebtOnly && !self.searchQuery) {
                                     self.apiCustomers = e.detail.customers;
                                     self.apiReady = true;

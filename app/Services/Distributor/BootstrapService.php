@@ -11,7 +11,6 @@ use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Payment;
 use App\Models\Product;
-use App\Models\Region;
 use App\Models\SettlementCycle;
 use App\Models\User;
 use App\Models\VanStock;
@@ -29,11 +28,14 @@ class BootstrapService
     {
         $now = now('Asia/Aden');
 
-        $regions = Region::query()
-            ->select(['id', 'name'])
-            ->where('is_active', true)
-            ->orderBy('id')
+        $regions = $distributor->assignedRegions()
+            ->select(['regions.id', 'regions.name', 'regions.is_active'])
+            ->where('regions.is_active', true)
+            ->orderBy('regions.name')
             ->get();
+
+        $distributor->setRelation('assignedRegions', $regions);
+        $assignedRegionIds = $distributor->assignedRegionIds();
 
         $regionsById = $regions->keyBy('id');
         if ($regionsById->has($distributor->region_id)) {
@@ -157,6 +159,7 @@ class BootstrapService
         }
 
         $customers = Customer::query()
+            ->forDistributorRoute($distributor)
             ->select([
                 'id',
                 'client_uuid',
@@ -181,7 +184,7 @@ class BootstrapService
             $customer->setRelation('ledgerEntries', new EloquentCollection);
         }
 
-        $this->attachRecentLedgerSnapshots($customers, $customersById, $productsById, $currenciesByCode, $distributor);
+        $this->attachRecentLedgerSnapshots($customers, $customersById, $productsById, $currenciesByCode, $distributor, $assignedRegionIds);
 
         return new BootstrapResource([
             'server_time' => $now->copy()->setTimezone('Asia/Aden')->toIso8601String(),
@@ -219,17 +222,21 @@ class BootstrapService
      * @param  Collection<int, Customer>  $customersById
      * @param  Collection<int, Product>  $productsById
      * @param  Collection<string, Currency>  $currenciesByCode
+     * @param  array<int, int>  $assignedRegionIds
      */
     private function attachRecentLedgerSnapshots(
         EloquentCollection $customers,
         Collection $customersById,
         Collection $productsById,
         Collection $currenciesByCode,
-        User $distributor
+        User $distributor,
+        array $assignedRegionIds
     ): void {
-        if ($customers->isEmpty()) {
+        if ($customers->isEmpty() || $assignedRegionIds === []) {
             return;
         }
+
+        $regionIdCsv = implode(',', array_map('intval', $assignedRegionIds));
 
         $rows = DB::select(
             "SELECT
@@ -258,7 +265,7 @@ class BootstrapService
                     SUM(cle.credit) OVER (PARTITION BY cle.customer_id) AS customer_total_credit,
                     ROW_NUMBER() OVER (PARTITION BY cle.customer_id ORDER BY cle.id DESC) AS row_num
                 FROM customer_ledger_entries cle
-                INNER JOIN customers c ON c.id = cle.customer_id AND c.is_active = 1
+                INNER JOIN customers c ON c.id = cle.customer_id AND c.is_active = 1 AND c.region_id IN ({$regionIdCsv})
             ) t
             LEFT JOIN invoices inv ON t.entry_type = 'invoice' AND inv.id = t.reference_id
             LEFT JOIN payments pay ON t.entry_type = 'payment' AND pay.id = t.reference_id

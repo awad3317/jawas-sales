@@ -456,7 +456,7 @@ class DistributorPhase4SyncApiTest extends TestCase
         $distributor = User::query()->where('phone', '967770000002')->firstOrFail();
         $token = $distributor->createToken('phase4-unresolved-uuid')->plainTextToken;
 
-        $existingCustomer = Customer::query()->where('name', 'بقالة السعادة')->firstOrFail();
+        $existingCustomer = Customer::query()->where('name', 'بقالة الخير')->firstOrFail();
         $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail();
 
         $orphanInvoiceUuid = (string) Str::uuid();

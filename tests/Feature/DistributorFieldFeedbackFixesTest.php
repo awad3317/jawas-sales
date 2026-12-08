@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\VanStock;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -224,7 +225,7 @@ class DistributorFieldFeedbackFixesTest extends TestCase
         $distributor = User::query()->where('phone', '967770000002')->firstOrFail();
         $token = $distributor->createToken('sync-customer-update')->plainTextToken;
         $mukalla = Region::query()->where('name', 'المكلا')->firstOrFail();
-        $shihr = Region::query()->where('name', 'الشحر')->firstOrFail();
+        $fuwah = Region::query()->where('name', 'فوه')->firstOrFail();
 
         $existingCustomer = Customer::factory()->create([
             'name' => 'بقالة قبل المزامنة',
@@ -255,8 +256,8 @@ class DistributorFieldFeedbackFixesTest extends TestCase
                     'customer_id' => $existingCustomer->id,
                     'name' => 'بقالة بعد المزامنة',
                     'phone' => '0775050509',
-                    'region_id' => $shihr->id,
-                    'address' => 'الشحر - بجانب السوق',
+                    'region_id' => $fuwah->id,
+                    'address' => 'فوه - بجانب السوق',
                     'device_created_at' => '2026-12-08 14:15:00',
                 ],
                 [
@@ -264,7 +265,7 @@ class DistributorFieldFeedbackFixesTest extends TestCase
                     'customer_client_uuid' => $offlineNewCustomerUuid,
                     'name' => 'بقالة أوفلاين مصححة',
                     'phone' => '776060606',
-                    'region_id' => $shihr->id,
+                    'region_id' => $fuwah->id,
                     'address' => 'عنوان مصحح بعد الإنشاء',
                 ],
             ],
@@ -286,8 +287,8 @@ class DistributorFieldFeedbackFixesTest extends TestCase
             'id' => $existingCustomer->id,
             'name' => 'بقالة بعد المزامنة',
             'phone' => '967775050509',
-            'region_id' => $shihr->id,
-            'address' => 'الشحر - بجانب السوق',
+            'region_id' => $fuwah->id,
+            'address' => 'فوه - بجانب السوق',
         ]);
 
         $this->assertDatabaseHas('audit_logs', [
@@ -298,7 +299,7 @@ class DistributorFieldFeedbackFixesTest extends TestCase
 
         $offlineCustomer = Customer::query()->where('client_uuid', $offlineNewCustomerUuid)->firstOrFail();
         $this->assertSame('بقالة أوفلاين مصححة', $offlineCustomer->name);
-        $this->assertSame($shihr->id, $offlineCustomer->region_id);
+        $this->assertSame($fuwah->id, $offlineCustomer->region_id);
 
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'customer_updated',
@@ -606,14 +607,16 @@ class DistributorFieldFeedbackFixesTest extends TestCase
     {
         $this->seed(DatabaseSeeder::class);
 
+        $mukallaId = Region::query()->where('name', 'المكلا')->value('id');
         $reliefDistributor = User::query()->create([
             'name' => 'موزع بديل',
             'phone' => '967770000099',
             'password' => bcrypt('password'),
             'role' => 'distributor',
-            'region_id' => Region::query()->where('name', 'المكلا')->value('id'),
+            'region_id' => $mukallaId,
             'is_active' => true,
         ]);
+        $reliefDistributor->assignedRegions()->sync([$mukallaId]);
         $reliefToken = $reliefDistributor->createToken('relief-test')->plainTextToken;
 
         $amal = Customer::query()->where('name', 'بقالة الأمل')->firstOrFail();
@@ -688,5 +691,120 @@ class DistributorFieldFeedbackFixesTest extends TestCase
         $this->assertSame('payment', $stmtEntries[2]['entry_type']);
         $this->assertTrue($stmtEntries[2]['has_receipt']);
         $this->assertSame('5000.00', $stmtEntries[2]['payment']['amount_base']);
+    }
+
+    public function test_distributor_route_isolation_and_relief_distributor_handoff(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $distributorA = User::query()->where('phone', '967770000002')->firstOrFail();
+        $tokenA = $distributorA->createToken('route-isolation-a')->plainTextToken;
+
+        $mukalla = Region::query()->where('name', 'المكلا')->firstOrFail();
+        $fuwah = Region::query()->where('name', 'فوه')->firstOrFail();
+        $shihr = Region::query()->where('name', 'الشحر')->firstOrFail();
+
+        $saadaShihr = Customer::query()->where('name', 'بقالة السعادة')->firstOrFail();
+        $this->assertSame($shihr->id, $saadaShihr->region_id);
+
+        // 1. Distributor A (assigned to المكلا + فوه) sees ONLY المكلا + فوه and their stores in bootstrap & GET /customers
+        $bootRes = $this->withToken($tokenA)->getJson('/api/v1/distributor/bootstrap')->assertOk();
+        $bootRegionIds = collect($bootRes->json('data.regions'))->pluck('id')->all();
+        $this->assertEqualsCanonicalizing([$mukalla->id, $fuwah->id], $bootRegionIds);
+        $this->assertNotContains($shihr->id, $bootRegionIds);
+
+        $bootCustomerNames = collect($bootRes->json('data.customers'))->pluck('name')->all();
+        $this->assertContains('بقالة الأمل', $bootCustomerNames);
+        $this->assertContains('بقالة الخير', $bootCustomerNames);
+        $this->assertNotContains('بقالة السعادة', $bootCustomerNames);
+
+        $custRes = $this->withToken($tokenA)->getJson('/api/v1/distributor/customers')->assertOk();
+        $this->assertNotContains('بقالة السعادة', collect($custRes->json('data'))->pluck('name')->all());
+
+        // 2. Distributor A attempting to create a store in الشحر receives 422 via ApiResponseClass
+        $this->withToken($tokenA)->postJson('/api/v1/distributor/customers', [
+            'client_uuid' => (string) Str::uuid(),
+            'name' => 'بقالة خارج الخط',
+            'region_id' => $shihr->id,
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonStructure(['success', 'message', 'errors' => ['region_id']]);
+
+        // 3. Distributor A attempting to update, view statement, invoice, or pay بقالة السعادة (الشحر) receives 403
+        $this->withToken($tokenA)->putJson("/api/v1/distributor/customers/{$saadaShihr->id}", [
+            'name' => 'محاولة تعديل',
+            'region_id' => $mukalla->id,
+        ])->assertStatus(403)
+            ->assertJsonPath('success', false);
+
+        $this->withToken($tokenA)->getJson("/api/v1/distributor/customers/{$saadaShihr->id}/statement")
+            ->assertStatus(403)
+            ->assertJsonPath('success', false);
+
+        $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail();
+
+        $this->withToken($tokenA)->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $saadaShihr->id,
+            'items' => [['product_id' => $ulker->id, 'cartons_qty' => 1]],
+        ])->assertStatus(403)
+            ->assertJsonPath('success', false);
+
+        $this->withToken($tokenA)->postJson('/api/v1/distributor/payments', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $saadaShihr->id,
+            'amount' => 1000,
+        ])->assertStatus(403)
+            ->assertJsonPath('success', false);
+
+        // 4. Relief Distributor B assigned to المكلا sees المكلا stores & existing balances/statements and issues invoices under Distributor B
+        $distributorB = User::factory()->create([
+            'name' => 'موزع إغاثة المكلا',
+            'phone' => '967770000088',
+            'role' => 'distributor',
+            'region_id' => $mukalla->id,
+            'is_active' => true,
+        ]);
+        $distributorB->assignedRegions()->sync([$mukalla->id]);
+
+        SettlementCycle::query()->create([
+            'distributor_id' => $distributorB->id,
+            'status' => 'open',
+            'opened_at' => now(),
+            'expected_cash' => '0.00',
+            'received_cash' => '0.00',
+            'cash_variance' => '0.00',
+        ]);
+        VanStock::query()->create([
+            'distributor_id' => $distributorB->id,
+            'product_id' => $ulker->id,
+            'quantity_base_units' => 24,
+            'updated_at' => now(),
+        ]);
+
+        $tokenB = $distributorB->createToken('relief-b')->plainTextToken;
+        $rayan = Customer::query()->where('name', 'بقالة الريان')->firstOrFail();
+
+        Auth::forgetGuards();
+
+        $this->withToken($tokenB)
+            ->getJson("/api/v1/distributor/customers/{$rayan->id}/statement")
+            ->assertOk()
+            ->assertJsonPath('data.customer.current_balance', '54500.00')
+            ->assertJsonPath('data.summary.total_debit', '54500.00');
+
+        $invBRes = $this->withToken($tokenB)->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $rayan->id,
+            'items' => [['product_id' => $ulker->id, 'cartons_qty' => 1]],
+            'paid_amount' => 0,
+        ])->assertStatus(201);
+
+        $invBRes->assertJsonPath('data.distributor_id', $distributorB->id);
+        $this->assertDatabaseHas('invoices', [
+            'id' => $invBRes->json('data.id'),
+            'distributor_id' => $distributorB->id,
+            'customer_id' => $rayan->id,
+        ]);
     }
 }

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\CustomerLedgerEntry;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Product;
@@ -529,5 +530,101 @@ class DistributorFieldFeedbackFixesTest extends TestCase
         $this->assertSame(0, $legacyItems[$rani->id]['small_units_qty']);
         $this->assertSame(4200, $legacyItems[$rani->id]['carton_price']);
         $this->assertSame(400, $legacyItems[$rani->id]['small_unit_price']);
+    }
+
+    public function test_statement_reconciles_opening_balance_and_seeded_store_ledger_totals(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $distributor = User::query()->where('phone', '967770000002')->firstOrFail();
+        $token = $distributor->createToken('reconcile-statement-test')->plainTextToken;
+        $mukalla = Region::query()->where('name', 'المكلا')->firstOrFail();
+
+        // 1. Seeded store بقالة الريان (current_balance = 54,500) MUST have matching opening_balance entry & totals
+        $rayan = Customer::query()->where('name', 'بقالة الريان')->firstOrFail();
+
+        $this->withToken($token)
+            ->getJson("/api/v1/distributor/customers/{$rayan->id}/statement")
+            ->assertOk()
+            ->assertJsonPath('data.summary.total_debit', '54500.00')
+            ->assertJsonPath('data.summary.total_credit', '0.00')
+            ->assertJsonPath('data.summary.current_balance', '54500.00')
+            ->assertJsonCount(1, 'data.entries')
+            ->assertJsonPath('data.entries.0.entry_type', 'opening_balance')
+            ->assertJsonPath('data.entries.0.type_label', 'رصيد افتتاحي')
+            ->assertJsonPath('data.entries.0.is_printable', false)
+            ->assertJsonPath('data.entries.0.debit', '54500.00')
+            ->assertJsonPath('data.entries.0.running_balance', '54500.00');
+
+        // 2. Seeded store بقالة الأمل must reconcile total_debit (20,000) - total_credit (5,000) === 15,000
+        $amal = Customer::query()->where('name', 'بقالة الأمل')->firstOrFail();
+
+        $this->withToken($token)
+            ->getJson("/api/v1/distributor/customers/{$amal->id}/statement")
+            ->assertOk()
+            ->assertJsonPath('data.summary.total_debit', '20000.00')
+            ->assertJsonPath('data.summary.total_credit', '5000.00')
+            ->assertJsonPath('data.summary.current_balance', '15000.00')
+            ->assertJsonCount(3, 'data.entries')
+            ->assertJsonPath('data.entries.0.entry_type', 'opening_balance')
+            ->assertJsonPath('data.entries.0.running_balance', '5000.00')
+            ->assertJsonPath('data.entries.1.entry_type', 'invoice')
+            ->assertJsonPath('data.entries.1.is_printable', true)
+            ->assertJsonPath('data.entries.2.entry_type', 'payment')
+            ->assertJsonPath('data.entries.2.is_printable', true);
+
+        // 3. Unreconciled customer created directly with balance 54,500 and zero ledger entries auto-reconciles idempotently
+        $unreconciled = Customer::factory()->create([
+            'name' => 'بقالة برصيد غير مرحل',
+            'phone' => '967778889900',
+            'region_id' => $mukalla->id,
+            'created_by' => $distributor->id,
+            'current_balance' => '54500.00',
+        ]);
+
+        $this->assertSame(0, CustomerLedgerEntry::query()->where('customer_id', $unreconciled->id)->count());
+
+        $this->withToken($token)
+            ->getJson("/api/v1/distributor/customers/{$unreconciled->id}/statement")
+            ->assertOk()
+            ->assertJsonPath('data.summary.total_debit', '54500.00')
+            ->assertJsonPath('data.summary.total_credit', '0.00')
+            ->assertJsonPath('data.summary.current_balance', '54500.00')
+            ->assertJsonCount(1, 'data.entries')
+            ->assertJsonPath('data.entries.0.entry_type', 'opening_balance')
+            ->assertJsonPath('data.entries.0.type_label', 'رصيد افتتاحي')
+            ->assertJsonPath('data.entries.0.is_printable', false);
+
+        // Calling statement again must remain idempotent (still 1 opening_balance row)
+        $this->withToken($token)
+            ->getJson("/api/v1/distributor/customers/{$unreconciled->id}/statement")
+            ->assertOk()
+            ->assertJsonCount(1, 'data.entries');
+    }
+
+    public function test_relief_distributor_sees_full_customer_ledger_and_type_filter_preserves_summary_totals(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $reliefDistributor = User::query()->create([
+            'name' => 'موزع بديل',
+            'phone' => '967770000099',
+            'password' => bcrypt('password'),
+            'role' => 'distributor',
+            'region_id' => Region::query()->where('name', 'المكلا')->value('id'),
+            'is_active' => true,
+        ]);
+        $reliefToken = $reliefDistributor->createToken('relief-test')->plainTextToken;
+
+        $amal = Customer::query()->where('name', 'بقالة الأمل')->firstOrFail();
+
+        $this->withToken($reliefToken)
+            ->getJson("/api/v1/distributor/customers/{$amal->id}/statement?type=payment")
+            ->assertOk()
+            ->assertJsonCount(1, 'data.entries')
+            ->assertJsonPath('data.entries.0.entry_type', 'payment')
+            ->assertJsonPath('data.summary.total_debit', '20000.00')
+            ->assertJsonPath('data.summary.total_credit', '5000.00')
+            ->assertJsonPath('data.summary.current_balance', '15000.00');
     }
 }

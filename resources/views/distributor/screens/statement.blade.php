@@ -173,19 +173,6 @@
 
         {{-- Immutable Chronological Ledger List --}}
         <section class="space-y-2.5">
-            <div class="flex items-center justify-between px-1">
-                <h2 class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface">
-                    سجل الحركات (محمي)
-                </h2>
-                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <rect x="4" y="11" width="16" height="10" rx="2" />
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 018 0v4" />
-                    </svg>
-                    <span>اضغط على أي حركة لعرض وطباعة الإيصال</span>
-                </span>
-            </div>
-
             {{-- Pending Offline Entries for This Customer --}}
             <template x-for="pendingEntry in pendingCustomerEntries" :key="pendingEntry.id">
                 <button
@@ -282,57 +269,101 @@
 
             {{-- Live Chronological Server Ledger Entries --}}
             <template x-for="entry in serverEntries" :key="entry.id">
-                <button
-                    type="button"
-                    @click="openEntryReceipt(entry)"
-                    :disabled="loadingEntryId === entry.id"
-                    class="jawas-tap w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline border-r-4 p-3.5 shadow-2xs flex items-center justify-between gap-3 hover:border-primary/50 transition disabled:opacity-60"
-                    :class="Number(entry.debit) > 0 ? 'border-r-danger' : 'border-r-success'"
-                >
-                    <div class="min-w-0 space-y-0.5">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="entry.type_label"></span>
-                            <span
-                                x-show="entry.reference_number"
-                                dir="ltr"
-                                class="px-2 py-0.5 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high text-[11px] font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface"
-                                x-text="entry.reference_number"
-                            ></span>
-                        </div>
-
-                        <div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                            <span x-text="formatDateLabel(entry.device_created_at || entry.created_at)"></span>
-                            <span x-show="entry.currency_code && entry.currency_code !== 'YER'" class="tabular-nums">
-                                • (<span x-text="formatMoney(entry.amount_original)"></span> <span x-text="entry.currency_code"></span>)
-                            </span>
-                        </div>
-
-                        <div
-                            x-show="entry.note"
-                            class="text-[11px] text-light-on-surface-variant/85 dark:text-dark-on-surface-variant/85 truncate"
-                            x-text="entry.note"
-                        ></div>
-                    </div>
-
-                    <div class="text-left shrink-0 tabular-nums space-y-0.5">
-                        <div
-                            class="text-sm font-extrabold"
-                            :class="Number(entry.debit) > 0
-                                ? 'text-light-danger-text dark:text-dark-danger-text'
-                                : 'text-light-success-text dark:text-dark-success-text'"
+                <div class="contents">
+                    {{-- Printable Invoice / Payment Entry --}}
+                    <template x-if="isEntryPrintable(entry)">
+                        <button
+                            type="button"
+                            @click="openEntryReceipt(entry)"
+                            :disabled="loadingEntryId === entry.id"
+                            class="jawas-tap w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline border-r-4 p-3.5 shadow-2xs flex items-center justify-between gap-3 hover:border-primary/50 transition disabled:opacity-60"
+                            :class="Number(entry.debit) > 0 ? 'border-r-danger' : 'border-r-success'"
                         >
-                            <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span> ر.ي
-                        </div>
+                            <div class="min-w-0 space-y-0.5">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="entry.type_label"></span>
+                                    <span
+                                        x-show="entry.reference_number"
+                                        dir="ltr"
+                                        class="px-2 py-0.5 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high text-[11px] font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface"
+                                        x-text="entry.reference_number"
+                                    ></span>
+                                </div>
+
+                                <div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                    <span x-text="formatDateLabel(entry.device_created_at || entry.created_at)"></span>
+                                    <span x-show="entry.currency_code && entry.currency_code !== 'YER'" class="tabular-nums">
+                                        • (<span x-text="formatMoney(entry.amount_original)"></span> <span x-text="entry.currency_code"></span>)
+                                    </span>
+                                </div>
+
+                                <div
+                                    x-show="entry.note"
+                                    class="text-[11px] text-light-on-surface-variant/85 dark:text-dark-on-surface-variant/85 truncate"
+                                    x-text="entry.note"
+                                ></div>
+                            </div>
+
+                            <div class="text-left shrink-0 tabular-nums space-y-0.5">
+                                <div
+                                    class="text-sm font-extrabold"
+                                    :class="Number(entry.debit) > 0
+                                        ? 'text-light-danger-text dark:text-dark-danger-text'
+                                        : 'text-light-success-text dark:text-dark-success-text'"
+                                >
+                                    <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span> ر.ي
+                                </div>
+                                <div
+                                    class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                                    x-text="'الرصيد: ' + $store.ui.balance.text(entry.running_balance)"
+                                ></div>
+                                <div class="text-[10px] font-bold text-primary dark:text-dark-success-text">
+                                    <span x-show="loadingEntryId !== entry.id">معاينة / طباعة</span>
+                                    <span x-show="loadingEntryId === entry.id">جاري الفتح...</span>
+                                </div>
+                            </div>
+                        </button>
+                    </template>
+
+                    {{-- Informational Opening Balance / Adjustment Entry (Non-clickable) --}}
+                    <template x-if="!isEntryPrintable(entry)">
                         <div
-                            class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                            x-text="'الرصيد: ' + $store.ui.balance.text(entry.running_balance)"
-                        ></div>
-                        <div class="text-[10px] font-bold text-primary dark:text-dark-success-text">
-                            <span x-show="loadingEntryId !== entry.id">معاينة / طباعة</span>
-                            <span x-show="loadingEntryId === entry.id">جاري الفتح...</span>
+                            class="w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline border-r-4 p-3.5 shadow-2xs flex items-center justify-between gap-3"
+                            :class="Number(entry.debit) > 0 ? 'border-r-danger' : 'border-r-success'"
+                        >
+                            <div class="min-w-0 space-y-0.5">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="entry.type_label"></span>
+                                </div>
+
+                                <div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                    <span x-text="formatDateLabel(entry.device_created_at || entry.created_at)"></span>
+                                </div>
+
+                                <div
+                                    x-show="entry.note"
+                                    class="text-[11px] text-light-on-surface-variant/85 dark:text-dark-on-surface-variant/85 truncate"
+                                    x-text="entry.note"
+                                ></div>
+                            </div>
+
+                            <div class="text-left shrink-0 tabular-nums space-y-0.5">
+                                <div
+                                    class="text-sm font-extrabold"
+                                    :class="Number(entry.debit) > 0
+                                        ? 'text-light-danger-text dark:text-dark-danger-text'
+                                        : 'text-light-success-text dark:text-dark-success-text'"
+                                >
+                                    <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span> ر.ي
+                                </div>
+                                <div
+                                    class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                                    x-text="'الرصيد: ' + $store.ui.balance.text(entry.running_balance)"
+                                ></div>
+                            </div>
                         </div>
-                    </div>
-                </button>
+                    </template>
+                </div>
             </template>
         </section>
     </main>

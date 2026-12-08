@@ -37,7 +37,7 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=8', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=9', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('apple-touch-icon.png', false)
             ->assertSee('jawasHaptic', false)
@@ -86,6 +86,8 @@ class DistributorPwaTest extends TestCase
 
         $response->assertOk()
             ->assertDontSee('قيد التجهيز')
+            ->assertDontSee('سجل الحركات (محمي)')
+            ->assertDontSee('اضغط على أي حركة لعرض وطباعة الإيصال')
             ->assertSee('بقالة الأمل')
             ->assertSee('771234567')
             ->assertSee('شارع الستين، بجانب مسجد الشهداء')
@@ -94,7 +96,7 @@ class DistributorPwaTest extends TestCase
             ->assertSee('إجمالي له')
             ->assertSee('فواتير (عليه)')
             ->assertSee('سندات قبض (له)')
-            ->assertSee('سجل الحركات (محمي)')
+            ->assertSee('isEntryPrintable', false)
             ->assertSee('عليه (فاتورة بيع)')
             ->assertSee('له (تسجيل دفعة)')
             ->assertSee('thermal-receipt-paper', false)
@@ -180,7 +182,7 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v8', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v9', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-192.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-512.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-maskable-512.png', $swContents);
@@ -250,12 +252,17 @@ class DistributorPwaTest extends TestCase
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
-        $this->assertStringContainsString('?v=8', $layoutContents);
+        $this->assertStringContainsString('?v=9', $layoutContents);
         $this->assertStringContainsString('jawasHaptic', $layoutContents);
         $this->assertStringContainsString('beforeinstallprompt', $layoutContents);
         $this->assertStringContainsString('apple-touch-icon.png', $layoutContents);
         $this->assertStringContainsString('border-bottom: 1px dashed #4b5563', $layoutContents);
         $this->assertStringNotContainsString('border-style: dashed !important', $layoutContents);
+
+        $statementView = (string) file_get_contents(resource_path('views/distributor/screens/statement.blade.php'));
+        $this->assertStringNotContainsString('سجل الحركات (محمي)', $statementView);
+        $this->assertStringNotContainsString('اضغط على أي حركة لعرض وطباعة الإيصال', $statementView);
+        $this->assertStringContainsString('isEntryPrintable', $statementView);
 
         $receiptModal = (string) file_get_contents(resource_path('views/distributor/partials/receipt-modal.blade.php'));
         $this->assertStringNotContainsString('📍', $receiptModal);

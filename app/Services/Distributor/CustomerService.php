@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Region;
 use App\Models\User;
+use App\Services\StatementService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -73,55 +74,67 @@ class CustomerService
      *     phone?: ?string,
      *     region_id: int|string,
      *     address?: ?string,
+     *     opening_balance?: mixed,
+     *     current_balance?: mixed,
      *     device_created_at?: ?string
      * }  $data
      * @return array{customer: Customer, created: bool}
      */
     public function createOrGet(User $distributor, array $data): array
     {
-        $existing = Customer::query()
-            ->where('client_uuid', $data['client_uuid'])
-            ->first();
+        return DB::transaction(function () use ($distributor, $data): array {
+            $existing = Customer::query()
+                ->where('client_uuid', $data['client_uuid'])
+                ->lockForUpdate()
+                ->first();
 
-        if ($existing !== null) {
+            if ($existing !== null) {
+                return [
+                    'customer' => $existing,
+                    'created' => false,
+                ];
+            }
+
+            $deviceCreatedAt = $this->parseDeviceTimestamp(
+                isset($data['device_created_at']) ? (string) $data['device_created_at'] : null
+            );
+            $now = now('Asia/Aden');
+
+            $normalizedPhone = isset($data['phone'])
+                ? Customer::normalizeYemeniPhone((string) $data['phone'])
+                : null;
+
+            $cleanAddress = isset($data['address']) && trim((string) $data['address']) !== ''
+                ? trim((string) $data['address'])
+                : null;
+
+            $initialBalanceRaw = $data['opening_balance'] ?? $data['current_balance'] ?? 0;
+            $initialBalance = round((float) $initialBalanceRaw, 2);
+
+            $customer = Customer::query()->create([
+                'client_uuid' => $data['client_uuid'],
+                'name' => trim($data['name']),
+                'phone' => $normalizedPhone,
+                'region_id' => (int) $data['region_id'],
+                'address' => $cleanAddress,
+                'created_by' => $distributor->id,
+                'credit_limit' => '0.00',
+                'current_balance' => number_format($initialBalance, 2, '.', ''),
+                'last_transaction_at' => abs($initialBalance) > 0.009 ? $deviceCreatedAt : null,
+                'is_active' => true,
+                'device_created_at' => $deviceCreatedAt,
+                'synced_at' => $now,
+            ]);
+
+            if (abs($initialBalance) > 0.009) {
+                StatementService::reconcileCustomerOpeningBalance($customer, $distributor->id);
+            }
+
             return [
-                'customer' => $existing,
-                'created' => false,
+                'customer' => $customer->fresh() ?? $customer,
+                'created' => true,
             ];
-        }
-
-        $deviceCreatedAt = $this->parseDeviceTimestamp(
-            isset($data['device_created_at']) ? (string) $data['device_created_at'] : null
-        );
-        $now = now('Asia/Aden');
-
-        $normalizedPhone = isset($data['phone'])
-            ? Customer::normalizeYemeniPhone((string) $data['phone'])
-            : null;
-
-        $cleanAddress = isset($data['address']) && trim((string) $data['address']) !== ''
-            ? trim((string) $data['address'])
-            : null;
-
-        $customer = Customer::query()->create([
-            'client_uuid' => $data['client_uuid'],
-            'name' => trim($data['name']),
-            'phone' => $normalizedPhone,
-            'region_id' => (int) $data['region_id'],
-            'address' => $cleanAddress,
-            'created_by' => $distributor->id,
-            'credit_limit' => '0.00',
-            'current_balance' => '0.00',
-            'last_transaction_at' => null,
-            'is_active' => true,
-            'device_created_at' => $deviceCreatedAt,
-            'synced_at' => $now,
-        ]);
-
-        return [
-            'customer' => $customer,
-            'created' => true,
-        ];
+        });
     }
 
     /**

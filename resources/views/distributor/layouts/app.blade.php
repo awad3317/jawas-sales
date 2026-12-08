@@ -46,7 +46,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=8">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=9">
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
@@ -2791,8 +2791,7 @@
                             return this.fallbackStore.address || '';
                         },
 
-                        get pendingCustomerEntries() {
-                            var self = this;
+                        get allPendingCustomerEntries() {
                             var serverId = this.resolvedServerCustomerId;
                             var targetUuid = (this.liveCustomer && this.liveCustomer.client_uuid)
                                 ? String(this.liveCustomer.client_uuid).toLowerCase()
@@ -2812,13 +2811,6 @@
                                 var matchesUuid = targetUuid && String(p.customer_client_uuid || meta.customer_client_uuid || '').toLowerCase() === targetUuid;
 
                                 if (!matchesId && !matchesUuid) {
-                                    return;
-                                }
-
-                                if (self.filterType === 'invoice' && item.entity_type !== 'invoice') {
-                                    return;
-                                }
-                                if (self.filterType === 'payment' && item.entity_type !== 'payment') {
                                     return;
                                 }
 
@@ -2865,6 +2857,19 @@
                             return list;
                         },
 
+                        get pendingCustomerEntries() {
+                            var self = this;
+                            return this.allPendingCustomerEntries.filter(function (entry) {
+                                if (self.filterType === 'invoice') {
+                                    return entry.entry_type === 'invoice';
+                                }
+                                if (self.filterType === 'payment') {
+                                    return entry.entry_type === 'payment';
+                                }
+                                return true;
+                            });
+                        },
+
                         get serverEntries() {
                             return (this.apiStatement && Array.isArray(this.apiStatement.entries))
                                 ? this.apiStatement.entries
@@ -2885,7 +2890,7 @@
                             var base = (this.apiStatement && this.apiStatement.summary)
                                 ? (Number(this.apiStatement.summary.total_debit) || 0)
                                 : 0;
-                            var pendingAdd = this.pendingCustomerEntries.reduce(function (s, e) {
+                            var pendingAdd = this.allPendingCustomerEntries.reduce(function (s, e) {
                                 return s + (Number(e.debit) || 0);
                             }, 0);
                             return Math.round((base + pendingAdd) * 100) / 100;
@@ -2895,10 +2900,20 @@
                             var base = (this.apiStatement && this.apiStatement.summary)
                                 ? (Number(this.apiStatement.summary.total_credit) || 0)
                                 : 0;
-                            var pendingAdd = this.pendingCustomerEntries.reduce(function (s, e) {
+                            var pendingAdd = this.allPendingCustomerEntries.reduce(function (s, e) {
                                 return s + (Number(e.credit) || 0);
                             }, 0);
                             return Math.round((base + pendingAdd) * 100) / 100;
+                        },
+
+                        isEntryPrintable: function (entry) {
+                            if (!entry) {
+                                return false;
+                            }
+                            if (entry.is_printable === false || entry.has_receipt === false) {
+                                return false;
+                            }
+                            return entry.entry_type === 'invoice' || entry.entry_type === 'payment';
                         },
 
                         setFilter: function (type) {
@@ -2933,7 +2948,7 @@
 
                         openEntryReceipt: function (entry) {
                             var self = this;
-                            if (!entry) {
+                            if (!entry || !this.isEntryPrintable(entry)) {
                                 return;
                             }
 

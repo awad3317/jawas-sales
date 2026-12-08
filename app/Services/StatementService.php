@@ -7,10 +7,133 @@ use App\Models\Customer;
 use App\Models\CustomerLedgerEntry;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\SettlementCycle;
+use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class StatementService
 {
+    /**
+     * Reconcile any discrepancy between customers.current_balance and customer_ledger_entries
+     * for all customers (idempotent, safe for repeated runs).
+     */
+    public static function reconcileAllOpeningBalances(): int
+    {
+        $reconciledCount = 0;
+
+        Customer::query()
+            ->orderBy('id')
+            ->chunkById(100, function ($customers) use (&$reconciledCount): void {
+                foreach ($customers as $customer) {
+                    if (self::reconcileCustomerOpeningBalance($customer)) {
+                        $reconciledCount++;
+                    }
+                }
+            });
+
+        return $reconciledCount;
+    }
+
+    /**
+     * Ensure a customer with an opening/seeded current_balance discrepancy has a matching
+     * opening_balance entry in customer_ledger_entries and sequentially accurate running balances.
+     */
+    public static function reconcileCustomerOpeningBalance(Customer $customer, ?int $fallbackDistributorId = null): bool
+    {
+        return DB::transaction(function () use ($customer, $fallbackDistributorId): bool {
+            /** @var Customer|null $lockedCustomer */
+            $lockedCustomer = Customer::query()
+                ->whereKey($customer->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($lockedCustomer === null) {
+                return false;
+            }
+
+            $sums = CustomerLedgerEntry::query()
+                ->where('customer_id', $lockedCustomer->id)
+                ->selectRaw('COALESCE(SUM(debit), 0) as total_debit, COALESCE(SUM(credit), 0) as total_credit')
+                ->first();
+
+            $netLedger = round((float) ($sums->total_debit ?? 0) - (float) ($sums->total_credit ?? 0), 2);
+            $targetBalance = round((float) $lockedCustomer->current_balance, 2);
+            $diff = round($targetBalance - $netLedger, 2);
+
+            if (abs($diff) <= 0.009) {
+                return false;
+            }
+
+            $alreadyHasOpening = CustomerLedgerEntry::query()
+                ->where('customer_id', $lockedCustomer->id)
+                ->where('entry_type', 'opening_balance')
+                ->exists();
+
+            if ($alreadyHasOpening) {
+                return false;
+            }
+
+            $distributorId = $lockedCustomer->created_by
+                ?: $fallbackDistributorId
+                ?: User::query()->where('role', 'distributor')->value('id')
+                ?: User::query()->value('id');
+
+            $cycleId = $distributorId
+                ? SettlementCycle::query()
+                    ->where('distributor_id', $distributorId)
+                    ->orderByRaw("CASE WHEN status = 'open' THEN 0 ELSE 1 END")
+                    ->orderByDesc('id')
+                    ->value('id')
+                : null;
+
+            $now = now('Asia/Aden');
+            $openingDate = $lockedCustomer->device_created_at
+                ?? $lockedCustomer->created_at
+                ?? $now;
+
+            $debit = $diff > 0 ? number_format($diff, 2, '.', '') : '0.00';
+            $credit = $diff < 0 ? number_format(abs($diff), 2, '.', '') : '0.00';
+
+            CustomerLedgerEntry::query()->create([
+                'customer_id' => $lockedCustomer->id,
+                'distributor_id' => $distributorId,
+                'settlement_cycle_id' => $cycleId,
+                'entry_type' => 'opening_balance',
+                'reference_id' => null,
+                'currency_code' => 'YER',
+                'exchange_rate' => '1.0000',
+                'amount_original' => number_format(abs($diff), 2, '.', ''),
+                'debit' => $debit,
+                'credit' => $credit,
+                'balance_after' => number_format($diff, 2, '.', ''),
+                'note' => 'رصيد افتتاحي',
+                'device_created_at' => $openingDate,
+                'created_at' => $lockedCustomer->created_at ?? $now,
+            ]);
+
+            $entries = CustomerLedgerEntry::query()
+                ->where('customer_id', $lockedCustomer->id)
+                ->orderByRaw("CASE WHEN entry_type = 'opening_balance' THEN 0 ELSE 1 END ASC")
+                ->orderBy('created_at')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            $running = 0.0;
+            foreach ($entries as $entry) {
+                $running = round($running + (float) $entry->debit - (float) $entry->credit, 2);
+                $formattedRunning = number_format($running, 2, '.', '');
+                if ((string) $entry->balance_after !== $formattedRunning) {
+                    $entry->balance_after = $formattedRunning;
+                    $entry->save();
+                }
+            }
+
+            return true;
+        });
+    }
+
     /**
      * Build a customer's account statement with period totals and paginated chronological ledger entries (zero N+1 queries).
      *
@@ -19,6 +142,8 @@ class StatementService
      */
     public function getCustomerStatement(Customer $customer, array $filters = []): array
     {
+        self::reconcileCustomerOpeningBalance($customer);
+        $customer->refresh();
         $customer->loadMissing(['region:id,name']);
 
         $baseQuery = CustomerLedgerEntry::query()
@@ -34,9 +159,13 @@ class StatementService
             $baseQuery->where('created_at', '<=', $to);
         }
 
+        // Compute summary totals across the customer's full period ledger regardless of row type filter
+        $totalDebit = number_format((float) (clone $baseQuery)->sum('debit'), 2, '.', '');
+        $totalCredit = number_format((float) (clone $baseQuery)->sum('credit'), 2, '.', '');
+
         if (! empty($filters['type']) && is_string($filters['type'])) {
             $type = strtolower(trim($filters['type']));
-            if (in_array($type, ['invoice', 'payment', 'adjustment'], true)) {
+            if (in_array($type, ['invoice', 'payment', 'adjustment', 'opening_balance'], true)) {
                 $baseQuery->where('entry_type', $type);
             } elseif ($type === 'debit') {
                 $baseQuery->where('debit', '>', 0);
@@ -45,14 +174,12 @@ class StatementService
             }
         }
 
-        $totalDebit = number_format((float) (clone $baseQuery)->sum('debit'), 2, '.', '');
-        $totalCredit = number_format((float) (clone $baseQuery)->sum('credit'), 2, '.', '');
-
         $perPage = isset($filters['per_page']) && (int) $filters['per_page'] > 0
             ? min(200, (int) $filters['per_page'])
             : 50;
 
         $paginator = $baseQuery
+            ->orderByRaw("CASE WHEN entry_type = 'opening_balance' THEN 0 ELSE 1 END ASC")
             ->orderBy('id')
             ->paginate($perPage);
 

@@ -19,14 +19,19 @@ class LedgerEntryResource extends JsonResource
         $arabicLabel = match ($this->entry_type) {
             'invoice' => 'فاتورة بيع',
             'payment' => 'سند قبض',
+            'opening_balance' => 'رصيد افتتاحي',
             default => 'تسوية رصيد',
         };
+        $isPrintable = in_array($this->entry_type, ['invoice', 'payment'], true);
 
         return [
             'id' => $this->id,
             'entry_type' => $this->entry_type,
+            'reference_type' => $this->entry_type,
             'type_label' => $arabicLabel,
-            'reference_id' => (int) $this->reference_id,
+            'is_printable' => $isPrintable,
+            'has_receipt' => $isPrintable,
+            'reference_id' => $this->reference_id !== null ? (int) $this->reference_id : null,
             'reference_number' => $this->getAttribute('resolved_reference_number'),
             'currency_code' => $this->currency_code,
             'exchange_rate' => $this->exchange_rate,

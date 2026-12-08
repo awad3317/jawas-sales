@@ -19,6 +19,7 @@ use App\Models\SettlementCycle;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Models\VanStock;
+use App\Services\StatementService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -388,6 +389,23 @@ class DatabaseSeeder extends Seeder
             if (! Invoice::query()->where('client_uuid', $invoiceUuid)->exists()) {
                 $amal = $seededCustomers['بقالة الأمل'];
 
+                CustomerLedgerEntry::query()->create([
+                    'customer_id' => $amal->id,
+                    'distributor_id' => $distributor->id,
+                    'settlement_cycle_id' => $cycle->id,
+                    'entry_type' => 'opening_balance',
+                    'reference_id' => null,
+                    'currency_code' => 'YER',
+                    'exchange_rate' => '1.0000',
+                    'amount_original' => '5000.00',
+                    'debit' => '5000.00',
+                    'credit' => '0.00',
+                    'balance_after' => '5000.00',
+                    'note' => 'رصيد افتتاحي',
+                    'device_created_at' => $now->copy()->subDays(5),
+                    'created_at' => $now->copy()->subDays(5),
+                ]);
+
                 $invoice = Invoice::query()->create([
                     'client_uuid' => $invoiceUuid,
                     'invoice_number' => 'INV-104',
@@ -490,6 +508,11 @@ class DatabaseSeeder extends Seeder
                     'device_created_at' => $now,
                     'created_at' => $now,
                 ]);
+            }
+
+            // 10. Ensure every seeded customer with non-zero current_balance has a matching opening_balance ledger row
+            foreach ($seededCustomers as $seededCustomer) {
+                StatementService::reconcileCustomerOpeningBalance($seededCustomer, $distributor->id);
             }
         });
     }

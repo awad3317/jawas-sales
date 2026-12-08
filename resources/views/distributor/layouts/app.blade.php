@@ -46,7 +46,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=9">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=10">
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
@@ -2674,6 +2674,8 @@
                         loadingStatement: false,
                         loadingEntryId: null,
                         apiStatement: null,
+                        pendingOutboxEntries: [],
+                        pendingOutboxLoaded: false,
                         cachedPaymentsMap: {},
                         editModalOpen: false,
                         editForm: {
@@ -2688,11 +2690,27 @@
                         init: function () {
                             var self = this;
 
+                            var initialServerId = this.resolvedServerCustomerId;
+                            if (initialServerId && window.JawasApi && typeof window.JawasApi.getCachedCustomerStatement === 'function') {
+                                var cachedInit = window.JawasApi.getCachedCustomerStatement(initialServerId);
+                                if (cachedInit) {
+                                    this.apiStatement = cachedInit;
+                                }
+                            }
+
+                            this.refreshPendingOutboxEntries();
+
+                            window.addEventListener('jawas:outbox-changed', function () {
+                                self.refreshPendingOutboxEntries();
+                            });
+
                             window.addEventListener('jawas:payment-saved', function () {
+                                self.refreshPendingOutboxEntries();
                                 self.loadStatement();
                             });
 
                             window.addEventListener('jawas:outbox-synced', function () {
+                                self.refreshPendingOutboxEntries();
                                 self.loadStatement();
                             });
 
@@ -2717,6 +2735,25 @@
                             if (window.JawasApi && window.JawasApi.getToken()) {
                                 this.loadStatement();
                             }
+                        },
+
+                        refreshPendingOutboxEntries: function () {
+                            var self = this;
+                            if (!window.JawasOffline || typeof window.JawasOffline.getPendingCustomerEntries !== 'function') {
+                                return Promise.resolve([]);
+                            }
+                            var serverId = this.resolvedServerCustomerId;
+                            var targetUuid = (this.liveCustomer && this.liveCustomer.client_uuid)
+                                ? String(this.liveCustomer.client_uuid).toLowerCase()
+                                : (window.JawasOffline.isOfflineId(this.requestedCustomerKey)
+                                    ? window.JawasOffline.extractClientUuid(this.requestedCustomerKey)
+                                    : '');
+
+                            return window.JawasOffline.getPendingCustomerEntries(serverId, targetUuid).then(function (entries) {
+                                self.pendingOutboxEntries = Array.isArray(entries) ? entries : [];
+                                self.pendingOutboxLoaded = true;
+                                return self.pendingOutboxEntries;
+                            });
                         },
 
                         get liveCustomer() {
@@ -2792,6 +2829,9 @@
                         },
 
                         get allPendingCustomerEntries() {
+                            if (this.pendingOutboxLoaded) {
+                                return this.pendingOutboxEntries;
+                            }
                             var serverId = this.resolvedServerCustomerId;
                             var targetUuid = (this.liveCustomer && this.liveCustomer.client_uuid)
                                 ? String(this.liveCustomer.client_uuid).toLowerCase()
@@ -2927,17 +2967,21 @@
                             if (!serverId || !window.JawasApi || !window.JawasApi.getToken()) {
                                 return Promise.resolve();
                             }
-                            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-                                return Promise.resolve();
+
+                            var fetchFn = typeof window.JawasApi.fetchCustomerStatement === 'function'
+                                ? window.JawasApi.fetchCustomerStatement
+                                : window.JawasApi.getCustomerStatement;
+
+                            if (!this.apiStatement) {
+                                this.loadingStatement = true;
                             }
 
-                            this.loadingStatement = true;
-                            return window.JawasApi.getCustomerStatement(serverId, {
+                            return fetchFn(serverId, {
                                 type: this.filterType,
                                 per_page: 100
                             }).then(function (res) {
                                 self.loadingStatement = false;
-                                if (res.ok && res.data) {
+                                if (res && res.ok && res.data) {
                                     self.apiStatement = res.data;
                                     if (res.data.customer) {
                                         self.$store.ui.syncCustomerRecord(res.data.customer);
@@ -2961,6 +3005,16 @@
                                 current_balance: this.balance
                             };
 
+                            if (entry.entry_type === 'invoice' && entry.invoice && Array.isArray(entry.invoice.items) && entry.invoice.items.length > 0) {
+                                this.$store.ui.openInvoiceReceipt(entry.invoice, custSnapshot);
+                                return;
+                            }
+
+                            if (entry.entry_type === 'payment' && entry.payment) {
+                                this.$store.ui.openPaymentReceipt(entry.payment, custSnapshot);
+                                return;
+                            }
+
                             if (entry.offline_receipt) {
                                 if (entry.entry_type === 'payment') {
                                     this.$store.ui.openPaymentReceipt(entry.offline_receipt, custSnapshot);
@@ -2972,7 +3026,26 @@
 
                             if (entry.entry_type === 'invoice' && entry.reference_id) {
                                 if (!this.$store.ui.isOnline) {
-                                    this.$store.ui.notify('يتطلب فتح تفاصيل أصناف فاتورة سابقة الاتصال بالإنترنت.', 'warning');
+                                    if (entry.invoice) {
+                                        this.$store.ui.openInvoiceReceipt(entry.invoice, custSnapshot);
+                                        return;
+                                    }
+                                    this.$store.ui.openInvoiceReceipt({
+                                        id: entry.reference_id,
+                                        invoice_number: entry.reference_number || ('#' + entry.reference_id),
+                                        customer_id: this.resolvedServerCustomerId,
+                                        customer_name: this.customerName,
+                                        payment_type: 'credit',
+                                        currency_code: entry.currency_code || 'YER',
+                                        exchange_rate: entry.exchange_rate || 1,
+                                        grand_total_base: entry.debit || entry.amount_original || 0,
+                                        paid_amount_original: 0,
+                                        paid_amount_base: 0,
+                                        remaining_credit_base: entry.debit || entry.amount_original || 0,
+                                        customer_balance: entry.running_balance != null ? entry.running_balance : this.balance,
+                                        device_created_at: entry.device_created_at || entry.created_at,
+                                        items: []
+                                    }, custSnapshot);
                                     return;
                                 }
                                 this.loadingEntryId = entry.id;
@@ -2980,6 +3053,8 @@
                                     self.loadingEntryId = null;
                                     if (res.ok && res.data) {
                                         self.$store.ui.openInvoiceReceipt(res.data, custSnapshot);
+                                    } else if (entry.invoice) {
+                                        self.$store.ui.openInvoiceReceipt(entry.invoice, custSnapshot);
                                     } else {
                                         self.$store.ui.notify(res.message || 'تعذر جلب تفاصيل الفاتورة.', 'warning');
                                     }

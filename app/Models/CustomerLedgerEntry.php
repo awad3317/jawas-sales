@@ -62,4 +62,14 @@ class CustomerLedgerEntry extends Model
     {
         return $this->belongsTo(Currency::class, 'currency_code', 'code');
     }
+
+    public function invoice(): BelongsTo
+    {
+        return $this->belongsTo(Invoice::class, 'reference_id');
+    }
+
+    public function payment(): BelongsTo
+    {
+        return $this->belongsTo(Payment::class, 'reference_id');
+    }
 }

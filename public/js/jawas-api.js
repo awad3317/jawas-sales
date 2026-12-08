@@ -3,6 +3,7 @@
 
     var TOKEN_KEY = 'jawas_token';
     var BOOTSTRAP_KEY = 'jawas_bootstrap';
+    var STATEMENT_CACHE_PREFIX = 'jawas_statement_v1_';
     var DEVICE_ID_KEY = 'jawas_device_id';
     var LAST_SYNC_KEY = 'jawas_last_sync_label';
     var LOGIN_PATH = '/app/login';
@@ -189,12 +190,115 @@
         }
     }
 
+    function getCachedCustomerStatement(customerId) {
+        if (customerId === undefined || customerId === null || customerId === '') {
+            return null;
+        }
+        var raw = safeGet(STATEMENT_CACHE_PREFIX + String(customerId));
+        if (!raw) {
+            return null;
+        }
+        try {
+            return JSON.parse(raw);
+        } catch (err) {
+            return null;
+        }
+    }
+
+    function setCachedCustomerStatement(customerId, payload) {
+        if (customerId === undefined || customerId === null || customerId === '') {
+            return;
+        }
+        if (!payload) {
+            safeRemove(STATEMENT_CACHE_PREFIX + String(customerId));
+            return;
+        }
+        try {
+            safeSet(STATEMENT_CACHE_PREFIX + String(customerId), JSON.stringify(payload));
+        } catch (err) {}
+    }
+
+    function buildStatementFromBootstrapCustomer(c, regionsList) {
+        if (!c || c.id === undefined || c.id === null) {
+            return null;
+        }
+        var regionName = c.region_name || c.region || '';
+        if (!regionName && Array.isArray(regionsList) && c.region_id) {
+            var matchReg = regionsList.find(function (r) {
+                return Number(r.id) === Number(c.region_id);
+            });
+            if (matchReg) {
+                regionName = matchReg.name;
+            }
+        }
+        var rawEntries = Array.isArray(c.recent_ledger_entries) ? c.recent_ledger_entries.slice() : [];
+        rawEntries.sort(function (a, b) {
+            var aOpen = a && a.entry_type === 'opening_balance' ? 0 : 1;
+            var bOpen = b && b.entry_type === 'opening_balance' ? 0 : 1;
+            if (aOpen !== bOpen) {
+                return aOpen - bOpen;
+            }
+            return (Number(a && a.id) || 0) - (Number(b && b.id) || 0);
+        });
+
+        var totalDebit = Number(c.total_debit != null ? c.total_debit : 0) || 0;
+        var totalCredit = Number(c.total_credit != null ? c.total_credit : 0) || 0;
+
+        return {
+            customer: {
+                id: c.id,
+                client_uuid: c.client_uuid || null,
+                name: c.name || 'عميل',
+                phone: c.phone || null,
+                phone_local: c.phone_local || formatLocalPhone(c.phone),
+                address: c.address || null,
+                region_id: c.region_id || null,
+                region: regionName || null,
+                current_balance: c.current_balance || '0.00',
+                credit_limit: c.credit_limit || '0.00'
+            },
+            summary: {
+                total_debit: totalDebit.toFixed(2),
+                total_credit: totalCredit.toFixed(2),
+                current_balance: c.current_balance || '0.00',
+                entries_count: rawEntries.length
+            },
+            entries: rawEntries,
+            pagination: {
+                current_page: 1,
+                per_page: 100,
+                total: rawEntries.length,
+                last_page: 1
+            },
+            cached_from_bootstrap: true
+        };
+    }
+
+    function seedStatementCachesFromBootstrap(payload) {
+        if (!payload || !Array.isArray(payload.customers)) {
+            return;
+        }
+        var regionsList = Array.isArray(payload.regions) ? payload.regions : [];
+        payload.customers.forEach(function (c) {
+            if (!c || c.id === undefined || c.id === null) {
+                return;
+            }
+            if (Array.isArray(c.recent_ledger_entries) || c.total_debit !== undefined || c.total_credit !== undefined) {
+                var built = buildStatementFromBootstrapCustomer(c, regionsList);
+                if (built) {
+                    setCachedCustomerStatement(c.id, built);
+                }
+            }
+        });
+    }
+
     function setBootstrap(payload) {
         if (!payload) {
             safeRemove(BOOTSTRAP_KEY);
             return;
         }
         safeSet(BOOTSTRAP_KEY, JSON.stringify(payload));
+        seedStatementCachesFromBootstrap(payload);
         var timeLabel = formatArabicTimeLabel(new Date());
         safeSet(LAST_SYNC_KEY, timeLabel);
         window.dispatchEvent(new CustomEvent('jawas:bootstrap-updated', { detail: payload }));
@@ -208,6 +312,16 @@
         safeRemove(TOKEN_KEY);
         safeRemove(BOOTSTRAP_KEY);
         safeRemove(LAST_SYNC_KEY);
+        try {
+            var toRemove = [];
+            for (var i = 0; i < window.localStorage.length; i++) {
+                var k = window.localStorage.key(i);
+                if (k && k.indexOf(STATEMENT_CACHE_PREFIX) === 0) {
+                    toRemove.push(k);
+                }
+            }
+            toRemove.forEach(safeRemove);
+        } catch (err) {}
     }
 
     function extractValidationMessages(payload) {
@@ -409,7 +523,31 @@
             if (res.ok && Array.isArray(res.data) && !qs) {
                 var snap = getBootstrap();
                 if (snap) {
-                    snap.customers = res.data;
+                    var prevById = {};
+                    if (Array.isArray(snap.customers)) {
+                        snap.customers.forEach(function (pc) {
+                            if (pc && pc.id !== undefined) {
+                                prevById[Number(pc.id)] = pc;
+                            }
+                        });
+                    }
+                    snap.customers = res.data.map(function (nc) {
+                        var prev = prevById[Number(nc.id)];
+                        if (!prev) {
+                            return nc;
+                        }
+                        var merged = Object.assign({}, nc);
+                        if (merged.total_debit === undefined && prev.total_debit !== undefined) {
+                            merged.total_debit = prev.total_debit;
+                        }
+                        if (merged.total_credit === undefined && prev.total_credit !== undefined) {
+                            merged.total_credit = prev.total_credit;
+                        }
+                        if (merged.recent_ledger_entries === undefined && Array.isArray(prev.recent_ledger_entries)) {
+                            merged.recent_ledger_entries = prev.recent_ledger_entries;
+                        }
+                        return merged;
+                    });
                     setBootstrap(snap);
                 }
             }
@@ -469,11 +607,109 @@
         });
     }
 
-    function getCustomerStatement(customerId, filters) {
+    function applyStatementTypeFilter(statementPayload, filters) {
+        if (!statementPayload) {
+            return null;
+        }
+        var filterType = filters && filters.type ? String(filters.type).trim().toLowerCase() : '';
+        if (!filterType) {
+            return statementPayload;
+        }
+        var entries = Array.isArray(statementPayload.entries) ? statementPayload.entries : [];
+        var filteredEntries = entries.filter(function (e) {
+            return String(e && e.entry_type || '').toLowerCase() === filterType;
+        });
+        return Object.assign({}, statementPayload, {
+            entries: filteredEntries
+        });
+    }
+
+    function resolveOfflineStatementFallback(customerId, filters) {
+        var cached = getCachedCustomerStatement(customerId);
+        if (!cached) {
+            var snap = getBootstrap();
+            if (snap && Array.isArray(snap.customers)) {
+                var found = snap.customers.find(function (c) {
+                    return Number(c.id) === Number(customerId);
+                });
+                if (found) {
+                    cached = buildStatementFromBootstrapCustomer(found, snap.regions);
+                }
+            }
+        }
+        if (!cached) {
+            return null;
+        }
+        return applyStatementTypeFilter(cached, filters);
+    }
+
+    function fetchCustomerStatement(customerId, filters) {
         var qs = buildQueryString(filters, ['type', 'from_date', 'to_date', 'per_page', 'page']);
+
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            var offlinePayload = resolveOfflineStatementFallback(customerId, filters);
+            if (offlinePayload) {
+                return Promise.resolve({
+                    ok: true,
+                    isNetworkError: false,
+                    isOfflineFallback: true,
+                    fromCache: true,
+                    status: 200,
+                    data: offlinePayload,
+                    message: ''
+                });
+            }
+        }
+
         return request('/customers/' + encodeURIComponent(String(customerId)) + '/statement' + qs, {
             method: 'GET'
+        }).then(function (res) {
+            if (res.ok && res.data) {
+                if (!filters || !filters.type) {
+                    setCachedCustomerStatement(customerId, res.data);
+                }
+                var snap = getBootstrap();
+                if (snap && Array.isArray(snap.customers) && res.data.customer) {
+                    var cid = Number(res.data.customer.id);
+                    snap.customers = snap.customers.map(function (c) {
+                        if (Number(c.id) !== cid) {
+                            return c;
+                        }
+                        return Object.assign({}, c, {
+                            current_balance: res.data.customer.current_balance,
+                            total_debit: res.data.summary ? Number(res.data.summary.total_debit) : c.total_debit,
+                            total_credit: res.data.summary ? Number(res.data.summary.total_credit) : c.total_credit,
+                            recent_ledger_entries: (!filters || !filters.type) && Array.isArray(res.data.entries)
+                                ? res.data.entries.slice(-30).reverse()
+                                : c.recent_ledger_entries
+                        });
+                    });
+                    safeSet(BOOTSTRAP_KEY, JSON.stringify(snap));
+                }
+                return res;
+            }
+
+            if (res.isNetworkError) {
+                var fallbackData = resolveOfflineStatementFallback(customerId, filters);
+                if (fallbackData) {
+                    return {
+                        ok: true,
+                        isNetworkError: false,
+                        isOfflineFallback: true,
+                        fromCache: true,
+                        status: 200,
+                        data: fallbackData,
+                        message: ''
+                    };
+                }
+            }
+
+            return res;
         });
+    }
+
+    function getCustomerStatement(customerId, filters) {
+        return fetchCustomerStatement(customerId, filters);
     }
 
     function getCustodies() {
@@ -553,6 +789,8 @@
         getDeviceId: getDeviceId,
         getBootstrap: getBootstrap,
         setBootstrap: setBootstrap,
+        getCachedCustomerStatement: getCachedCustomerStatement,
+        setCachedCustomerStatement: setCachedCustomerStatement,
         getLastSyncLabel: getLastSyncLabel,
         generateUuid: generateUuid,
         nowTimestamp: nowTimestamp,
@@ -563,6 +801,7 @@
         getCustomers: getCustomers,
         createCustomer: createCustomer,
         updateCustomer: updateCustomer,
+        fetchCustomerStatement: fetchCustomerStatement,
         getCustomerStatement: getCustomerStatement,
         getCustodies: getCustodies,
         createCustody: createCustody,

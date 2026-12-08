@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\SettlementCycle;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class StatementService
@@ -185,37 +186,7 @@ class StatementService
 
         $entries = $paginator->getCollection();
 
-        // Batch-resolve reference numbers (invoice_number / receipt_number) in at most 2 queries (zero N+1)
-        $invoiceIds = $entries
-            ->where('entry_type', 'invoice')
-            ->pluck('reference_id')
-            ->filter()
-            ->unique()
-            ->values();
-
-        $paymentIds = $entries
-            ->where('entry_type', 'payment')
-            ->pluck('reference_id')
-            ->filter()
-            ->unique()
-            ->values();
-
-        $invoiceNumbers = $invoiceIds->isNotEmpty()
-            ? Invoice::query()->whereIn('id', $invoiceIds)->pluck('invoice_number', 'id')
-            : collect();
-
-        $receiptNumbers = $paymentIds->isNotEmpty()
-            ? Payment::query()->whereIn('id', $paymentIds)->pluck('receipt_number', 'id')
-            : collect();
-
-        foreach ($entries as $entry) {
-            $referenceNumber = match ($entry->entry_type) {
-                'invoice' => $invoiceNumbers->get($entry->reference_id),
-                'payment' => $receiptNumbers->get($entry->reference_id),
-                default => null,
-            };
-            $entry->setAttribute('resolved_reference_number', $referenceNumber);
-        }
+        self::hydrateLedgerEntriesRelations($entries);
 
         return [
             'customer' => [
@@ -244,5 +215,71 @@ class StatementService
                 'last_page' => $paginator->lastPage(),
             ],
         ];
+    }
+
+    /**
+     * Batch-hydrate full invoice (with items/products/customer/distributor) and payment
+     * (with currency/customer/distributor) payloads onto ledger entries with zero N+1 queries.
+     *
+     * @param  Collection<int, CustomerLedgerEntry>  $entries
+     */
+    public static function hydrateLedgerEntriesRelations(Collection $entries): void
+    {
+        if ($entries->isEmpty()) {
+            return;
+        }
+
+        $invoiceIds = $entries
+            ->where('entry_type', 'invoice')
+            ->pluck('reference_id')
+            ->filter()
+            ->unique()
+            ->values();
+
+        $paymentIds = $entries
+            ->where('entry_type', 'payment')
+            ->pluck('reference_id')
+            ->filter()
+            ->unique()
+            ->values();
+
+        $invoicesById = $invoiceIds->isNotEmpty()
+            ? Invoice::query()
+                ->whereIn('id', $invoiceIds)
+                ->with([
+                    'items.product',
+                    'customer.region:id,name',
+                    'distributor:id,name',
+                ])
+                ->get()
+                ->keyBy('id')
+            : collect();
+
+        $paymentsById = $paymentIds->isNotEmpty()
+            ? Payment::query()
+                ->whereIn('id', $paymentIds)
+                ->with([
+                    'currency:code,name_ar,symbol',
+                    'customer.region:id,name',
+                    'distributor:id,name',
+                    'invoice:id,invoice_number',
+                ])
+                ->get()
+                ->keyBy('id')
+            : collect();
+
+        foreach ($entries as $entry) {
+            if ($entry->entry_type === 'invoice') {
+                $invoice = $invoicesById->get($entry->reference_id);
+                $entry->setAttribute('resolved_reference_number', $invoice?->invoice_number);
+                $entry->setRelation('invoice', $invoice);
+            } elseif ($entry->entry_type === 'payment') {
+                $payment = $paymentsById->get($entry->reference_id);
+                $entry->setAttribute('resolved_reference_number', $payment?->receipt_number);
+                $entry->setRelation('payment', $payment);
+            } else {
+                $entry->setAttribute('resolved_reference_number', null);
+            }
+        }
     }
 }

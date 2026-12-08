@@ -43,6 +43,8 @@ class LedgerEntryResource extends JsonResource
             'note' => $this->note,
             'device_created_at' => $this->device_created_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
             'created_at' => $this->created_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
+            'invoice' => $this->whenLoaded('invoice', fn (): mixed => $this->invoice !== null ? new InvoiceResource($this->invoice) : null),
+            'payment' => $this->whenLoaded('payment', fn (): mixed => $this->payment !== null ? new PaymentResource($this->payment) : null),
         ];
     }
 }

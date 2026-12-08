@@ -28,6 +28,15 @@ class CustomerResource extends JsonResource
             'current_balance' => $this->current_balance,
             'credit_limit' => $this->credit_limit,
             'last_transaction_at' => $this->last_transaction_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
+            'total_debit' => $this->when(
+                $this->getAttribute('ledger_total_debit') !== null,
+                fn (): float => (float) $this->getAttribute('ledger_total_debit')
+            ),
+            'total_credit' => $this->when(
+                $this->getAttribute('ledger_total_credit') !== null,
+                fn (): float => (float) $this->getAttribute('ledger_total_credit')
+            ),
+            'recent_ledger_entries' => LedgerEntryResource::collection($this->whenLoaded('ledgerEntries')),
         ];
     }
 }

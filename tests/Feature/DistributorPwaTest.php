@@ -37,7 +37,7 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=9', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=10', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('apple-touch-icon.png', false)
             ->assertSee('jawasHaptic', false)
@@ -182,7 +182,7 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v9', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v10', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-192.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-512.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-maskable-512.png', $swContents);
@@ -225,6 +225,7 @@ class DistributorPwaTest extends TestCase
         $offlineJs = (string) file_get_contents(public_path('js/jawas-offline.js'));
         $this->assertStringContainsString('syncBatch', $offlineJs);
         $this->assertStringContainsString('enqueuePrint', $offlineJs);
+        $this->assertStringContainsString('getPendingCustomerEntries', $offlineJs);
         $this->assertStringContainsString('customer_client_uuid', $offlineJs);
         $this->assertStringContainsString('customer_updates', $offlineJs);
 
@@ -234,6 +235,10 @@ class DistributorPwaTest extends TestCase
         $this->assertStringContainsString('/payments', $apiJs);
         $this->assertStringContainsString('/statement', $apiJs);
         $this->assertStringContainsString('updateCustomer', $apiJs);
+        $this->assertStringContainsString('getCachedCustomerStatement', $apiJs);
+        $this->assertStringContainsString('setCachedCustomerStatement', $apiJs);
+        $this->assertStringContainsString('fetchCustomerStatement', $apiJs);
+        $this->assertStringContainsString('jawas_statement_v1_', $apiJs);
 
         $overrideCss = (string) file_get_contents(public_path('assets/css/distributor-overrides.css'));
         $this->assertStringContainsString('@media print', $overrideCss);
@@ -252,7 +257,10 @@ class DistributorPwaTest extends TestCase
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
-        $this->assertStringContainsString('?v=9', $layoutContents);
+        $this->assertStringContainsString('?v=10', $layoutContents);
+        $this->assertStringContainsString('getCachedCustomerStatement', $layoutContents);
+        $this->assertStringContainsString('fetchCustomerStatement', $layoutContents);
+        $this->assertStringContainsString('getPendingCustomerEntries', $layoutContents);
         $this->assertStringContainsString('jawasHaptic', $layoutContents);
         $this->assertStringContainsString('beforeinstallprompt', $layoutContents);
         $this->assertStringContainsString('apple-touch-icon.png', $layoutContents);

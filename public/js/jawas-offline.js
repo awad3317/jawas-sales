@@ -634,9 +634,150 @@
         }
     });
 
+    function buildShortOfflineRef(prefix, uuid) {
+        var clean = String(uuid || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+        return prefix + '-' + (clean.slice(0, 6) || 'LOCAL');
+    }
+
+    function enrichOfflineInvoiceItems(rawItems) {
+        var snap = window.JawasApi ? window.JawasApi.getBootstrap() : null;
+        var products = (snap && Array.isArray(snap.products)) ? snap.products : [];
+        return (Array.isArray(rawItems) ? rawItems : []).map(function (it) {
+            var prod = products.find(function (p) {
+                return Number(p.id) === Number(it.product_id);
+            }) || {};
+            var cartonsQty = Number(it.cartons_qty) || 0;
+            var smallQty = Number(it.small_units_qty) || 0;
+            var cartonPrice = Number(it.carton_price != null ? it.carton_price : (it.carton_price_snapshot != null ? it.carton_price_snapshot : prod.carton_price)) || 0;
+            var smallPrice = Number(it.small_unit_price != null ? it.small_unit_price : (it.small_unit_price_snapshot != null ? it.small_unit_price_snapshot : prod.small_unit_price)) || 0;
+            return Object.assign({}, it, {
+                product_name: it.product_name || it.name || prod.name || ('صنف #' + it.product_id),
+                large_unit_name: it.large_unit_name || prod.large_unit_name || 'كرتون',
+                small_unit_name: it.small_unit_name || prod.small_unit_name || 'حبة',
+                units_per_carton: Number(it.units_per_carton || prod.units_per_carton) || 12,
+                cartons_qty: cartonsQty,
+                small_units_qty: smallQty,
+                carton_price: cartonPrice,
+                small_unit_price: smallPrice
+            });
+        });
+    }
+
+    function getPendingCustomerEntries(customerId, customerClientUuid) {
+        var targetId = customerId && !isOfflineId(customerId) ? Number(customerId) : null;
+        var targetUuid = customerClientUuid
+            ? String(customerClientUuid).trim().toLowerCase()
+            : (isOfflineId(customerId) ? extractClientUuid(customerId) : null);
+
+        return getAll().then(function (items) {
+            var entries = [];
+            (items || []).forEach(function (item) {
+                if (item.entity_type !== 'invoice' && item.entity_type !== 'payment') {
+                    return;
+                }
+                var p = item.payload || {};
+                var meta = item.meta || {};
+                var matchesId = targetId && Number(p.customer_id || meta.customer_id) === targetId;
+                var matchesUuid = targetUuid && String(p.customer_client_uuid || meta.customer_client_uuid || '').trim().toLowerCase() === targetUuid;
+
+                if (!matchesId && !matchesUuid) {
+                    return;
+                }
+
+                if (item.entity_type === 'invoice') {
+                    var grand = Number(meta.grand_total_base != null ? meta.grand_total_base : 0) || 0;
+                    var paid = Number(meta.paid_amount_base != null ? meta.paid_amount_base : 0) || 0;
+                    var receiptObj = meta.receipt ? Object.assign({}, meta.receipt) : {
+                        id: 'offline_' + item.client_uuid,
+                        client_uuid: item.client_uuid,
+                        is_offline: true,
+                        invoice_number: p.offline_number || meta.offline_number || buildShortOfflineRef('OFF-INV', item.client_uuid),
+                        customer_id: p.customer_id || meta.customer_id,
+                        customer_client_uuid: p.customer_client_uuid || meta.customer_client_uuid,
+                        customer_name: meta.customer_name || '',
+                        payment_type: meta.payment_type || 'credit',
+                        currency_code: p.currency_code || 'YER',
+                        exchange_rate: p.client_exchange_rate || 1,
+                        grand_total_base: grand,
+                        paid_amount_original: p.paid_amount || paid,
+                        paid_amount_base: paid,
+                        remaining_credit_base: Math.max(0, grand - paid),
+                        device_created_at: p.device_created_at || meta.device_created_at || item.created_at,
+                        items: enrichOfflineInvoiceItems(p.items)
+                    };
+                    if (!Array.isArray(receiptObj.items) || receiptObj.items.length === 0) {
+                        receiptObj.items = enrichOfflineInvoiceItems(p.items);
+                    }
+                    entries.push({
+                        id: 'offline-' + item.client_uuid,
+                        client_uuid: item.client_uuid,
+                        entry_type: 'invoice',
+                        type_label: 'فاتورة بيع (محلية)',
+                        reference_id: null,
+                        reference_number: p.offline_number || meta.offline_number || receiptObj.invoice_number || 'مسودة أوفلاين',
+                        debit: grand,
+                        credit: paid,
+                        running_balance: null,
+                        is_pending_sync: true,
+                        pending_sync: item.status === 'pending',
+                        sync_failed: item.status === 'failed',
+                        sync_error: item.error_message || null,
+                        note: paid > 0 ? ('مدفوع فوري: ' + paid.toLocaleString('en-US') + ' ر.ي') : 'فاتورة آجلة',
+                        device_created_at: p.device_created_at || meta.device_created_at || item.created_at,
+                        created_at: p.device_created_at || meta.device_created_at || item.created_at,
+                        is_printable: true,
+                        has_receipt: true,
+                        invoice: receiptObj,
+                        offline_receipt: receiptObj
+                    });
+                } else if (item.entity_type === 'payment') {
+                    var amtBase = Number(meta.amount_base != null ? meta.amount_base : (p.amount_yer != null ? p.amount_yer : (Number(p.amount) || 0) * (Number(p.client_exchange_rate) || 1))) || 0;
+                    var payReceipt = meta.receipt ? Object.assign({}, meta.receipt) : {
+                        id: 'offline_' + item.client_uuid,
+                        client_uuid: item.client_uuid,
+                        is_offline: true,
+                        receipt_number: p.offline_number || meta.offline_number || buildShortOfflineRef('OFF-PAY', item.client_uuid),
+                        customer_id: p.customer_id || meta.customer_id,
+                        customer_client_uuid: p.customer_client_uuid || meta.customer_client_uuid,
+                        currency_code: p.currency_code || 'YER',
+                        exchange_rate: p.client_exchange_rate || 1,
+                        amount_original: Number(p.amount) || amtBase,
+                        amount_base: amtBase,
+                        note: p.note || meta.note || '',
+                        device_created_at: p.device_created_at || meta.device_created_at || item.created_at
+                    };
+                    entries.push({
+                        id: 'offline-' + item.client_uuid,
+                        client_uuid: item.client_uuid,
+                        entry_type: 'payment',
+                        type_label: 'سند قبض (محلي)',
+                        reference_id: null,
+                        reference_number: p.offline_number || meta.offline_number || payReceipt.receipt_number || 'مسودة أوفلاين',
+                        debit: 0,
+                        credit: amtBase,
+                        running_balance: null,
+                        is_pending_sync: true,
+                        pending_sync: item.status === 'pending',
+                        sync_failed: item.status === 'failed',
+                        sync_error: item.error_message || null,
+                        note: p.note || meta.note || '',
+                        device_created_at: p.device_created_at || meta.device_created_at || item.created_at,
+                        created_at: p.device_created_at || meta.device_created_at || item.created_at,
+                        is_printable: true,
+                        has_receipt: true,
+                        payment: payReceipt,
+                        offline_receipt: payReceipt
+                    });
+                }
+            });
+            return entries;
+        });
+    }
+
     window.JawasOffline = {
         openDb: openDb,
         getAll: getAll,
+        getPendingCustomerEntries: getPendingCustomerEntries,
         enqueue: enqueue,
         enqueuePrint: enqueuePrint,
         updateStatus: updateStatus,

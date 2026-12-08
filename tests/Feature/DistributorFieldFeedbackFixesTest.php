@@ -627,4 +627,66 @@ class DistributorFieldFeedbackFixesTest extends TestCase
             ->assertJsonPath('data.summary.total_credit', '5000.00')
             ->assertJsonPath('data.summary.current_balance', '15000.00');
     }
+
+    public function test_bootstrap_preloads_customer_ledger_totals_and_embedded_receipts_and_statement_embeds_full_items(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $distributor = User::query()->where('phone', '967770000002')->firstOrFail();
+        $token = $distributor->createToken('offline-statement-bootstrap-test')->plainTextToken;
+
+        $bootstrap = $this->withToken($token)->getJson('/api/v1/distributor/bootstrap')->assertOk();
+        $customersByName = collect($bootstrap->json('data.customers'))->keyBy('name');
+
+        // بقالة الأمل has opening_balance + invoice (#104 with 2 items) + payment (#52)
+        $amalBoot = $customersByName->get('بقالة الأمل');
+        $this->assertNotNull($amalBoot);
+        $this->assertEquals(20000.0, (float) $amalBoot['total_debit']);
+        $this->assertEquals(5000.0, (float) $amalBoot['total_credit']);
+        $this->assertCount(3, $amalBoot['recent_ledger_entries']);
+
+        // Ordered newest first in bootstrap.recent_ledger_entries
+        $latestEntry = $amalBoot['recent_ledger_entries'][0];
+        $this->assertSame('payment', $latestEntry['entry_type']);
+        $this->assertNotEmpty($latestEntry['payment']);
+        $this->assertSame('RCP-52', $latestEntry['payment']['receipt_number']);
+
+        $invoiceEntry = collect($amalBoot['recent_ledger_entries'])->firstWhere('entry_type', 'invoice');
+        $this->assertNotNull($invoiceEntry);
+        $this->assertNotEmpty($invoiceEntry['invoice']);
+        $this->assertSame('INV-104', $invoiceEntry['invoice']['invoice_number']);
+        $this->assertCount(2, $invoiceEntry['invoice']['items']);
+        $this->assertSame(2, $invoiceEntry['invoice']['items'][0]['cartons_qty']);
+        $this->assertSame(8, $invoiceEntry['invoice']['items'][1]['small_units_qty']);
+
+        // بقالة الريان must carry preloaded 54,500 total_debit + opening_balance entry for offline view
+        $rayanBoot = $customersByName->get('بقالة الريان');
+        $this->assertNotNull($rayanBoot);
+        $this->assertEquals(54500.0, (float) $rayanBoot['total_debit']);
+        $this->assertEquals(0.0, (float) $rayanBoot['total_credit']);
+        $this->assertCount(1, $rayanBoot['recent_ledger_entries']);
+        $this->assertSame('opening_balance', $rayanBoot['recent_ledger_entries'][0]['entry_type']);
+        $this->assertSame('رصيد افتتاحي', $rayanBoot['recent_ledger_entries'][0]['type_label']);
+        $this->assertFalse($rayanBoot['recent_ledger_entries'][0]['is_printable']);
+
+        // Statement endpoint must also embed full invoice.items & payment directly inside each ledger entry
+        $amal = Customer::query()->where('name', 'بقالة الأمل')->firstOrFail();
+        $stmtRes = $this->withToken($token)
+            ->getJson("/api/v1/distributor/customers/{$amal->id}/statement")
+            ->assertOk();
+
+        $stmtEntries = $stmtRes->json('data.entries');
+        $this->assertCount(3, $stmtEntries);
+        $this->assertSame('opening_balance', $stmtEntries[0]['entry_type']);
+        $this->assertFalse($stmtEntries[0]['has_receipt']);
+
+        $this->assertSame('invoice', $stmtEntries[1]['entry_type']);
+        $this->assertTrue($stmtEntries[1]['has_receipt']);
+        $this->assertCount(2, $stmtEntries[1]['invoice']['items']);
+        $this->assertSame('باكت', $stmtEntries[1]['invoice']['items'][0]['small_unit_name']);
+
+        $this->assertSame('payment', $stmtEntries[2]['entry_type']);
+        $this->assertTrue($stmtEntries[2]['has_receipt']);
+        $this->assertSame('5000.00', $stmtEntries[2]['payment']['amount_base']);
+    }
 }

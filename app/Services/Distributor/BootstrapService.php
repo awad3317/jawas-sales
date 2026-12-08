@@ -158,4 +158,18 @@ class BootstrapService
             'customers' => $customers,
         ]);
     }
+
+    /**
+     * Return the resolved offline-ready bootstrap payload as a plain associative array.
+     *
+     * @return array<string, mixed>
+     */
+    public function getPayload(User $distributor): array
+    {
+        $responseData = $this->buildBootstrapResource($distributor)
+            ->toResponse(request())
+            ->getData(true);
+
+        return is_array($responseData['data'] ?? null) ? $responseData['data'] : $responseData;
+    }
 }

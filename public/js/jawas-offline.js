@@ -4,11 +4,13 @@
     var DB_NAME = 'jawas_sales_db';
     var DB_VERSION = 1;
     var STORE_NAME = 'outbox';
+    var MAX_PER_GROUP = 100;
     var ENTITY_PRIORITY = {
         customer: 1,
         custody: 2,
         invoice: 3,
-        payment: 4
+        payment: 4,
+        print: 5
     };
 
     var dbPromise = null;
@@ -78,6 +80,81 @@
         });
     }
 
+    function isOfflineId(id) {
+        if (id === undefined || id === null || id === '') {
+            return true;
+        }
+        var str = String(id).trim();
+        if (str.indexOf('offline_') === 0) {
+            return true;
+        }
+        return !/^\d+$/.test(str);
+    }
+
+    function extractClientUuid(entityOrId) {
+        if (!entityOrId) {
+            return null;
+        }
+        if (typeof entityOrId === 'object') {
+            if (entityOrId.client_uuid) {
+                return String(entityOrId.client_uuid).trim().toLowerCase();
+            }
+            if (entityOrId.id && String(entityOrId.id).indexOf('offline_') === 0) {
+                return String(entityOrId.id).slice('offline_'.length).trim().toLowerCase();
+            }
+            return null;
+        }
+        var str = String(entityOrId).trim();
+        if (str.indexOf('offline_') === 0) {
+            return str.slice('offline_'.length).trim().toLowerCase();
+        }
+        return str.toLowerCase();
+    }
+
+    /**
+     * Build customer cross-reference fields for online (/invoices, /payments) and offline (/sync) payloads.
+     */
+    function buildCustomerReference(customer) {
+        if (!customer) {
+            return {
+                customer_id: null,
+                customer_client_uuid: null,
+                is_offline_customer: true
+            };
+        }
+
+        var offline = isOfflineId(customer.id);
+        var uuid = extractClientUuid(customer);
+
+        return {
+            customer_id: offline ? null : Number(customer.id),
+            customer_client_uuid: uuid || null,
+            is_offline_customer: offline
+        };
+    }
+
+    /**
+     * Build optional invoice cross-reference fields when linking a payment to an online or offline invoice.
+     */
+    function buildInvoiceReference(invoice) {
+        if (!invoice) {
+            return {
+                invoice_id: null,
+                invoice_client_uuid: null,
+                is_offline_invoice: false
+            };
+        }
+
+        var offline = isOfflineId(invoice.id);
+        var uuid = extractClientUuid(invoice);
+
+        return {
+            invoice_id: offline ? null : Number(invoice.id),
+            invoice_client_uuid: uuid || null,
+            is_offline_invoice: offline
+        };
+    }
+
     function getAll() {
         return openDb().then(function (db) {
             if (!db) {
@@ -130,6 +207,85 @@
                     };
                 } catch (err) {
                     reject(err);
+                }
+            });
+        });
+    }
+
+    /**
+     * Queue or coalesce an offline print event without colliding with the target invoice/payment outbox key.
+     */
+    function enqueuePrint(targetEntityType, ref, meta) {
+        var info = ref || {};
+        var cleanUuid = info.client_uuid ? String(info.client_uuid).trim().toLowerCase() : null;
+        var serverId = info.server_id && !isOfflineId(info.server_id) ? Number(info.server_id) : null;
+
+        if (!cleanUuid && !serverId) {
+            return Promise.resolve(null);
+        }
+
+        var outboxKey = 'print_' + targetEntityType + '_' + (cleanUuid || ('srv_' + serverId));
+
+        return openDb().then(function (db) {
+            if (!db) {
+                return null;
+            }
+
+            return new Promise(function (resolve) {
+                try {
+                    var tx = db.transaction(STORE_NAME, 'readwrite');
+                    var store = tx.objectStore(STORE_NAME);
+                    var getReq = store.get(outboxKey);
+                    var savedRecord = null;
+
+                    getReq.onsuccess = function () {
+                        var existing = getReq.result;
+                        if (existing && existing.status === 'pending' && existing.payload) {
+                            var nextCount = Math.min(20, (Number(existing.payload.prints_count) || 1) + 1);
+                            existing.payload.prints_count = nextCount;
+                            if (serverId && !existing.payload.server_id) {
+                                existing.payload.server_id = serverId;
+                            }
+                            if (cleanUuid && !existing.payload.client_uuid) {
+                                existing.payload.client_uuid = cleanUuid;
+                            }
+                            savedRecord = existing;
+                            store.put(existing);
+                            return;
+                        }
+
+                        var payload = {
+                            entity_type: targetEntityType,
+                            prints_count: 1
+                        };
+                        if (cleanUuid) {
+                            payload.client_uuid = cleanUuid;
+                        }
+                        if (serverId) {
+                            payload.server_id = serverId;
+                        }
+
+                        savedRecord = {
+                            client_uuid: outboxKey,
+                            entity_type: 'print',
+                            payload: payload,
+                            meta: meta || {},
+                            status: 'pending',
+                            error_message: null,
+                            created_at: new Date().toISOString()
+                        };
+                        store.put(savedRecord);
+                    };
+
+                    tx.oncomplete = function () {
+                        notifyOutboxChanged();
+                        resolve(savedRecord);
+                    };
+                    tx.onerror = function () {
+                        resolve(null);
+                    };
+                } catch (err) {
+                    resolve(null);
                 }
             });
         });
@@ -191,6 +347,48 @@
                     };
                 } catch (err) {
                     resolve(false);
+                }
+            });
+        });
+    }
+
+    function applyBatchOutcome(toDeleteKeys, toFailEntries) {
+        return openDb().then(function (db) {
+            if (!db) {
+                return;
+            }
+
+            return new Promise(function (resolve) {
+                try {
+                    var tx = db.transaction(STORE_NAME, 'readwrite');
+                    var store = tx.objectStore(STORE_NAME);
+
+                    (toDeleteKeys || []).forEach(function (key) {
+                        store.delete(key);
+                    });
+
+                    (toFailEntries || []).forEach(function (entry) {
+                        var getReq = store.get(entry.key);
+                        getReq.onsuccess = function () {
+                            var rec = getReq.result;
+                            if (rec) {
+                                rec.status = 'failed';
+                                rec.error_message = entry.message || 'رفض الخادم البيانات بسبب خطأ في التحقق.';
+                                store.put(rec);
+                            }
+                        };
+                    });
+
+                    tx.oncomplete = function () {
+                        notifyOutboxChanged();
+                        resolve();
+                    };
+                    tx.onerror = function () {
+                        notifyOutboxChanged();
+                        resolve();
+                    };
+                } catch (err) {
+                    resolve();
                 }
             });
         });
@@ -262,94 +460,154 @@
         });
     }
 
-    function dispatchSingleOutboxRecord(item) {
-        if (!window.JawasApi) {
-            return Promise.resolve({ ok: false, isNetworkError: true, status: 0 });
-        }
+    function flushSingleBatchPass() {
+        return getAll().then(function (allItems) {
+            var pending = allItems.filter(function (item) {
+                return item.status === 'pending' && ENTITY_PRIORITY[item.entity_type] !== undefined;
+            });
 
-        if (item.entity_type === 'customer') {
-            return window.JawasApi.createCustomer(item.payload);
-        }
+            if (pending.length === 0) {
+                return { synced: 0, duplicate: 0, failed: 0, hasMore: false };
+            }
 
-        if (item.entity_type === 'custody') {
-            return window.JawasApi.createCustody(item.payload);
-        }
+            var groups = {
+                customers: [],
+                custodies: [],
+                invoices: [],
+                payments: [],
+                prints: []
+            };
 
-        // Future Phase 3 entities ('invoice', 'payment') remain safely queued
-        return Promise.resolve({ ok: false, skipped: true, status: 0 });
+            var keyMapping = {
+                customer: 'customers',
+                custody: 'custodies',
+                invoice: 'invoices',
+                payment: 'payments',
+                print: 'prints'
+            };
+
+            var totalQueued = pending.length;
+            var sentCount = 0;
+
+            pending.forEach(function (item) {
+                var groupName = keyMapping[item.entity_type];
+                if (groupName && groups[groupName].length < MAX_PER_GROUP) {
+                    groups[groupName].push(item);
+                    sentCount += 1;
+                }
+            });
+
+            var batchPayload = {
+                batch_uuid: window.JawasApi.generateUuid(),
+                include_bootstrap: true,
+                customers: groups.customers.map(function (r) { return r.payload; }),
+                custodies: groups.custodies.map(function (r) { return r.payload; }),
+                invoices: groups.invoices.map(function (r) { return r.payload; }),
+                payments: groups.payments.map(function (r) { return r.payload; }),
+                prints: groups.prints.map(function (r) { return r.payload; })
+            };
+
+            return window.JawasApi.syncBatch(batchPayload).then(function (res) {
+                if (!res || !res.ok || !res.data || !res.data.results) {
+                    return {
+                        synced: 0,
+                        duplicate: 0,
+                        failed: 0,
+                        hasMore: false,
+                        networkAborted: Boolean(!res || res.isNetworkError)
+                    };
+                }
+
+                var results = res.data.results;
+                var toDeleteKeys = [];
+                var toFailEntries = [];
+                var syncedCount = 0;
+                var duplicateCount = 0;
+                var failedCount = 0;
+
+                ['customers', 'custodies', 'invoices', 'payments', 'prints'].forEach(function (groupName) {
+                    var sentGroup = groups[groupName];
+                    var resGroup = Array.isArray(results[groupName]) ? results[groupName] : [];
+
+                    sentGroup.forEach(function (sentRecord, index) {
+                        var outcome = resGroup[index];
+                        if (!outcome && sentRecord.entity_type !== 'print') {
+                            outcome = resGroup.find(function (r) {
+                                return r && String(r.client_uuid || '').toLowerCase() === String(sentRecord.client_uuid || '').toLowerCase();
+                            });
+                        }
+
+                        if (!outcome) {
+                            return;
+                        }
+
+                        if (outcome.status === 'synced') {
+                            syncedCount += 1;
+                            toDeleteKeys.push(sentRecord.client_uuid);
+                        } else if (outcome.status === 'duplicate') {
+                            duplicateCount += 1;
+                            toDeleteKeys.push(sentRecord.client_uuid);
+                        } else if (outcome.status === 'failed') {
+                            failedCount += 1;
+                            toFailEntries.push({
+                                key: sentRecord.client_uuid,
+                                message: outcome.message || 'رفض الخادم هذه العملية (خطأ في التحقق).'
+                            });
+                        }
+                    });
+                });
+
+                return applyBatchOutcome(toDeleteKeys, toFailEntries).then(function () {
+                    return {
+                        synced: syncedCount,
+                        duplicate: duplicateCount,
+                        failed: failedCount,
+                        hasMore: totalQueued > sentCount && (syncedCount + duplicateCount) > 0
+                    };
+                });
+            });
+        });
     }
 
+    /**
+     * Flush all pending outbox items in a single POST /api/v1/distributor/sync batch request.
+     */
     function syncOutbox() {
         if (activeSyncPromise) {
             return activeSyncPromise;
         }
 
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-            return Promise.resolve({ synced: 0, failed: 0, offline: true });
+            return Promise.resolve({ synced: 0, duplicate: 0, failed: 0, offline: true });
         }
 
         if (!window.JawasApi || !window.JawasApi.getToken()) {
-            return Promise.resolve({ synced: 0, failed: 0, unauthenticated: true });
+            return Promise.resolve({ synced: 0, duplicate: 0, failed: 0, unauthenticated: true });
         }
 
         window.dispatchEvent(new CustomEvent('jawas:outbox-sync-start'));
 
-        activeSyncPromise = getAll()
-            .then(function (allItems) {
-                var pendingItems = allItems.filter(function (item) {
-                    return item.status === 'pending' && (item.entity_type === 'customer' || item.entity_type === 'custody');
-                });
+        var aggregate = {
+            synced: 0,
+            duplicate: 0,
+            failed: 0
+        };
 
-                if (pendingItems.length === 0) {
-                    return { synced: 0, failed: 0 };
+        function runLoop() {
+            return flushSingleBatchPass().then(function (passSummary) {
+                aggregate.synced += passSummary.synced || 0;
+                aggregate.duplicate += passSummary.duplicate || 0;
+                aggregate.failed += passSummary.failed || 0;
+
+                if (passSummary.hasMore) {
+                    return runLoop();
                 }
 
-                var syncedCount = 0;
-                var failedCount = 0;
-                var abortedByNetwork = false;
+                return aggregate;
+            });
+        }
 
-                var chain = Promise.resolve();
-
-                pendingItems.forEach(function (item) {
-                    chain = chain.then(function () {
-                        if (abortedByNetwork) {
-                            return;
-                        }
-
-                        return dispatchSingleOutboxRecord(item).then(function (res) {
-                            if (res && res.skipped) {
-                                return;
-                            }
-
-                            if (res && res.ok) {
-                                syncedCount += 1;
-                                return remove(item.client_uuid);
-                            }
-
-                            if (res && res.status === 422) {
-                                failedCount += 1;
-                                return updateStatus(
-                                    item.client_uuid,
-                                    'failed',
-                                    res.message || 'رفض الخادم البيانات بسبب خطأ في التحقق (422).'
-                                );
-                            }
-
-                            // Network error or transient 5xx: stop cleanly leaving remaining items pending
-                            abortedByNetwork = true;
-                        });
-                    });
-                });
-
-                return chain.then(function () {
-                    if (syncedCount > 0) {
-                        return window.JawasApi.refreshBootstrap().then(function () {
-                            return { synced: syncedCount, failed: failedCount };
-                        });
-                    }
-                    return { synced: syncedCount, failed: failedCount };
-                });
-            })
+        activeSyncPromise = runLoop()
             .then(function (summary) {
                 activeSyncPromise = null;
                 notifyOutboxChanged();
@@ -359,7 +617,7 @@
             .catch(function () {
                 activeSyncPromise = null;
                 notifyOutboxChanged();
-                return { synced: 0, failed: 0 };
+                return { synced: 0, duplicate: 0, failed: 0 };
             });
 
         return activeSyncPromise;
@@ -375,9 +633,14 @@
         openDb: openDb,
         getAll: getAll,
         enqueue: enqueue,
+        enqueuePrint: enqueuePrint,
         updateStatus: updateStatus,
         remove: remove,
         retryItem: retryItem,
+        isOfflineId: isOfflineId,
+        extractClientUuid: extractClientUuid,
+        buildCustomerReference: buildCustomerReference,
+        buildInvoiceReference: buildInvoiceReference,
         fileToCompressedBase64: fileToCompressedBase64,
         syncOutbox: syncOutbox
     };

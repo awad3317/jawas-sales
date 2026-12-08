@@ -6,7 +6,6 @@
 <div
     x-data="statementScreen(@js([
         'store' => $store,
-        'statement' => $statement,
     ]))"
     class="flex-1 flex flex-col min-h-screen"
 >
@@ -25,7 +24,16 @@
                 </a>
 
                 <div class="min-w-0">
-                    <h1 class="text-base font-extrabold leading-tight truncate" x-text="customerName">{{ $store['name'] }}</h1>
+                    <div class="flex items-center gap-1.5">
+                        <h1 class="text-base font-extrabold leading-tight truncate" x-text="customerName">{{ $store['name'] }}</h1>
+                        <span
+                            x-cloak
+                            x-show="isOfflineOnlyCustomer"
+                            class="px-2 py-0.5 rounded-md bg-warning text-on-warning text-[10px] font-extrabold shrink-0"
+                        >
+                            بانتظار المزامنة
+                        </span>
+                    </div>
                     <p class="text-[11px] text-emerald-100/90 truncate mt-0.5">
                         <span x-text="customerRegionLabel">{{ $store['region'] ?? '' }}</span>
                         <span x-show="customerAddress !== ''"> • <span x-text="customerAddress">{{ $store['address'] ?? '' }}</span></span>
@@ -34,7 +42,7 @@
                 </div>
             </div>
 
-            {{-- Action Icons: Real WhatsApp SVG + Print --}}
+            {{-- Action Icons: WhatsApp Share + Refresh --}}
             <div class="flex items-center gap-2 shrink-0">
                 <button
                     type="button"
@@ -50,58 +58,92 @@
 
                 <button
                     type="button"
-                    @click="printStatement()"
-                    class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition"
-                    title="طباعة كشف الحساب"
-                    aria-label="طباعة"
+                    @click="$store.ui.refreshData(true).then(() => loadStatement())"
+                    :disabled="loadingStatement || $store.ui.syncing"
+                    class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition disabled:opacity-60"
+                    title="تحديث الكشف"
+                    aria-label="تحديث الكشف"
                 >
-                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
+                    <svg :class="(loadingStatement || $store.ui.syncing) ? 'animate-spin' : ''" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                     </svg>
                 </button>
             </div>
         </div>
     </header>
 
-    <main class="flex-1 px-4 pt-4 pb-28 space-y-4">
-        {{-- Phase 3 Preparation Banner --}}
-        <div class="rounded-xl bg-light-warning-bg dark:bg-dark-warning-bg border border-warning px-3.5 py-2.5 text-xs font-extrabold text-light-warning-text dark:text-dark-warning-text">
-            قيد التجهيز — سيتم ربط الفواتير والسندات في المرحلة القادمة
-        </div>
-
-        {{-- Balance Summary Card --}}
+    <main class="flex-1 px-4 pt-4 pb-28 space-y-3.5">
+        {{-- Live Balance & Period Totals Summary Card --}}
         <section class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline shadow-sm overflow-hidden tabular-nums">
             <div class="p-4 text-center border-b border-light-outline-variant dark:border-dark-outline">
                 <div class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     الرصيد الحالي
                 </div>
-                <div class="text-xl font-extrabold text-light-danger-text dark:text-dark-danger-text mt-1">
-                    المتبقي عليه: <span x-text="formatMoney(balance)">{{ number_format($statement['balance']) }}</span> ر.ي
+                <div
+                    class="text-xl font-extrabold mt-1"
+                    :class="balance > 0 ? 'text-light-danger-text dark:text-dark-danger-text' : 'text-light-success-text dark:text-dark-success-text'"
+                >
+                    <span x-show="balance > 0">المتبقي عليه: <span x-text="formatMoney(balance)">0</span> ر.ي</span>
+                    <span x-cloak x-show="balance <= 0">خالص (<span x-text="formatMoney(balance)">0</span> ر.ي)</span>
                 </div>
             </div>
 
             <div class="grid grid-cols-2 divide-x divide-x-reverse divide-light-outline-variant dark:divide-dark-outline bg-light-surface-container-high/50 dark:bg-dark-surface-container-high/40">
                 <div class="p-3 text-center">
                     <div class="text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        إجمالي المشتريات
+                        إجمالي عليه
                     </div>
-                    <div class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface mt-0.5">
-                        {{ number_format($statement['total_purchases']) }} ر.ي
+                    <div class="text-sm font-extrabold text-light-danger-text dark:text-dark-danger-text mt-0.5">
+                        <span x-text="formatMoney(totalDebit)">0</span> ر.ي
                     </div>
                 </div>
 
                 <div class="p-3 text-center">
                     <div class="text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        إجمالي المدفوعات
+                        إجمالي له
                     </div>
                     <div class="text-sm font-extrabold text-light-success-text dark:text-dark-success-text mt-0.5">
-                        <span x-text="formatMoney(totalPayments)">{{ number_format($statement['total_payments']) }}</span> ر.ي
+                        <span x-text="formatMoney(totalCredit)">0</span> ر.ي
                     </div>
                 </div>
             </div>
         </section>
 
-        {{-- Immutable Ledger List --}}
+        {{-- Filter Pills: الكل / فواتير (عليه) / سندات قبض (له) --}}
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+            <button
+                type="button"
+                @click="setFilter('')"
+                :class="filterType === ''
+                    ? 'bg-primary text-on-primary border-primary shadow-2xs'
+                    : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
+                class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold whitespace-nowrap transition shrink-0"
+            >
+                الكل
+            </button>
+            <button
+                type="button"
+                @click="setFilter('invoice')"
+                :class="filterType === 'invoice'
+                    ? 'bg-danger text-white border-danger shadow-2xs'
+                    : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
+                class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold whitespace-nowrap transition shrink-0"
+            >
+                فواتير (عليه)
+            </button>
+            <button
+                type="button"
+                @click="setFilter('payment')"
+                :class="filterType === 'payment'
+                    ? 'bg-success text-on-success border-success shadow-2xs'
+                    : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
+                class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold whitespace-nowrap transition shrink-0"
+            >
+                سندات قبض (له)
+            </button>
+        </div>
+
+        {{-- Immutable Chronological Ledger List --}}
         <section class="space-y-2.5">
             <div class="flex items-center justify-between px-1">
                 <h2 class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface">
@@ -112,41 +154,137 @@
                         <rect x="4" y="11" width="16" height="10" rx="2" />
                         <path stroke-linecap="round" stroke-linejoin="round" d="M8 11V7a4 4 0 018 0v4" />
                     </svg>
-                    <span>غير قابل للتعديل</span>
+                    <span>اضغط على أي حركة لعرض وطباعة الإيصال</span>
                 </span>
             </div>
 
-            @foreach ($statement['entries'] as $entry)
-                <div class="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline {{ $entry['type'] === 'debit' ? 'border-r-4 border-r-danger' : 'border-r-4 border-r-success' }} p-3.5 shadow-2xs flex items-center justify-between gap-3">
-                    <div class="min-w-0">
-                        <div class="text-sm font-bold text-light-on-surface dark:text-dark-on-surface">
-                            {{ $entry['title'] }}
+            {{-- Pending Offline Entries for This Customer --}}
+            <template x-for="pendingEntry in pendingCustomerEntries" :key="pendingEntry.id">
+                <button
+                    type="button"
+                    @click="openEntryReceipt(pendingEntry)"
+                    class="w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-warning border-r-4 p-3.5 shadow-2xs flex items-center justify-between gap-3 hover:opacity-95 transition"
+                >
+                    <div class="min-w-0 space-y-0.5">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="pendingEntry.type_label"></span>
+                            <span dir="ltr" class="text-xs font-bold text-primary dark:text-dark-success-text tabular-nums" x-text="pendingEntry.reference_number"></span>
+                            <span class="px-2 py-0.5 rounded-md bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text text-[10px] font-extrabold">
+                                بانتظار المزامنة
+                            </span>
                         </div>
-                        <div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-                            {{ $entry['time'] }}
+                        <div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant" x-text="formatDateLabel(pendingEntry.created_at)"></div>
+                        <div x-show="pendingEntry.note" class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate" x-text="pendingEntry.note"></div>
+                    </div>
+
+                    <div class="text-left shrink-0 tabular-nums space-y-0.5">
+                        <div
+                            x-show="Number(pendingEntry.debit) > 0"
+                            class="text-sm font-extrabold text-light-danger-text dark:text-dark-danger-text"
+                        >
+                            عليه <span x-text="formatMoney(pendingEntry.debit)"></span> ر.ي
+                        </div>
+                        <div
+                            x-show="Number(pendingEntry.credit) > 0"
+                            class="text-sm font-extrabold text-light-success-text dark:text-dark-success-text"
+                        >
+                            له <span x-text="formatMoney(pendingEntry.credit)"></span> ر.ي
+                        </div>
+                        <div class="text-[10px] font-bold text-primary dark:text-dark-success-text underline">
+                            طباعة الإيصال
                         </div>
                     </div>
-                    <div class="text-sm font-extrabold shrink-0 tabular-nums {{ $entry['type'] === 'debit' ? 'text-light-danger-text dark:text-dark-danger-text' : 'text-light-success-text dark:text-dark-success-text' }}">
-                        {{ number_format($entry['amount']) }} ر.ي
+                </button>
+            </template>
+
+            {{-- Loading Indicator --}}
+            <div
+                x-cloak
+                x-show="loadingStatement && serverEntries.length === 0"
+                class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-6 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
+            >
+                جاري تحميل سجل الحركات من الخادم...
+            </div>
+
+            {{-- Empty State --}}
+            <div
+                x-cloak
+                x-show="!loadingStatement && serverEntries.length === 0 && pendingCustomerEntries.length === 0"
+                class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-6 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
+            >
+                لا توجد حركات مالية مسجلة لهذا العميل حتى الآن.
+            </div>
+
+            {{-- Live Chronological Server Ledger Entries --}}
+            <template x-for="entry in serverEntries" :key="entry.id">
+                <button
+                    type="button"
+                    @click="openEntryReceipt(entry)"
+                    :disabled="loadingEntryId === entry.id"
+                    class="w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline border-r-4 p-3.5 shadow-2xs flex items-center justify-between gap-3 hover:border-primary/50 active:scale-[0.995] transition disabled:opacity-60"
+                    :class="Number(entry.debit) > 0 ? 'border-r-danger' : 'border-r-success'"
+                >
+                    <div class="min-w-0 space-y-0.5">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="entry.type_label"></span>
+                            <span
+                                x-show="entry.reference_number"
+                                dir="ltr"
+                                class="px-2 py-0.5 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high text-[11px] font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface"
+                                x-text="entry.reference_number"
+                            ></span>
+                        </div>
+
+                        <div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            <span x-text="formatDateLabel(entry.device_created_at || entry.created_at)"></span>
+                            <span x-show="entry.currency_code && entry.currency_code !== 'YER'" class="tabular-nums">
+                                • (<span x-text="formatMoney(entry.amount_original)"></span> <span x-text="entry.currency_code"></span>)
+                            </span>
+                        </div>
+
+                        <div
+                            x-show="entry.note"
+                            class="text-[11px] text-light-on-surface-variant/85 dark:text-dark-on-surface-variant/85 truncate"
+                            x-text="entry.note"
+                        ></div>
                     </div>
-                </div>
-            @endforeach
+
+                    <div class="text-left shrink-0 tabular-nums space-y-0.5">
+                        <div
+                            class="text-sm font-extrabold"
+                            :class="Number(entry.debit) > 0
+                                ? 'text-light-danger-text dark:text-dark-danger-text'
+                                : 'text-light-success-text dark:text-dark-success-text'"
+                        >
+                            <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span> ر.ي
+                        </div>
+                        <div class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            الرصيد: <span x-text="formatMoney(entry.running_balance)">0</span> ر.ي
+                        </div>
+                        <div class="text-[10px] font-bold text-primary dark:text-dark-success-text">
+                            <span x-show="loadingEntryId !== entry.id">معاينة / طباعة</span>
+                            <span x-show="loadingEntryId === entry.id">جاري الفتح...</span>
+                        </div>
+                    </div>
+                </button>
+            </template>
         </section>
     </main>
 
-    {{-- Fixed Bottom Bar (2 Equal Buttons) --}}
+    {{-- Fixed Bottom Bar (2 Equal Action Buttons: New Sale | Collect Payment) --}}
     <footer class="fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline-variant dark:border-dark-outline p-3 shadow-2xl">
         <div class="grid grid-cols-2 gap-2.5">
-            <a
-                href="{{ route('distributor.pos', ['store' => $store['id']]) }}"
+            <button
+                type="button"
+                @click="openNewSaleForCustomer()"
                 class="h-12 rounded-xl bg-light-danger-text text-white text-sm font-extrabold flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 active:scale-[0.99] transition"
             >
                 <span>عليه (فاتورة بيع)</span>
-            </a>
+            </button>
 
             <button
                 type="button"
-                @click="$store.ui.paymentModalOpen = true"
+                @click="openPaymentForCustomer()"
                 class="h-12 rounded-xl bg-primary text-on-primary text-sm font-extrabold flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 active:scale-[0.99] transition"
             >
                 <span>له (تسجيل دفعة)</span>
@@ -154,8 +292,4 @@
         </div>
     </footer>
 </div>
-
-@push('modals')
-    @include('distributor.partials.payment-modal', ['store' => $store])
-@endpush
 @endsection

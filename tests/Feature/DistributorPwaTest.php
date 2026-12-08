@@ -17,6 +17,7 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertDontSee('window.JawasApi.requireAuth()', false)
+            ->assertDontSee('قيد التجهيز')
             ->assertSee('overflow-hidden', false)
             ->assertSee('p-5 sm:p-6', false)
             ->assertSee('pl-4 pr-16', false)
@@ -25,7 +26,7 @@ class DistributorPwaTest extends TestCase
             ->assertSee('تسجيل الدخول وتحميل البيانات');
     }
 
-    public function test_home_screen_renders_local_phone_landmark_address_outbox_and_fab_spacing(): void
+    public function test_home_screen_renders_live_kpis_quick_collect_payment_modal_and_receipt_modal_without_placeholders(): void
     {
         $response = $this->get(route('distributor.home'));
 
@@ -38,54 +39,58 @@ class DistributorPwaTest extends TestCase
             ->assertSee('assets/css/distributor.css?v=', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertDontSee('@vite', false)
+            ->assertDontSee('قيد التجهيز')
+            ->assertDontSee('85,000')
+            ->assertDontSee('140,000')
             ->assertSee('pb-28', false)
-            ->assertSee('pb-36', false)
             ->assertSee('بانتظار المزامنة')
+            ->assertSee('صندوق المزامنة الموحد')
+            ->assertSee('سند قبض جديد — له')
+            ->assertSee('حفظ وطباعة سند قبض')
+            ->assertSee('thermal-receipt-paper', false)
+            ->assertSee('طباعة الإيصال')
+            ->assertSee('نسخة معاد طباعتها')
             ->assertSee('+967')
             ->assertSee('77XXXXXXX', false)
             ->assertSee('وصف المكان / المعلم القريب')
-            ->assertSee('ريال يمني')
+            ->assertSee('الكاش المتوقع')
+            ->assertSee('كراتين السيارة')
+            ->assertSee('الآجل بالسوق')
             ->assertSee('تحديث البيانات')
-            ->assertSee('بقالة الأمل')
-            ->assertSee('771234567')
-            ->assertSee('شارع الستين، بجانب مسجد الشهداء')
-            ->assertSee('سوبر ماركت النور')
-            ->assertSee('بقالة السعادة')
-            ->assertSee('تموينات البركة')
-            ->assertSee('بقالة الخير')
-            ->assertSee('بقالة الريان')
             ->assertSee('شركة جواس • v1.0.0 PWA')
             ->assertSee('إضافة بقالة جديدة');
     }
 
-    public function test_statement_screen_renders_for_default_and_specific_stores(): void
+    public function test_statement_screen_renders_live_ledger_filters_payment_actions_and_zero_placeholders(): void
     {
         $response = $this->get(route('distributor.statement', 1));
 
         $response->assertOk()
+            ->assertDontSee('قيد التجهيز')
             ->assertSee('بقالة الأمل')
             ->assertSee('771234567')
             ->assertSee('شارع الستين، بجانب مسجد الشهداء')
-            ->assertSee('15,000')
-            ->assertSee('40,000')
-            ->assertSee('25,000')
+            ->assertSee('الرصيد الحالي')
+            ->assertSee('إجمالي عليه')
+            ->assertSee('إجمالي له')
+            ->assertSee('فواتير (عليه)')
+            ->assertSee('سندات قبض (له)')
             ->assertSee('سجل الحركات (محمي)')
-            ->assertSee('غير قابل للتعديل')
-            ->assertSee('عليه — فاتورة #104 (آجل جزئي)')
-            ->assertSee('له — دفعة نقدية (سند #52)')
-            ->assertSee('له — تسجيل دفعة نقدية')
-            ->assertSee('قيد التجهيز — سيتم ربط الفواتير والسندات في المرحلة القادمة')
+            ->assertSee('عليه (فاتورة بيع)')
+            ->assertSee('له (تسجيل دفعة)')
+            ->assertSee('thermal-receipt-paper', false)
             ->assertSee('aria-label="واتساب"', false);
 
-        $this->get(route('distributor.statement'))->assertOk();
+        $this->get(route('distributor.statement'))->assertOk()->assertDontSee('قيد التجهيز');
         $this->get(route('distributor.statement', 6))->assertOk()->assertSee('بقالة الريان');
     }
 
-    public function test_pos_screen_renders_mixed_unit_accordion_quick_tabs_and_phase3_banner(): void
+    public function test_pos_screen_renders_mixed_unit_accordion_multi_currency_checkout_and_zero_placeholders(): void
     {
         $response = $this->get(route('distributor.pos', ['store' => 2]));
 
         $response->assertOk()
+            ->assertDontSee('قيد التجهيز')
             ->assertSee('فاتورة بيع جديدة')
             ->assertSee('+ جديد')
             ->assertSee('✓ في السيارة')
@@ -94,10 +99,14 @@ class DistributorPwaTest extends TestCase
             ->assertSee('بسكويت')
             ->assertSee('شوكولاتة')
             ->assertSee('عصائر')
+            ->assertSee('كاش')
+            ->assertSee('جزئي')
+            ->assertSee('آجل')
+            ->assertSee('عملة الدفع', false)
             ->assertSee('زيادة الكراتين', false)
             ->assertSee('زيادة الوحدة الصغرى', false)
             ->assertSee('مسح البحث', false)
-            ->assertSee('قيد التجهيز — سيتم ربط الفواتير والسندات في المرحلة القادمة')
+            ->assertSee('thermal-receipt-paper', false)
             ->assertSee('حفظ وطباعة الفاتورة');
     }
 
@@ -106,6 +115,7 @@ class DistributorPwaTest extends TestCase
         $response = $this->get(route('distributor.custody'));
 
         $response->assertOk()
+            ->assertDontSee('قيد التجهيز')
             ->assertSee('استلام بضاعة (عهدة جديدة)')
             ->assertSee('استلام عهدة جديدة')
             ->assertSee('سجل العهد المستلمة')
@@ -116,27 +126,27 @@ class DistributorPwaTest extends TestCase
             ->assertSee('اعتماد وقفل العهدة');
     }
 
-    public function test_inventory_screen_renders_both_stock_and_invoices_tabs_with_phase3_notice(): void
+    public function test_inventory_screen_renders_live_stock_quick_links_and_invoices_tab_without_placeholders(): void
     {
         $this->get(route('distributor.inventory'))
             ->assertOk()
+            ->assertDontSee('قيد التجهيز')
             ->assertSee('جرد السيارة والفواتير')
             ->assertSee('تحديث البيانات')
-            ->assertSee('بسكويت أولكر')
-            ->assertSee('8 كرتون و 9 باكت')
-            ->assertSee('عصير راني حبيبات')
-            ->assertSee('شوكولاتة جالكسي ميني')
-            ->assertSee('ويفر تيفاني');
+            ->assertSee('فاتورة بيع جديدة')
+            ->assertSee('استلام عهدة جديدة')
+            ->assertSee('الأصناف المتوفرة')
+            ->assertSee('إجمالي الكراتين')
+            ->assertSee('الوحدات المفتوحة');
 
         $this->get(route('distributor.inventory', ['tab' => 'invoices']))
             ->assertOk()
-            ->assertSee('قيد التجهيز — سيتم ربط الفواتير والسندات في المرحلة القادمة')
-            ->assertSee('فاتورة #104 — بقالة الأمل')
-            ->assertSee('فاتورة #103 — بقالة السعادة')
+            ->assertDontSee('قيد التجهيز')
+            ->assertSee('فواتير الفترة')
             ->assertSee('إعادة طباعة');
     }
 
-    public function test_pwa_manifest_service_worker_offline_outbox_and_local_assets_exist(): void
+    public function test_pwa_manifest_service_worker_unified_sync_and_print_css_exist(): void
     {
         $this->assertFileExists(public_path('manifest.json'));
         $this->assertFileExists(public_path('sw.js'));
@@ -146,7 +156,23 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
+        $this->assertStringContainsString('jawas-distributor-pwa-v5', $swContents);
         $this->assertStringContainsString('/js/jawas-offline.js', $swContents);
         $this->assertStringContainsString('networkFirst', $swContents);
+
+        $offlineJs = (string) file_get_contents(public_path('js/jawas-offline.js'));
+        $this->assertStringContainsString('syncBatch', $offlineJs);
+        $this->assertStringContainsString('enqueuePrint', $offlineJs);
+        $this->assertStringContainsString('customer_client_uuid', $offlineJs);
+
+        $apiJs = (string) file_get_contents(public_path('js/jawas-api.js'));
+        $this->assertStringContainsString('/sync', $apiJs);
+        $this->assertStringContainsString('/invoices', $apiJs);
+        $this->assertStringContainsString('/payments', $apiJs);
+        $this->assertStringContainsString('/statement', $apiJs);
+
+        $compiledCss = (string) file_get_contents(public_path('assets/css/distributor.css'));
+        $this->assertStringContainsString('@media print', $compiledCss);
+        $this->assertStringContainsString('#thermal-receipt-paper', $compiledCss);
     }
 }

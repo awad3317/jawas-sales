@@ -44,7 +44,8 @@
         <div class="flex items-center gap-2">
             <select
                 x-model="selectedStoreId"
-                class="flex-1 min-w-0 h-10 px-3 rounded-xl bg-white/15 border border-white/20 text-sm font-bold text-white focus:outline-none focus:bg-white/20"
+                :disabled="submitting"
+                class="flex-1 min-w-0 h-10 px-3 rounded-xl bg-white/15 border border-white/20 text-sm font-bold text-white focus:outline-none focus:bg-white/20 disabled:opacity-60"
             >
                 <template x-for="store in stores" :key="store.id">
                     <option :value="String(store.id)" x-text="storeOptionLabel(store)" class="text-slate-900 bg-white"></option>
@@ -54,7 +55,8 @@
             <button
                 type="button"
                 @click="$store.ui.openAddStore()"
-                class="h-10 px-3.5 rounded-xl bg-warning text-on-warning text-xs font-extrabold shrink-0 hover:brightness-105 transition"
+                :disabled="submitting"
+                class="h-10 px-3.5 rounded-xl bg-warning text-on-warning text-xs font-extrabold shrink-0 hover:brightness-105 transition disabled:opacity-60"
             >
                 + جديد
             </button>
@@ -109,7 +111,6 @@
 
         {{-- Smart Quick Tabs: In-Van Toggle, Cart (N), Top Sellers, All + Dynamic Categories --}}
         <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {{-- 1. In-Van Stock Only Toggle (Default ON) --}}
             <button
                 type="button"
                 @click="inVanOnly = !inVanOnly"
@@ -121,7 +122,6 @@
                 <span x-text="inVanOnly ? '✓ في السيارة' : 'في السيارة'">✓ في السيارة</span>
             </button>
 
-            {{-- 2. Cart Filter: 🛒 السلة (N) --}}
             <button
                 type="button"
                 @click="selectQuickTab(quickTab === 'cart' ? 'all' : 'cart')"
@@ -135,7 +135,6 @@
                 🛒 السلة (<span x-text="selectedItemsCount">0</span>)
             </button>
 
-            {{-- 3. Top Frequent Products: ★ الأكثر مبيعاً --}}
             <button
                 type="button"
                 @click="selectQuickTab(quickTab === 'top' ? 'all' : 'top')"
@@ -147,7 +146,6 @@
                 ★ الأكثر مبيعاً
             </button>
 
-            {{-- 4. All Categories --}}
             <button
                 type="button"
                 @click="selectCategory('all')"
@@ -159,7 +157,6 @@
                 الكل
             </button>
 
-            {{-- 5. Dynamic Category Pills --}}
             <template x-for="cat in categoryPills" :key="cat.id">
                 <button
                     type="button"
@@ -174,12 +171,8 @@
         </div>
     </div>
 
-    {{-- Phase 3 Notice + High-Speed Compact Accordion Product List --}}
-    <main class="flex-1 px-3.5 pt-2.5 pb-48 space-y-2">
-        <div class="rounded-xl bg-light-warning-bg dark:bg-dark-warning-bg border border-warning px-3 py-2 text-[11px] font-extrabold text-light-warning-text dark:text-dark-warning-text">
-            قيد التجهيز — سيتم ربط الفواتير والسندات في المرحلة القادمة
-        </div>
-
+    {{-- High-Speed Compact Accordion Product List --}}
+    <main class="flex-1 px-3.5 pt-2.5 pb-60 space-y-2">
         {{-- Empty State --}}
         <div
             x-cloak
@@ -200,7 +193,7 @@
             </button>
         </div>
 
-        {{-- Compact Accordion Rows (7–8 items per mobile viewport when collapsed) --}}
+        {{-- Compact Accordion Rows --}}
         <template x-for="product in filteredProducts" :key="product.id">
             <div
                 class="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border transition overflow-hidden"
@@ -238,7 +231,6 @@
 
                     <div class="flex items-center gap-1.5 shrink-0">
                         <div class="flex flex-col items-end gap-1 tabular-nums">
-                            {{-- Remaining Van Stock Pill --}}
                             <span
                                 class="px-2 py-0.5 rounded-md text-[10px] font-bold"
                                 :class="Number(product.available_base_units) > 0
@@ -247,7 +239,6 @@
                                 x-text="product.stock_badge"
                             ></span>
 
-                            {{-- Green Selected Quantity Summary Badge (e.g. 1 كرتون + 3 باكت) --}}
                             <span
                                 x-show="isProductSelected(product)"
                                 class="px-2 py-0.5 rounded-md bg-light-success-bg dark:bg-dark-success-bg border border-success/50 text-light-success-text dark:text-dark-success-text text-[10px] font-extrabold"
@@ -277,7 +268,6 @@
                     x-transition:enter-end="opacity-100"
                     class="px-3 pb-3 pt-2 border-t border-light-outline-variant/70 dark:border-dark-outline/70 bg-light-surface/60 dark:bg-dark-surface/40 space-y-2.5"
                 >
-                    {{-- Two Independent Numeric Steppers: Large Unit (Cartons) + Small Unit --}}
                     <div class="grid grid-cols-2 gap-2.5 tabular-nums">
                         {{-- Large Unit Stepper --}}
                         <div class="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-2 space-y-1.5">
@@ -292,6 +282,7 @@
                                 <button
                                     type="button"
                                     @click="incrementCarton(product)"
+                                    :disabled="submitting"
                                     :class="canIncrementCarton(product)
                                         ? 'bg-primary text-on-primary active:scale-95'
                                         : 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant/50 dark:text-dark-on-surface-variant/50'"
@@ -308,12 +299,14 @@
                                     step="1"
                                     x-model="product.cartons_qty"
                                     @input="onCartonInput(product)"
+                                    :disabled="submitting"
                                     class="w-full min-w-0 h-9 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline rounded-lg text-center text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary"
                                 >
 
                                 <button
                                     type="button"
                                     @click="decrementCarton(product)"
+                                    :disabled="submitting"
                                     class="w-9 h-9 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-extrabold text-lg flex items-center justify-center active:scale-95 transition shrink-0"
                                     aria-label="إنقاص الكراتين"
                                 >
@@ -335,6 +328,7 @@
                                 <button
                                     type="button"
                                     @click="incrementSmall(product)"
+                                    :disabled="submitting"
                                     :class="canIncrementSmall(product)
                                         ? 'bg-primary text-on-primary active:scale-95'
                                         : 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant/50 dark:text-dark-on-surface-variant/50'"
@@ -351,12 +345,14 @@
                                     step="1"
                                     x-model="product.small_units_qty"
                                     @input="onSmallInput(product)"
+                                    :disabled="submitting"
                                     class="w-full min-w-0 h-9 bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline rounded-lg text-center text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary"
                                 >
 
                                 <button
                                     type="button"
                                     @click="decrementSmall(product)"
+                                    :disabled="submitting"
                                     class="w-9 h-9 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-extrabold text-lg flex items-center justify-center active:scale-95 transition shrink-0"
                                     aria-label="إنقاص الوحدة الصغرى"
                                 >
@@ -374,11 +370,12 @@
                         ⚠ الكمية المدخلة تتجاوز مخزون السيارة المتاح (<span x-text="product.stock_badge"></span>)
                     </div>
 
-                    {{-- Clearance Discount Checkbox (Shown ONLY when active clearance discount exists; strictly applies to cartons) --}}
+                    {{-- Clearance Discount Checkbox (Cartons Only) --}}
                     <template x-if="product.has_clearance">
                         <button
                             type="button"
                             @click="toggleClearance(product)"
+                            :disabled="submitting"
                             :class="product.use_clearance && cartonsQty(product) > 0
                                 ? 'bg-warning/25 border-warning ring-1 ring-warning text-light-warning-text dark:text-dark-warning-text'
                                 : 'bg-light-warning-bg dark:bg-dark-warning-bg border-warning/70 text-light-warning-text dark:text-dark-warning-text'"
@@ -398,7 +395,6 @@
                         </button>
                     </template>
 
-                    {{-- Combined Line Subtotal + Quick Clear --}}
                     <div class="flex items-center justify-between pt-0.5 text-xs tabular-nums">
                         <div class="text-light-on-surface-variant dark:text-dark-on-surface-variant font-bold">
                             <span>السعة: 1 <span x-text="product.large_unit_name"></span> = <span x-text="product.units_per_carton"></span> <span x-text="product.small_unit_name"></span></span>
@@ -409,6 +405,7 @@
                                 type="button"
                                 x-show="isProductSelected(product)"
                                 @click="clearProductSelection(product)"
+                                :disabled="submitting"
                                 class="text-[11px] font-bold text-light-danger-text dark:text-dark-danger-text hover:underline"
                             >
                                 مسح
@@ -425,74 +422,138 @@
         </template>
     </main>
 
-    {{-- Compact Sticky Bottom Checkout Panel --}}
+    {{-- Live Multi-Currency Sticky Bottom Checkout Panel --}}
     <footer class="fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline dark:border-dark-outline px-3.5 py-2.5 shadow-2xl space-y-2 tabular-nums">
+        {{-- Row 1: Net Cart Total + 3-Way Payment Mode (كاش / جزئي / آجل) --}}
         <div class="flex items-center justify-between gap-2">
-            <div class="flex items-baseline gap-1.5">
-                <span class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">الإجمالي:</span>
-                <span class="text-lg font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="formatMoney(cartTotal)">0</span>
-                <span class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">ر.ي</span>
-                <span
-                    x-show="selectedItemsCount > 0"
-                    class="text-[11px] font-bold text-light-success-text dark:text-dark-success-text mr-1"
+            <div class="min-w-0">
+                <div class="flex items-baseline gap-1.5">
+                    <span class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">الإجمالي:</span>
+                    <span class="text-lg font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="formatMoney(cartTotal)">0</span>
+                    <span class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">ر.ي</span>
+                    <span
+                        x-show="selectedItemsCount > 0"
+                        class="text-[11px] font-bold text-light-success-text dark:text-dark-success-text"
+                    >
+                        (<span x-text="selectedItemsCount">0</span>)
+                    </span>
+                </div>
+                <div
+                    x-cloak
+                    x-show="cartDiscountTotal > 0"
+                    class="text-[10px] font-extrabold text-light-warning-text dark:text-dark-warning-text"
                 >
-                    (<span x-text="selectedItemsCount">0</span> أصناف)
-                </span>
+                    وفرت بالتصفية: <span x-text="formatMoney(cartDiscountTotal)">0</span> ر.ي
+                </div>
             </div>
 
-            <div class="inline-flex rounded-xl p-0.5 bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline">
+            <div class="inline-flex rounded-xl p-0.5 bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline shrink-0">
                 <button
                     type="button"
                     @click="setPaymentMode('cash')"
+                    :disabled="submitting"
                     :class="paymentMode === 'cash'
                         ? 'bg-success text-on-success shadow-2xs'
                         : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'"
-                    class="px-3 py-1 rounded-lg text-xs font-extrabold transition"
+                    class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition"
                 >
                     كاش
                 </button>
                 <button
                     type="button"
+                    @click="setPaymentMode('partial')"
+                    :disabled="submitting"
+                    :class="paymentMode === 'partial'
+                        ? 'bg-warning text-on-warning shadow-2xs'
+                        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'"
+                    class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition"
+                >
+                    جزئي
+                </button>
+                <button
+                    type="button"
                     @click="setPaymentMode('credit')"
+                    :disabled="submitting"
                     :class="paymentMode === 'credit'
                         ? 'bg-danger text-white shadow-2xs'
                         : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'"
-                    class="px-3 py-1 rounded-lg text-xs font-extrabold transition"
+                    class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition"
                 >
                     آجل
                 </button>
             </div>
         </div>
 
-        <div class="flex items-center gap-2">
-            <div class="flex items-center gap-1.5 flex-1 bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline rounded-xl px-2.5 h-9">
+        {{-- Row 2: Currency Selector + Paid Amount Input + Remaining Credit --}}
+        <div class="flex items-center gap-1.5">
+            <select
+                x-model="currencyCode"
+                @change="setCurrency($event.target.value)"
+                :disabled="submitting"
+                aria-label="عملة الدفع"
+                class="h-9 px-2 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline dark:border-dark-outline text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary shrink-0"
+            >
+                <template x-for="curr in $store.ui.activeCurrencies" :key="curr.code">
+                    <option :value="curr.code" x-text="curr.code"></option>
+                </template>
+            </select>
+
+            <div
+                class="flex items-center gap-1.5 flex-1 min-w-0 bg-light-surface dark:bg-dark-surface border rounded-xl px-2.5 h-9"
+                :class="exceedsGrandTotal ? 'border-danger' : 'border-light-outline dark:border-dark-outline'"
+            >
                 <label class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
-                    المدفوع الآن:
+                    المدفوع:
                 </label>
                 <input
                     type="number"
-                    inputmode="numeric"
+                    inputmode="decimal"
                     min="0"
+                    step="any"
                     x-model="paidAmount"
                     @input="onPaidInput()"
-                    class="w-full bg-transparent text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface focus:outline-none"
+                    :disabled="submitting"
+                    class="w-full min-w-0 bg-transparent text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface focus:outline-none"
                 >
             </div>
 
             <div class="px-2.5 h-9 rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger/30 text-light-danger-text dark:text-dark-danger-text text-[11px] font-extrabold flex items-center shrink-0">
-                المتبقي آجل: <span class="mr-1" x-text="formatMoney(remainingCredit)">0</span> ر.ي
+                آجل: <span class="mr-1" x-text="formatMoney(remainingCredit)">0</span> ر.ي
             </div>
         </div>
 
+        {{-- Row 3: Live Foreign Currency Rate & YER Equivalent Strip / Overpayment Guard --}}
+        <div
+            x-cloak
+            x-show="isForeignCurrency || exceedsGrandTotal"
+            class="rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold flex items-center justify-between gap-2"
+            :class="exceedsGrandTotal
+                ? 'bg-light-danger-bg dark:bg-dark-danger-bg border border-danger text-light-danger-text dark:text-dark-danger-text'
+                : 'bg-light-success-bg dark:bg-dark-success-bg border border-success/50 text-light-success-text dark:text-dark-success-text'"
+        >
+            <template x-if="exceedsGrandTotal">
+                <span>⚠ المبلغ المدفوع (<span x-text="formatMoney(paidBaseAmount)"></span> ر.ي) يتجاوز إجمالي الفاتورة.</span>
+            </template>
+            <template x-if="!exceedsGrandTotal && isForeignCurrency">
+                <div class="w-full flex items-center justify-between gap-2">
+                    <span>سعر الصرف: 1 <span x-text="currencyCode"></span> = <span x-text="formatMoney(selectedCurrencyRate)"></span> ر.ي</span>
+                    <span>المعادل: <span x-text="formatMoney(paidBaseAmount)">0</span> ر.ي</span>
+                </div>
+            </template>
+        </div>
+
+        {{-- Row 4: Submit & Print Thermal Receipt Button --}}
         <button
             type="button"
             @click="submitInvoice()"
-            class="w-full h-10 rounded-xl bg-primary text-on-primary text-sm font-extrabold shadow-sm hover:opacity-95 active:scale-[0.99] transition flex items-center justify-center gap-2"
+            :disabled="submitting || selectedItemsCount === 0 || hasAnyStockOverflow || exceedsGrandTotal"
+            class="w-full h-10 rounded-xl bg-primary text-on-primary text-sm font-extrabold shadow-sm hover:opacity-95 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-55"
         >
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <svg x-show="!submitting" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
             </svg>
-            <span>حفظ وطباعة الفاتورة</span>
+            <span x-show="!submitting">حفظ وطباعة الفاتورة</span>
+            <span x-cloak x-show="submitting">جاري حفظ وإصدار الفاتورة...</span>
         </button>
     </footer>
 </div>

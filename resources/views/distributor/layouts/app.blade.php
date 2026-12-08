@@ -52,14 +52,15 @@
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
 </head>
 <body class="bg-slate-200 dark:bg-slate-950 text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-primary selection:text-on-primary">
-    <div x-data class="min-h-screen w-full max-w-[430px] mx-auto bg-light-surface dark:bg-dark-surface flex flex-col relative overflow-x-hidden shadow-2xl">
+    {{-- Main Interactive App Shell (.no-print hides the entire app UI during thermal printing) --}}
+    <div x-data class="no-print min-h-screen w-full max-w-[430px] mx-auto bg-light-surface dark:bg-dark-surface flex flex-col relative overflow-x-hidden shadow-2xl">
         @yield('content')
 
         @unless (View::hasSection('is_guest'))
             @include('distributor.partials.drawer', [
                 'distributor' => $distributor ?? [
                     'name' => 'أحمد باوزير',
-                    'status_text' => 'متصل • آخر مزامنة 10:30 ص',
+                    'status_text' => 'متصل • آخر مزامنة الآن',
                     'unsynced_count' => 0,
                 ],
             ])
@@ -68,7 +69,9 @@
                 'regions' => $regions ?? ['المكلا', 'فوه', 'الشحر', 'الديس'],
             ])
 
-            {{-- Offline Outbox Inspector & Sync Bottom Sheet Modal --}}
+            @include('distributor.partials.payment-modal')
+
+            {{-- Offline Outbox Inspector & Unified Batch Sync Bottom Sheet Modal --}}
             <div
                 x-cloak
                 x-show="$store.ui.outboxModalOpen"
@@ -103,10 +106,10 @@
                     <div class="flex items-start justify-between gap-3 mb-3 shrink-0">
                         <div>
                             <h3 class="text-base font-extrabold text-light-on-surface dark:text-dark-on-surface">
-                                صندوق المزامنة المحلي
+                                صندوق المزامنة الموحد
                             </h3>
                             <p class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-                                العمليات المحفوظة على الجهاز بانتظار الإرسال للخادم
+                                إرسال جميع البقالات والعهد والفواتير والسندات في دفعة واحدة
                             </p>
                         </div>
 
@@ -143,7 +146,7 @@
                                         :class="item.status === 'failed'
                                             ? 'bg-light-danger-bg dark:bg-dark-danger-bg text-light-danger-text dark:text-dark-danger-text'
                                             : 'bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text'"
-                                        x-text="item.status === 'failed' ? 'فشل التحقق (422)' : 'بانتظار المزامنة'"
+                                        x-text="item.status === 'failed' ? 'تتطلب المراجعة' : 'بانتظار المزامنة'"
                                     ></span>
                                 </div>
 
@@ -183,8 +186,8 @@
                             :disabled="$store.ui.syncingOutbox || $store.ui.outboxPendingCount === 0 || !$store.ui.isOnline"
                             class="w-[70%] h-11 rounded-xl bg-primary text-on-primary text-sm font-extrabold shadow-sm hover:opacity-95 transition disabled:opacity-50"
                         >
-                            <span x-show="!$store.ui.syncingOutbox">مزامنة العمليات المعلقة الآن</span>
-                            <span x-cloak x-show="$store.ui.syncingOutbox">جاري المزامنة...</span>
+                            <span x-show="!$store.ui.syncingOutbox">مزامنة الدفعة الآن</span>
+                            <span x-cloak x-show="$store.ui.syncingOutbox">جاري إرسال الدفعة...</span>
                         </button>
                         <button
                             type="button"
@@ -225,6 +228,11 @@
         </div>
     </div>
 
+    {{-- Sibling Thermal Receipt Print Modal (Isolated outside .no-print so @media print renders ONLY 58mm/80mm paper) --}}
+    @unless (View::hasSection('is_guest'))
+        @include('distributor.partials.receipt-modal')
+    @endunless
+
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
@@ -233,8 +241,6 @@
         }
 
         (function () {
-            var PHASE3_MSG = 'قيد التجهيز — سيتم ربط الفواتير والسندات في المرحلة القادمة';
-
             function formatMoney(value) {
                 var num = Number(value) || 0;
                 return num.toLocaleString('en-US', {
@@ -250,9 +256,6 @@
                 return String(text == null ? '' : text);
             }
 
-            /**
-             * Normalize Arabic text & numerals for instant client-side search (name, sku, address, phone).
-             */
             function normalizeArabicText(text) {
                 return toWesternDigits(text)
                     .trim()
@@ -291,6 +294,49 @@
                 return packets + ' ' + sName;
             }
 
+            function formatReceiptDateTime(isoOrSqlString) {
+                if (!isoOrSqlString) {
+                    var nowD = new Date();
+                    return nowD.toLocaleString('ar-YE', {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
+                }
+                try {
+                    var d = new Date(String(isoOrSqlString).replace(' ', 'T'));
+                    if (isNaN(d.getTime())) {
+                        return String(isoOrSqlString);
+                    }
+                    return d.toLocaleString('ar-YE', {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
+                } catch (err) {
+                    return String(isoOrSqlString);
+                }
+            }
+
+            function paymentTypeArabicLabel(paymentType) {
+                if (paymentType === 'cash' || paymentType === 'paid') {
+                    return 'نقداً (كاش)';
+                }
+                if (paymentType === 'partial') {
+                    return 'دفع جزئي';
+                }
+                return 'آجل (ذمم)';
+            }
+
+            function shortOfflineRef(prefix, uuid) {
+                var clean = String(uuid || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+                return prefix + '-' + (clean.slice(0, 6) || 'LOCAL');
+            }
+
             document.addEventListener('alpine:init', function () {
                 var cachedSnap = window.JawasApi ? window.JawasApi.getBootstrap() : null;
 
@@ -299,6 +345,10 @@
                     addStoreOpen: false,
                     paymentModalOpen: false,
                     outboxModalOpen: false,
+                    receiptModalOpen: false,
+                    printingReceipt: false,
+                    activeReceipt: null,
+
                     isDark: document.documentElement.classList.contains('dark'),
                     isOnline: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
                     hasApiSession: Boolean(window.JawasApi && window.JawasApi.getToken()),
@@ -336,6 +386,16 @@
                         errorMessage: ''
                     },
 
+                    paymentForm: {
+                        client_uuid: window.JawasApi ? window.JawasApi.generateUuid() : '',
+                        customer_id: '',
+                        currency_code: 'YER',
+                        amount: '',
+                        notes: '',
+                        submitting: false,
+                        errorMessage: ''
+                    },
+
                     init: function () {
                         var self = this;
 
@@ -363,12 +423,13 @@
                             self.syncingOutbox = false;
                             self.reloadOutbox();
                             var detail = (e && e.detail) || {};
-                            if (detail.synced > 0 && detail.failed > 0) {
-                                self.notify('تمت مزامنة ' + detail.synced + ' عملية، وتعذرت ' + detail.failed + ' عملية (يرجى مراجعتها).', 'warning');
-                            } else if (detail.synced > 0) {
-                                self.notify('تمت مزامنة ' + detail.synced + ' عملية معلقة مع الخادم بنجاح ✓', 'success');
+                            var totalCleared = (Number(detail.synced) || 0) + (Number(detail.duplicate) || 0);
+                            if (totalCleared > 0 && detail.failed > 0) {
+                                self.notify('تمت مزامنة ' + totalCleared + ' عملية، وتوجد ' + detail.failed + ' عملية تتطلب المراجعة.', 'warning');
+                            } else if (totalCleared > 0) {
+                                self.notify('تمت مزامنة ' + totalCleared + ' عملية معلقة مع الخادم بنجاح ✓', 'success');
                             } else if (detail.failed > 0) {
-                                self.notify('توجد ' + detail.failed + ' عملية مرفوضة في صندوق المزامنة تحتاج للمراجعة.', 'danger');
+                                self.notify('توجد ' + detail.failed + ' عملية في صندوق المزامنة تتطلب المراجعة.', 'danger');
                             }
                         });
 
@@ -383,6 +444,22 @@
                         if (window.JawasApi && window.JawasApi.getToken() && window.location.pathname !== window.JawasApi.LOGIN_PATH) {
                             this.refreshData(true);
                         }
+                    },
+
+                    persistOptimisticSnapshot: function () {
+                        if (!window.JawasApi) {
+                            return;
+                        }
+                        var snap = window.JawasApi.getBootstrap() || {};
+                        snap.distributor = this.distributor;
+                        snap.settlement_cycle = this.settlementCycle;
+                        snap.currencies = this.currencies;
+                        snap.regions = this.regions;
+                        snap.categories = this.categories;
+                        snap.products = this.products;
+                        snap.van_stocks = this.vanStocks;
+                        snap.customers = this.customers;
+                        window.JawasApi.setBootstrap(snap);
                     },
 
                     reloadOutbox: function () {
@@ -412,22 +489,61 @@
                         }).length;
                     },
 
+                    get activeCurrencies() {
+                        if (Array.isArray(this.currencies) && this.currencies.length > 0) {
+                            return this.currencies;
+                        }
+                        return [
+                            { code: 'YER', name_ar: 'ريال يمني', symbol: 'ر.ي', is_base: true, exchange_rate: '1.0000' }
+                        ];
+                    },
+
+                    currencyByCode: function (code) {
+                        var target = String(code || 'YER').toUpperCase();
+                        return this.activeCurrencies.find(function (c) {
+                            return String(c.code).toUpperCase() === target;
+                        }) || this.activeCurrencies[0];
+                    },
+
+                    rateForCurrency: function (code) {
+                        var curr = this.currencyByCode(code);
+                        return Math.max(0.0001, Number(curr ? curr.exchange_rate : 1) || 1);
+                    },
+
                     get offlineCustomers() {
                         var existingUuids = {};
                         this.customers.forEach(function (c) {
                             if (c && c.client_uuid && !c.pending_sync && !c.sync_failed) {
-                                existingUuids[c.client_uuid] = true;
+                                existingUuids[String(c.client_uuid).toLowerCase()] = true;
+                            }
+                        });
+
+                        // Compute net local balance adjustments from pending offline invoices/payments targeting offline customers
+                        var offlineBalanceMap = {};
+                        this.outboxItems.forEach(function (item) {
+                            var p = item.payload || {};
+                            var meta = item.meta || {};
+                            var cUuid = String(p.customer_client_uuid || '').toLowerCase();
+                            if (!cUuid) {
+                                return;
+                            }
+                            if (item.entity_type === 'invoice') {
+                                offlineBalanceMap[cUuid] = (offlineBalanceMap[cUuid] || 0) + (Number(meta.remaining_credit_base) || 0);
+                            } else if (item.entity_type === 'payment') {
+                                offlineBalanceMap[cUuid] = (offlineBalanceMap[cUuid] || 0) - (Number(meta.amount_base) || 0);
                             }
                         });
 
                         return this.outboxItems
                             .filter(function (item) {
-                                return item.entity_type === 'customer' && !existingUuids[item.client_uuid];
+                                return item.entity_type === 'customer' && !existingUuids[String(item.client_uuid).toLowerCase()];
                             })
                             .map(function (item) {
                                 var p = item.payload || {};
+                                var cUuid = String(item.client_uuid).toLowerCase();
                                 var localPh = (item.meta && item.meta.phone_local) ||
                                     (window.JawasApi ? window.JawasApi.formatLocalPhone(p.phone) : '');
+                                var calcBal = Math.round((offlineBalanceMap[cUuid] || 0) * 100) / 100;
                                 return {
                                     id: 'offline_' + item.client_uuid,
                                     client_uuid: item.client_uuid,
@@ -436,7 +552,7 @@
                                     phone_local: localPh || null,
                                     region_id: p.region_id,
                                     address: p.address || null,
-                                    current_balance: '0.00',
+                                    current_balance: calcBal.toFixed(2),
                                     credit_limit: '0.00',
                                     last_transaction_at: null,
                                     pending_sync: item.status === 'pending',
@@ -453,12 +569,33 @@
                         return this.offlineCustomers.concat(serverOnly);
                     },
 
+                    customerByAnyId: function (idOrUuid) {
+                        if (idOrUuid === undefined || idOrUuid === null || idOrUuid === '') {
+                            return null;
+                        }
+                        var targetStr = String(idOrUuid);
+                        var targetLower = targetStr.toLowerCase();
+                        return this.mergedCustomers.find(function (c) {
+                            if (String(c.id) === targetStr) {
+                                return true;
+                            }
+                            if (c.client_uuid && String(c.client_uuid).toLowerCase() === targetLower) {
+                                return true;
+                            }
+                            if (c.client_uuid && ('offline_' + String(c.client_uuid).toLowerCase()) === targetLower) {
+                                return true;
+                            }
+                            return false;
+                        }) || null;
+                    },
+
                     outboxEntityLabel: function (entityType) {
                         var labels = {
                             customer: 'إضافة بقالة جديدة',
                             custody: 'استلام عهدة بضاعة',
-                            invoice: 'فاتورة بيع',
-                            payment: 'سند تحصيل دفعة'
+                            invoice: 'فاتورة بيع ميدانية',
+                            payment: 'سند تحصيل دفعة',
+                            print: 'توثيق طباعة إيصال'
                         };
                         return labels[entityType] || entityType;
                     },
@@ -477,12 +614,8 @@
                     },
 
                     handleOutboxBadgeTap: function () {
-                        if (this.outboxFailedCount > 0 || !this.isOnline) {
-                            this.outboxModalOpen = true;
-                            return;
-                        }
                         this.outboxModalOpen = true;
-                        if (this.outboxPendingCount > 0 && this.isOnline) {
+                        if (this.outboxFailedCount === 0 && this.outboxPendingCount > 0 && this.isOnline) {
                             this.syncOutboxNow();
                         }
                     },
@@ -596,18 +729,504 @@
                         });
 
                         this.vanStocks = updatedStocks;
+                        this.persistOptimisticSnapshot();
+                    },
 
-                        if (window.JawasApi) {
-                            var snap = window.JawasApi.getBootstrap();
-                            if (snap) {
-                                snap.van_stocks = updatedStocks;
-                                window.JawasApi.setBootstrap(snap);
+                    /**
+                     * Optimistically deduct van_stocks, update customer balance, clearance quota, and expected_cash after an invoice.
+                     */
+                    applyLocalInvoiceEffects: function (effect) {
+                        var self = this;
+                        var deductedLines = effect.lines || [];
+
+                        this.vanStocks = this.vanStocks.map(function (stock) {
+                            var matchLine = deductedLines.find(function (l) {
+                                return Number(l.product_id) === Number(stock.product_id);
+                            });
+                            if (!matchLine) {
+                                return stock;
                             }
+                            var prod = self.productById(stock.product_id);
+                            var upc = Math.max(1, Number((prod && prod.units_per_carton) || matchLine.units_per_carton || 1));
+                            var lName = (prod && prod.large_unit_name) || 'كرتون';
+                            var sName = (prod && prod.small_unit_name) || 'باكت';
+                            var nextBase = Math.max(0, (Number(stock.quantity_base_units) || 0) - (Number(matchLine.base_units_qty) || 0));
+
+                            return Object.assign({}, stock, {
+                                quantity_base_units: nextBase,
+                                cartons: Math.floor(nextBase / upc),
+                                packets: nextBase % upc,
+                                formatted: formatStockArabic(nextBase, upc, lName, sName),
+                                updated_at: new Date().toISOString()
+                            });
+                        });
+
+                        // Update clearance used_base_units locally if any carton clearance was applied
+                        this.products = this.products.map(function (prod) {
+                            var clrLine = deductedLines.find(function (l) {
+                                return Number(l.product_id) === Number(prod.id) && l.is_clearance && Number(l.cartons_qty) > 0;
+                            });
+                            if (!clrLine || !Array.isArray(prod.clearance_discounts) || prod.clearance_discounts.length === 0) {
+                                return prod;
+                            }
+                            var upc = Math.max(1, Number(prod.units_per_carton) || 1);
+                            var consumed = (Number(clrLine.cartons_qty) || 0) * upc;
+                            var updatedDiscounts = prod.clearance_discounts.map(function (d, idx) {
+                                if (idx !== 0) {
+                                    return d;
+                                }
+                                var nextUsed = (Number(d.used_base_units) || 0) + consumed;
+                                var nextRem = Math.max(0, (Number(d.max_base_units) || 0) - nextUsed);
+                                return Object.assign({}, d, {
+                                    used_base_units: nextUsed,
+                                    remaining_base_units: nextRem
+                                });
+                            }).filter(function (d) {
+                                return d.remaining_base_units === undefined || Number(d.remaining_base_units) > 0;
+                            });
+
+                            return Object.assign({}, prod, {
+                                clearance_discounts: updatedDiscounts
+                            });
+                        });
+
+                        // Update customer balance if numeric server customer
+                        var remainingCredit = Number(effect.remaining_credit_base) || 0;
+                        var exactNewBalance = effect.server_customer_balance;
+                        if (effect.customer_id && !window.JawasOffline.isOfflineId(effect.customer_id)) {
+                            this.customers = this.customers.map(function (c) {
+                                if (Number(c.id) !== Number(effect.customer_id)) {
+                                    return c;
+                                }
+                                var nextBal = exactNewBalance !== undefined && exactNewBalance !== null
+                                    ? Number(exactNewBalance)
+                                    : (Math.round(((Number(c.current_balance) || 0) + remainingCredit) * 100) / 100);
+                                return Object.assign({}, c, {
+                                    current_balance: nextBal.toFixed(2),
+                                    last_transaction_at: new Date().toISOString()
+                                });
+                            });
                         }
+
+                        // Increment open settlement cycle expected_cash
+                        var paidBase = Number(effect.paid_amount_base) || 0;
+                        if (paidBase > 0 && this.settlementCycle) {
+                            var nextCash = Math.round(((Number(this.settlementCycle.expected_cash) || 0) + paidBase) * 100) / 100;
+                            this.settlementCycle = Object.assign({}, this.settlementCycle, {
+                                expected_cash: nextCash.toFixed(2)
+                            });
+                        }
+
+                        this.persistOptimisticSnapshot();
+                    },
+
+                    /**
+                     * Optimistically decrement customer balance & increment expected_cash after a standalone payment.
+                     */
+                    applyLocalPaymentEffects: function (effect) {
+                        var amountBase = Number(effect.amount_base) || 0;
+                        var exactNewBalance = effect.server_customer_balance;
+
+                        if (effect.customer_id && !window.JawasOffline.isOfflineId(effect.customer_id)) {
+                            this.customers = this.customers.map(function (c) {
+                                if (Number(c.id) !== Number(effect.customer_id)) {
+                                    return c;
+                                }
+                                var nextBal = exactNewBalance !== undefined && exactNewBalance !== null
+                                    ? Number(exactNewBalance)
+                                    : (Math.round(((Number(c.current_balance) || 0) - amountBase) * 100) / 100);
+                                return Object.assign({}, c, {
+                                    current_balance: nextBal.toFixed(2),
+                                    last_transaction_at: new Date().toISOString()
+                                });
+                            });
+                        }
+
+                        if (amountBase > 0 && this.settlementCycle) {
+                            var nextCash = Math.round(((Number(this.settlementCycle.expected_cash) || 0) + amountBase) * 100) / 100;
+                            this.settlementCycle = Object.assign({}, this.settlementCycle, {
+                                expected_cash: nextCash.toFixed(2)
+                            });
+                        }
+
+                        this.persistOptimisticSnapshot();
+                    },
+
+                    // --- Thermal Receipt Modal Helpers ---
+                    customerMetaString: function (customerObj) {
+                        if (!customerObj) {
+                            return '';
+                        }
+                        var region = customerObj.region || this.regionNameById(customerObj.region_id);
+                        var parts = [];
+                        if (region && region !== 'غير محدد') {
+                            parts.push(region);
+                        }
+                        if (customerObj.address) {
+                            parts.push(customerObj.address);
+                        }
+                        var ph = this.localPhone(customerObj);
+                        if (ph) {
+                            parts.push(ph);
+                        }
+                        return parts.join(' • ');
+                    },
+
+                    openInvoiceReceipt: function (invoiceData, customerFallback) {
+                        var self = this;
+                        if (!invoiceData) {
+                            return;
+                        }
+                        var cust = this.customerByAnyId(invoiceData.customer_id || invoiceData.customer_client_uuid) || customerFallback || null;
+                        var isOffline = Boolean(invoiceData.is_offline || invoiceData.pending_sync || !invoiceData.id || window.JawasOffline.isOfflineId(invoiceData.id));
+                        var currCode = String(invoiceData.currency_code || 'YER').toUpperCase();
+
+                        var mappedItems = (invoiceData.items || []).map(function (item) {
+                            var prod = self.productById(item.product_id);
+                            var largeName = item.large_unit_name || (prod && prod.large_unit_name) || 'كرتون';
+                            var smallName = item.small_unit_name || (prod && prod.small_unit_name) || 'باكت';
+                            var cartons = Number(item.cartons_qty) || 0;
+                            var smalls = Number(item.small_units_qty) || 0;
+                            var cPrice = Number(item.carton_price_snapshot != null ? item.carton_price_snapshot : item.carton_price) || 0;
+                            var sPrice = Number(item.small_unit_price_snapshot != null ? item.small_unit_price_snapshot : item.small_unit_price) || 0;
+
+                            var unitParts = [];
+                            var priceParts = [];
+                            if (cartons > 0) {
+                                unitParts.push(cartons + ' ' + largeName);
+                                priceParts.push(formatMoney(cPrice) + '/' + largeName);
+                            }
+                            if (smalls > 0) {
+                                unitParts.push(smalls + ' ' + smallName);
+                                priceParts.push(formatMoney(sPrice) + '/' + smallName);
+                            }
+
+                            return {
+                                name: item.product_name || item.name || (prod && prod.name) || ('صنف #' + item.product_id),
+                                units_summary: unitParts.join(' + '),
+                                price_detail: priceParts.join(' • '),
+                                is_clearance: Boolean(item.is_clearance || item.clearance_discount_applied),
+                                discount_amount: Number(item.discount_amount_base != null ? item.discount_amount_base : item.discount_amount) || 0,
+                                line_total: Number(item.line_total_base != null ? item.line_total_base : item.line_total) || 0
+                            };
+                        });
+
+                        var resolvedBalance = invoiceData.customer_balance !== undefined && invoiceData.customer_balance !== null
+                            ? Number(invoiceData.customer_balance)
+                            : (cust ? Number(cust.current_balance) : null);
+
+                        this.activeReceipt = {
+                            type: 'invoice',
+                            server_id: isOffline ? null : Number(invoiceData.id),
+                            client_uuid: invoiceData.client_uuid || null,
+                            is_offline: isOffline,
+                            number: invoiceData.invoice_number || shortOfflineRef('OFF-INV', invoiceData.client_uuid),
+                            timestamp_label: formatReceiptDateTime(invoiceData.device_created_at || invoiceData.created_at),
+                            distributor_name: this.distributorName,
+                            customer_name: invoiceData.customer_name || (cust ? cust.name : 'عميل نقدي'),
+                            customer_meta: invoiceData.customer_meta || this.customerMetaString(cust),
+                            payment_type_label: paymentTypeArabicLabel(invoiceData.payment_type || invoiceData.payment_status),
+                            currency_code: currCode,
+                            exchange_rate: Number(invoiceData.exchange_rate) || 1,
+                            is_foreign_currency: currCode !== 'YER',
+                            subtotal_base: Number(invoiceData.subtotal_base != null ? invoiceData.subtotal_base : invoiceData.subtotal) || 0,
+                            discount_total_base: Number(invoiceData.discount_total_base != null ? invoiceData.discount_total_base : invoiceData.discount_total) || 0,
+                            grand_total_base: Number(invoiceData.grand_total_base != null ? invoiceData.grand_total_base : invoiceData.grand_total) || 0,
+                            paid_amount_original: Number(invoiceData.paid_amount_original != null ? invoiceData.paid_amount_original : invoiceData.paid_amount) || 0,
+                            paid_amount_base: Number(invoiceData.paid_amount_base != null ? invoiceData.paid_amount_base : invoiceData.paid_amount) || 0,
+                            remaining_credit_base: Number(invoiceData.remaining_credit_base != null ? invoiceData.remaining_credit_base : invoiceData.remaining_amount) || 0,
+                            customer_balance: resolvedBalance,
+                            print_count: Number(invoiceData.print_count) || 0,
+                            items: mappedItems
+                        };
+
+                        this.receiptModalOpen = true;
+                    },
+
+                    openPaymentReceipt: function (paymentData, customerFallback) {
+                        if (!paymentData) {
+                            return;
+                        }
+                        var cust = this.customerByAnyId(paymentData.customer_id || paymentData.customer_client_uuid) || customerFallback || null;
+                        var isOffline = Boolean(paymentData.is_offline || paymentData.pending_sync || !paymentData.id || window.JawasOffline.isOfflineId(paymentData.id));
+                        var currCode = String(paymentData.currency_code || 'YER').toUpperCase();
+
+                        var resolvedBalance = paymentData.customer_balance !== undefined && paymentData.customer_balance !== null
+                            ? Number(paymentData.customer_balance)
+                            : (cust ? Number(cust.current_balance) : null);
+
+                        this.activeReceipt = {
+                            type: 'payment',
+                            server_id: isOffline ? null : Number(paymentData.id),
+                            client_uuid: paymentData.client_uuid || null,
+                            is_offline: isOffline,
+                            number: paymentData.receipt_number || shortOfflineRef('OFF-PAY', paymentData.client_uuid),
+                            timestamp_label: formatReceiptDateTime(paymentData.device_created_at || paymentData.created_at),
+                            distributor_name: this.distributorName,
+                            customer_name: paymentData.customer_name || (cust ? cust.name : 'عميل'),
+                            customer_meta: paymentData.customer_meta || this.customerMetaString(cust),
+                            currency_code: currCode,
+                            exchange_rate: Number(paymentData.exchange_rate || paymentData.exchange_rate_snapshot) || 1,
+                            is_foreign_currency: currCode !== 'YER',
+                            amount_original: Number(paymentData.amount_original != null ? paymentData.amount_original : paymentData.amount) || 0,
+                            amount_base: Number(paymentData.amount_base != null ? paymentData.amount_base : paymentData.base_amount) || 0,
+                            invoice_number: paymentData.invoice_number || null,
+                            note: paymentData.note || paymentData.notes || '',
+                            customer_balance: resolvedBalance,
+                            print_count: Number(paymentData.print_count) || 0
+                        };
+
+                        this.receiptModalOpen = true;
+                    },
+
+                    closeReceiptModal: function () {
+                        this.receiptModalOpen = false;
+                    },
+
+                    printActiveReceipt: function () {
+                        var self = this;
+                        var rec = this.activeReceipt;
+                        if (!rec || this.printingReceipt) {
+                            return;
+                        }
+
+                        this.printingReceipt = true;
+
+                        // Trigger native print dialog first so copy #1 prints cleanly before incrementing to 1
+                        try {
+                            window.print();
+                        } catch (err) {}
+
+                        var entityType = rec.type === 'payment' ? 'payment' : 'invoice';
+
+                        function queuePrintOffline() {
+                            var pPromise = window.JawasOffline
+                                ? window.JawasOffline.enqueuePrint(
+                                    entityType,
+                                    { client_uuid: rec.client_uuid, server_id: rec.server_id },
+                                    { title: 'طباعة ' + (entityType === 'payment' ? 'سند #' : 'فاتورة #') + rec.number }
+                                )
+                                : Promise.resolve();
+
+                            return pPromise.then(function () {
+                                rec.print_count = (Number(rec.print_count) || 0) + 1;
+                                self.printingReceipt = false;
+                                self.reloadOutbox();
+                                window.dispatchEvent(new CustomEvent('jawas:receipt-printed', {
+                                    detail: { type: entityType, server_id: rec.server_id, client_uuid: rec.client_uuid, print_count: rec.print_count }
+                                }));
+                            });
+                        }
+
+                        if (!this.isOnline || !rec.server_id) {
+                            queuePrintOffline();
+                            return;
+                        }
+
+                        var apiCall = entityType === 'payment'
+                            ? window.JawasApi.recordPaymentPrint(rec.server_id)
+                            : window.JawasApi.recordInvoicePrint(rec.server_id);
+
+                        apiCall.then(function (res) {
+                            if (!res.ok && res.isNetworkError) {
+                                queuePrintOffline();
+                                return;
+                            }
+                            self.printingReceipt = false;
+                            if (res.ok && res.data) {
+                                rec.print_count = Number(res.data.print_count) || ((Number(rec.print_count) || 0) + 1);
+                            } else {
+                                rec.print_count = (Number(rec.print_count) || 0) + 1;
+                            }
+                            window.dispatchEvent(new CustomEvent('jawas:receipt-printed', {
+                                detail: { type: entityType, server_id: rec.server_id, client_uuid: rec.client_uuid, print_count: rec.print_count }
+                            }));
+                        });
+                    },
+
+                    // --- Global Payment Collection Modal Helpers ---
+                    get selectedPaymentCustomer() {
+                        return this.customerByAnyId(this.paymentForm.customer_id);
+                    },
+
+                    get paymentFormExchangeRate() {
+                        return this.rateForCurrency(this.paymentForm.currency_code);
+                    },
+
+                    get paymentFormBaseAmount() {
+                        var amt = Number(this.paymentForm.amount) || 0;
+                        if (amt <= 0) {
+                            return 0;
+                        }
+                        return Math.round(amt * this.paymentFormExchangeRate * 100) / 100;
+                    },
+
+                    openPaymentModal: function (preselectedCustomerId) {
+                        if (!this.paymentForm.client_uuid && window.JawasApi) {
+                            this.paymentForm.client_uuid = window.JawasApi.generateUuid();
+                        }
+
+                        if (preselectedCustomerId !== undefined && preselectedCustomerId !== null && preselectedCustomerId !== '') {
+                            this.paymentForm.customer_id = String(preselectedCustomerId);
+                        } else if (!this.paymentForm.customer_id || !this.customerByAnyId(this.paymentForm.customer_id)) {
+                            var withDebt = this.mergedCustomers.find(function (c) {
+                                return (Number(c.current_balance) || 0) > 0;
+                            });
+                            var fallbackCust = withDebt || this.mergedCustomers[0] || null;
+                            this.paymentForm.customer_id = fallbackCust ? String(fallbackCust.id) : '';
+                        }
+
+                        this.paymentForm.currency_code = 'YER';
+                        this.paymentForm.errorMessage = '';
+                        this.paymentModalOpen = true;
+                    },
+
+                    submitPaymentForm: function () {
+                        var self = this;
+                        this.paymentForm.errorMessage = '';
+
+                        var targetCustomer = this.selectedPaymentCustomer;
+                        if (!targetCustomer) {
+                            this.paymentForm.errorMessage = 'يرجى اختيار البقالة / العميل.';
+                            return;
+                        }
+
+                        var amountNum = Math.round((Number(this.paymentForm.amount) || 0) * 100) / 100;
+                        if (amountNum <= 0) {
+                            this.paymentForm.errorMessage = 'يرجى إدخال مبلغ تحصيل أكبر من صفر.';
+                            return;
+                        }
+
+                        if (!this.paymentForm.client_uuid) {
+                            this.paymentForm.client_uuid = window.JawasApi.generateUuid();
+                        }
+
+                        var currCode = String(this.paymentForm.currency_code || 'YER').toUpperCase();
+                        var rate = this.rateForCurrency(currCode);
+                        var baseAmount = Math.round(amountNum * rate * 100) / 100;
+                        var cleanNote = String(this.paymentForm.notes || '').trim() || null;
+                        var deviceCreatedAt = window.JawasApi.nowTimestamp();
+                        var custRef = window.JawasOffline.buildCustomerReference(targetCustomer);
+                        var projectedBalance = Math.round(((Number(targetCustomer.current_balance) || 0) - baseAmount) * 100) / 100;
+
+                        var syncPayload = {
+                            client_uuid: this.paymentForm.client_uuid,
+                            amount: amountNum,
+                            currency_code: currCode,
+                            client_exchange_rate: rate,
+                            note: cleanNote,
+                            device_created_at: deviceCreatedAt
+                        };
+                        if (custRef.customer_id) {
+                            syncPayload.customer_id = custRef.customer_id;
+                        }
+                        if (custRef.customer_client_uuid) {
+                            syncPayload.customer_client_uuid = custRef.customer_client_uuid;
+                        }
+
+                        function finalizePaymentModalReset() {
+                            self.paymentForm.client_uuid = window.JawasApi.generateUuid();
+                            self.paymentForm.amount = '';
+                            self.paymentForm.notes = '';
+                            self.paymentForm.currency_code = 'YER';
+                            self.paymentForm.errorMessage = '';
+                            self.paymentForm.submitting = false;
+                            self.paymentModalOpen = false;
+                        }
+
+                        function queuePaymentOffline(triggerImmediateBatchSync) {
+                            var offlineReceipt = {
+                                id: 'offline_' + syncPayload.client_uuid,
+                                client_uuid: syncPayload.client_uuid,
+                                is_offline: true,
+                                receipt_number: shortOfflineRef('OFF-PAY', syncPayload.client_uuid),
+                                customer_id: targetCustomer.id,
+                                customer_client_uuid: custRef.customer_client_uuid,
+                                customer_name: targetCustomer.name,
+                                customer_meta: self.customerMetaString(targetCustomer),
+                                currency_code: currCode,
+                                exchange_rate: rate,
+                                amount_original: amountNum,
+                                amount_base: baseAmount,
+                                note: cleanNote,
+                                customer_balance: projectedBalance,
+                                print_count: 0,
+                                device_created_at: deviceCreatedAt
+                            };
+
+                            return window.JawasOffline.enqueue('payment', syncPayload.client_uuid, syncPayload, {
+                                title: 'سند قبض — ' + targetCustomer.name + ' (' + formatMoney(baseAmount) + ' ر.ي)',
+                                customer_id: custRef.customer_id,
+                                customer_client_uuid: custRef.customer_client_uuid,
+                                amount_original: amountNum,
+                                currency_code: currCode,
+                                exchange_rate: rate,
+                                amount_base: baseAmount,
+                                note: cleanNote,
+                                device_created_at: deviceCreatedAt,
+                                receipt: offlineReceipt
+                            }).then(function () {
+                                self.applyLocalPaymentEffects({
+                                    customer_id: custRef.customer_id,
+                                    amount_base: baseAmount
+                                });
+                                self.reloadOutbox();
+                                finalizePaymentModalReset();
+                                window.dispatchEvent(new CustomEvent('jawas:payment-saved', { detail: offlineReceipt }));
+                                self.openPaymentReceipt(offlineReceipt, targetCustomer);
+
+                                if (triggerImmediateBatchSync && self.isOnline) {
+                                    window.JawasOffline.syncOutbox();
+                                    self.notify('تم حفظ السند ومزامنته مع البقالة الجديدة ✓', 'success');
+                                } else {
+                                    self.notify('تم حفظ سند القبض محلياً — ستتم المزامنة تلقائياً عند عودة الإنترنت', 'warning');
+                                }
+                            });
+                        }
+
+                        this.paymentForm.submitting = true;
+
+                        if (!this.isOnline || custRef.is_offline_customer) {
+                            queuePaymentOffline(custRef.is_offline_customer && this.isOnline);
+                            return;
+                        }
+
+                        window.JawasApi.createPayment({
+                            client_uuid: syncPayload.client_uuid,
+                            customer_id: custRef.customer_id,
+                            amount: amountNum,
+                            currency_code: currCode,
+                            client_exchange_rate: rate,
+                            note: cleanNote,
+                            device_created_at: deviceCreatedAt
+                        }).then(function (res) {
+                            if (!res.ok && res.isNetworkError) {
+                                queuePaymentOffline(false);
+                                return;
+                            }
+
+                            self.paymentForm.submitting = false;
+
+                            if (!res.ok) {
+                                self.paymentForm.errorMessage = res.message;
+                                return;
+                            }
+
+                            self.applyLocalPaymentEffects({
+                                customer_id: custRef.customer_id,
+                                amount_base: Number(res.data.amount_base) || baseAmount,
+                                server_customer_balance: res.data.customer_balance
+                            });
+
+                            finalizePaymentModalReset();
+                            window.dispatchEvent(new CustomEvent('jawas:payment-saved', { detail: res.data }));
+                            self.notify('تم إصدار سند القبض #' + res.data.receipt_number + ' بنجاح ✓', 'success');
+                            self.openPaymentReceipt(res.data, targetCustomer);
+                        });
                     },
 
                     get distributorName() {
-                        return (this.distributor && this.distributor.name) ? this.distributor.name : 'أحمد باوزير';
+                        return (this.distributor && this.distributor.name) ? this.distributor.name : 'الموزع الميداني';
                     },
 
                     get distributorRegionName() {
@@ -637,8 +1256,9 @@
                     },
 
                     get totalMarketCredit() {
-                        return this.customers.reduce(function (sum, customer) {
-                            return sum + (Number(customer.current_balance) || 0);
+                        return this.mergedCustomers.reduce(function (sum, customer) {
+                            var bal = Number(customer.current_balance) || 0;
+                            return sum + (bal > 0 ? bal : 0);
                         }, 0);
                     },
 
@@ -692,11 +1312,6 @@
                         }, 3600);
                     },
 
-                    showPhase3Notice: function () {
-                        this.paymentModalOpen = false;
-                        this.notify(PHASE3_MSG, 'warning');
-                    },
-
                     toggleTheme: function () {
                         this.isDark = !this.isDark;
                         document.documentElement.classList.toggle('dark', this.isDark);
@@ -720,26 +1335,29 @@
 
                         this.syncing = true;
 
-                        var preSync = window.JawasOffline
-                            ? window.JawasOffline.syncOutbox()
-                            : Promise.resolve();
-
-                        return preSync.then(function () {
-                            return window.JawasApi.refreshBootstrap();
-                        }).then(function (res) {
-                            self.syncing = false;
-                            self.reloadOutbox();
-                            if (res && res.ok && res.data) {
-                                self.applyBootstrap(res.data);
-                                if (!silent) {
-                                    self.drawerOpen = false;
-                                    self.notify('تمت المزامنة وتحديث البيانات من الخادم بنجاح ✓', 'success');
+                        return (window.JawasOffline ? window.JawasOffline.syncOutbox() : Promise.resolve({ synced: 0, duplicate: 0 }))
+                            .then(function (syncSummary) {
+                                // If syncOutbox already fetched and applied fresh bootstrap, skip redundant GET /bootstrap
+                                var syncedAny = syncSummary && ((Number(syncSummary.synced) || 0) + (Number(syncSummary.duplicate) || 0)) > 0;
+                                if (syncedAny && window.JawasApi.getBootstrap()) {
+                                    return { ok: true, data: window.JawasApi.getBootstrap() };
                                 }
-                            } else if (!silent && res && res.status !== 401) {
-                                self.notify(res.message || 'تعذر تحديث البيانات حالياً.', 'warning');
-                            }
-                            return res;
-                        });
+                                return window.JawasApi.refreshBootstrap();
+                            })
+                            .then(function (res) {
+                                self.syncing = false;
+                                self.reloadOutbox();
+                                if (res && res.ok && res.data) {
+                                    self.applyBootstrap(res.data);
+                                    if (!silent) {
+                                        self.drawerOpen = false;
+                                        self.notify('تمت المزامنة وتحديث البيانات من الخادم بنجاح ✓', 'success');
+                                    }
+                                } else if (!silent && res && res.status !== 401) {
+                                    self.notify(res.message || 'تعذر تحديث البيانات حالياً.', 'warning');
+                                }
+                                return res;
+                            });
                     },
 
                     logout: function () {
@@ -914,7 +1532,6 @@
                             self.newStore.submitting = false;
 
                             if (!res.ok) {
-                                // Show strictly inside the modal's inline error banner (no duplicate top toast)
                                 self.newStore.errorMessage = res.message;
                                 return;
                             }
@@ -1011,6 +1628,10 @@
                                 }
                             });
 
+                            window.addEventListener('jawas:payment-saved', function () {
+                                self.apiCustomers = self.$store.ui.customers;
+                            });
+
                             if (window.JawasApi && window.JawasApi.getToken()) {
                                 this.fetchCustomers();
                             }
@@ -1072,17 +1693,29 @@
                             var syncedUuids = {};
                             this.apiCustomers.forEach(function (c) {
                                 if (c && c.client_uuid && !c.pending_sync) {
-                                    syncedUuids[c.client_uuid] = true;
+                                    syncedUuids[String(c.client_uuid).toLowerCase()] = true;
                                 }
                             });
                             var pendingOnly = offlineList.filter(function (oc) {
-                                return !syncedUuids[oc.client_uuid];
+                                return !syncedUuids[String(oc.client_uuid).toLowerCase()];
                             });
-                            return pendingOnly.concat(
-                                this.apiCustomers.filter(function (c) {
-                                    return !c.pending_sync;
-                                })
-                            );
+
+                            // Keep live balance synchronized with $store.ui.customers
+                            var storeBalanceById = {};
+                            this.$store.ui.customers.forEach(function (sc) {
+                                storeBalanceById[Number(sc.id)] = sc.current_balance;
+                            });
+
+                            var hydratedServer = this.apiCustomers
+                                .filter(function (c) { return !c.pending_sync; })
+                                .map(function (c) {
+                                    if (storeBalanceById[Number(c.id)] !== undefined) {
+                                        return Object.assign({}, c, { current_balance: storeBalanceById[Number(c.id)] });
+                                    }
+                                    return c;
+                                });
+
+                            return pendingOnly.concat(hydratedServer);
                         },
 
                         get filteredApiCustomers() {
@@ -1501,23 +2134,7 @@
                             return parts.length > 0 ? parts.join(' و ') : ('0 ' + largeName);
                         },
 
-                        formatDateLabel: function (isoStr) {
-                            if (!isoStr) {
-                                return '';
-                            }
-                            try {
-                                var d = new Date(String(isoStr).replace(' ', 'T'));
-                                return d.toLocaleString('ar-YE', {
-                                    month: 'short',
-                                    day: 'numeric',
-                                    hour: '2-digit',
-                                    minute: '2-digit'
-                                });
-                            } catch (err) {
-                                return isoStr;
-                            }
-                        },
-
+                        formatDateLabel: formatReceiptDateTime,
                         formatMoney: formatMoney
                     };
                 });
@@ -1525,10 +2142,96 @@
                 Alpine.data('inventoryScreen', function (config) {
                     return {
                         activeTab: (config && config.activeTab) || 'stock',
-                        phase3Message: PHASE3_MSG,
+                        serverInvoices: [],
+                        loadingInvoices: false,
 
-                        reprintInvoice: function () {
-                            this.$store.ui.showPhase3Notice();
+                        init: function () {
+                            var self = this;
+
+                            window.addEventListener('jawas:outbox-synced', function () {
+                                self.fetchCycleInvoices();
+                            });
+
+                            window.addEventListener('jawas:receipt-printed', function (e) {
+                                var d = (e && e.detail) || {};
+                                if (d.type === 'invoice' && d.server_id) {
+                                    self.serverInvoices = self.serverInvoices.map(function (inv) {
+                                        if (Number(inv.id) === Number(d.server_id)) {
+                                            return Object.assign({}, inv, { print_count: d.print_count });
+                                        }
+                                        return inv;
+                                    });
+                                }
+                            });
+
+                            if (window.JawasApi && window.JawasApi.getToken()) {
+                                this.fetchCycleInvoices();
+                            }
+                        },
+
+                        fetchCycleInvoices: function () {
+                            var self = this;
+                            if (!window.JawasApi || !window.JawasApi.getToken()) {
+                                return Promise.resolve();
+                            }
+                            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                                return Promise.resolve();
+                            }
+                            this.loadingInvoices = true;
+                            return window.JawasApi.getInvoices({ current_cycle_only: true }).then(function (res) {
+                                self.loadingInvoices = false;
+                                if (res.ok && Array.isArray(res.data)) {
+                                    self.serverInvoices = res.data;
+                                }
+                            });
+                        },
+
+                        get offlineInvoices() {
+                            var syncedUuids = {};
+                            this.serverInvoices.forEach(function (inv) {
+                                if (inv && inv.client_uuid) {
+                                    syncedUuids[String(inv.client_uuid).toLowerCase()] = true;
+                                }
+                            });
+
+                            return (this.$store.ui.outboxItems || [])
+                                .filter(function (item) {
+                                    return item.entity_type === 'invoice' && !syncedUuids[String(item.client_uuid).toLowerCase()];
+                                })
+                                .map(function (item) {
+                                    var meta = item.meta || {};
+                                    var rec = meta.receipt || {};
+                                    return Object.assign({}, rec, {
+                                        id: 'offline_' + item.client_uuid,
+                                        client_uuid: item.client_uuid,
+                                        invoice_number: rec.invoice_number || shortOfflineRef('OFF-INV', item.client_uuid),
+                                        customer_name: meta.customer_name || rec.customer_name || 'عميل',
+                                        grand_total_base: meta.grand_total_base || rec.grand_total_base || 0,
+                                        payment_type: meta.payment_type || 'credit',
+                                        device_created_at: meta.device_created_at || item.created_at,
+                                        pending_sync: item.status === 'pending',
+                                        sync_failed: item.status === 'failed',
+                                        sync_error: item.error_message || null
+                                    });
+                                });
+                        },
+
+                        get combinedInvoices() {
+                            return this.offlineInvoices.concat(this.serverInvoices);
+                        },
+
+                        openInvoiceForReprint: function (invoice) {
+                            this.$store.ui.openInvoiceReceipt(invoice);
+                        },
+
+                        paymentBadgeLabel: function (paymentType) {
+                            if (paymentType === 'cash' || paymentType === 'paid') {
+                                return 'كاش';
+                            }
+                            if (paymentType === 'partial') {
+                                return 'جزئي';
+                            }
+                            return 'آجل';
                         },
 
                         unitBreakdownLabel: function (stock) {
@@ -1538,41 +2241,83 @@
                             return (Number(stock.cartons) || 0) + ' ' + largeName + ' • ' + (Number(stock.packets) || 0) + ' ' + smallName;
                         },
 
+                        formatDateLabel: formatReceiptDateTime,
                         formatMoney: formatMoney
                     };
                 });
 
                 Alpine.data('statementScreen', function (config) {
+                    var pathParts = window.location.pathname.split('/');
+                    var urlCustomerParam = decodeURIComponent(pathParts[pathParts.length - 1] || '');
+                    if (urlCustomerParam === 'statement') {
+                        urlCustomerParam = '';
+                    }
+
                     return {
-                        fallbackStore: config.store,
-                        statement: config.statement,
-                        phase3Message: PHASE3_MSG,
+                        fallbackStore: config.store || {},
+                        requestedCustomerKey: urlCustomerParam || String((config.store && config.store.id) || 1),
+                        filterType: '',
+                        loadingStatement: false,
+                        loadingEntryId: null,
+                        apiStatement: null,
+                        cachedPaymentsMap: {},
+
+                        init: function () {
+                            var self = this;
+
+                            window.addEventListener('jawas:payment-saved', function () {
+                                self.loadStatement();
+                            });
+
+                            window.addEventListener('jawas:outbox-synced', function () {
+                                self.loadStatement();
+                            });
+
+                            if (window.JawasApi && window.JawasApi.getToken()) {
+                                this.loadStatement();
+                            }
+                        },
 
                         get liveCustomer() {
-                            var rawPathSegments = window.location.pathname.split('/');
-                            var lastSeg = decodeURIComponent(rawPathSegments[rawPathSegments.length - 1] || '');
-                            var fallbackId = this.fallbackStore.id;
+                            return this.$store.ui.customerByAnyId(this.requestedCustomerKey) || null;
+                        },
 
-                            return this.$store.ui.mergedCustomers.find(function (c) {
-                                if (lastSeg && String(c.id) === lastSeg) {
-                                    return true;
-                                }
-                                return Number(c.id) === Number(fallbackId);
-                            }) || null;
+                        get isOfflineOnlyCustomer() {
+                            if (window.JawasOffline && window.JawasOffline.isOfflineId(this.requestedCustomerKey)) {
+                                return true;
+                            }
+                            return Boolean(this.liveCustomer && window.JawasOffline && window.JawasOffline.isOfflineId(this.liveCustomer.id));
+                        },
+
+                        get resolvedServerCustomerId() {
+                            if (!window.JawasOffline.isOfflineId(this.requestedCustomerKey)) {
+                                return Number(this.requestedCustomerKey);
+                            }
+                            if (this.liveCustomer && !window.JawasOffline.isOfflineId(this.liveCustomer.id)) {
+                                return Number(this.liveCustomer.id);
+                            }
+                            return null;
                         },
 
                         get customerName() {
-                            return this.liveCustomer ? this.liveCustomer.name : this.fallbackStore.name;
+                            if (this.apiStatement && this.apiStatement.customer) {
+                                return this.apiStatement.customer.name;
+                            }
+                            return this.liveCustomer ? this.liveCustomer.name : (this.fallbackStore.name || 'عميل');
                         },
 
                         get customerPhoneLocal() {
+                            if (this.apiStatement && this.apiStatement.customer && this.apiStatement.customer.phone_local) {
+                                return this.apiStatement.customer.phone_local;
+                            }
                             var target = this.liveCustomer || this.fallbackStore;
-                            var local = this.$store.ui.localPhone(target);
-                            return local || '—';
+                            return this.$store.ui.localPhone(target) || '—';
                         },
 
                         get customerWhatsappPhone() {
-                            var raw = this.liveCustomer ? this.liveCustomer.phone : this.fallbackStore.phone;
+                            var raw = (this.apiStatement && this.apiStatement.customer && this.apiStatement.customer.phone) ||
+                                (this.liveCustomer && this.liveCustomer.phone) ||
+                                this.fallbackStore.phone || '';
                             if (!raw) {
                                 return '';
                             }
@@ -1580,6 +2325,9 @@
                         },
 
                         get customerRegionLabel() {
+                            if (this.apiStatement && this.apiStatement.customer && this.apiStatement.customer.region) {
+                                return this.apiStatement.customer.region;
+                            }
                             if (this.liveCustomer) {
                                 return this.$store.ui.regionNameById(this.liveCustomer.region_id);
                             }
@@ -1587,24 +2335,256 @@
                         },
 
                         get customerAddress() {
+                            if (this.apiStatement && this.apiStatement.customer && this.apiStatement.customer.address) {
+                                return this.apiStatement.customer.address;
+                            }
                             if (this.liveCustomer) {
                                 return this.liveCustomer.address || '';
                             }
                             return this.fallbackStore.address || '';
                         },
 
+                        get pendingCustomerEntries() {
+                            var self = this;
+                            var serverId = this.resolvedServerCustomerId;
+                            var targetUuid = (this.liveCustomer && this.liveCustomer.client_uuid)
+                                ? String(this.liveCustomer.client_uuid).toLowerCase()
+                                : (window.JawasOffline.isOfflineId(this.requestedCustomerKey)
+                                    ? window.JawasOffline.extractClientUuid(this.requestedCustomerKey)
+                                    : '');
+
+                            var list = [];
+
+                            (this.$store.ui.outboxItems || []).forEach(function (item) {
+                                if (item.entity_type !== 'invoice' && item.entity_type !== 'payment') {
+                                    return;
+                                }
+                                var p = item.payload || {};
+                                var meta = item.meta || {};
+                                var matchesId = serverId && Number(p.customer_id || meta.customer_id) === Number(serverId);
+                                var matchesUuid = targetUuid && String(p.customer_client_uuid || meta.customer_client_uuid || '').toLowerCase() === targetUuid;
+
+                                if (!matchesId && !matchesUuid) {
+                                    return;
+                                }
+
+                                if (self.filterType === 'invoice' && item.entity_type !== 'invoice') {
+                                    return;
+                                }
+                                if (self.filterType === 'payment' && item.entity_type !== 'payment') {
+                                    return;
+                                }
+
+                                if (item.entity_type === 'invoice') {
+                                    var grand = Number(meta.grand_total_base) || 0;
+                                    var paid = Number(meta.paid_amount_base) || 0;
+                                    list.push({
+                                        id: 'offline_inv_' + item.client_uuid,
+                                        entry_type: 'invoice',
+                                        type_label: 'فاتورة بيع (محلية)',
+                                        reference_id: null,
+                                        reference_number: shortOfflineRef('OFF-INV', item.client_uuid),
+                                        debit: grand,
+                                        credit: paid,
+                                        running_balance: null,
+                                        note: paid > 0 ? ('مدفوع فوري: ' + formatMoney(paid) + ' ر.ي') : 'فاتورة آجلة',
+                                        created_at: meta.device_created_at || item.created_at,
+                                        pending_sync: item.status === 'pending',
+                                        sync_failed: item.status === 'failed',
+                                        sync_error: item.error_message || null,
+                                        offline_receipt: meta.receipt || null
+                                    });
+                                } else if (item.entity_type === 'payment') {
+                                    var amtBase = Number(meta.amount_base) || 0;
+                                    list.push({
+                                        id: 'offline_pay_' + item.client_uuid,
+                                        entry_type: 'payment',
+                                        type_label: 'سند قبض (محلي)',
+                                        reference_id: null,
+                                        reference_number: shortOfflineRef('OFF-PAY', item.client_uuid),
+                                        debit: 0,
+                                        credit: amtBase,
+                                        running_balance: null,
+                                        note: meta.note || '',
+                                        created_at: meta.device_created_at || item.created_at,
+                                        pending_sync: item.status === 'pending',
+                                        sync_failed: item.status === 'failed',
+                                        sync_error: item.error_message || null,
+                                        offline_receipt: meta.receipt || null
+                                    });
+                                }
+                            });
+
+                            return list;
+                        },
+
+                        get serverEntries() {
+                            return (this.apiStatement && Array.isArray(this.apiStatement.entries))
+                                ? this.apiStatement.entries
+                                : [];
+                        },
+
                         get balance() {
-                            return this.liveCustomer
-                                ? (Number(this.liveCustomer.current_balance) || 0)
-                                : (Number(this.statement.balance) || 0);
+                            if (this.liveCustomer) {
+                                return Number(this.liveCustomer.current_balance) || 0;
+                            }
+                            if (this.apiStatement && this.apiStatement.summary) {
+                                return Number(this.apiStatement.summary.current_balance) || 0;
+                            }
+                            return 0;
                         },
 
-                        get totalPurchases() {
-                            return Number(this.statement.total_purchases) || 0;
+                        get totalDebit() {
+                            var base = (this.apiStatement && this.apiStatement.summary)
+                                ? (Number(this.apiStatement.summary.total_debit) || 0)
+                                : 0;
+                            var pendingAdd = this.pendingCustomerEntries.reduce(function (s, e) {
+                                return s + (Number(e.debit) || 0);
+                            }, 0);
+                            return Math.round((base + pendingAdd) * 100) / 100;
                         },
 
-                        get totalPayments() {
-                            return Number(this.statement.total_payments) || 0;
+                        get totalCredit() {
+                            var base = (this.apiStatement && this.apiStatement.summary)
+                                ? (Number(this.apiStatement.summary.total_credit) || 0)
+                                : 0;
+                            var pendingAdd = this.pendingCustomerEntries.reduce(function (s, e) {
+                                return s + (Number(e.credit) || 0);
+                            }, 0);
+                            return Math.round((base + pendingAdd) * 100) / 100;
+                        },
+
+                        setFilter: function (type) {
+                            this.filterType = type;
+                            this.loadStatement();
+                        },
+
+                        loadStatement: function () {
+                            var self = this;
+                            var serverId = this.resolvedServerCustomerId;
+                            if (!serverId || !window.JawasApi || !window.JawasApi.getToken()) {
+                                return Promise.resolve();
+                            }
+                            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                                return Promise.resolve();
+                            }
+
+                            this.loadingStatement = true;
+                            return window.JawasApi.getCustomerStatement(serverId, {
+                                type: this.filterType,
+                                per_page: 100
+                            }).then(function (res) {
+                                self.loadingStatement = false;
+                                if (res.ok && res.data) {
+                                    self.apiStatement = res.data;
+                                }
+                            });
+                        },
+
+                        openEntryReceipt: function (entry) {
+                            var self = this;
+                            if (!entry) {
+                                return;
+                            }
+
+                            var custSnapshot = {
+                                id: this.resolvedServerCustomerId || this.requestedCustomerKey,
+                                name: this.customerName,
+                                region: this.customerRegionLabel,
+                                address: this.customerAddress,
+                                phone_local: this.customerPhoneLocal,
+                                current_balance: this.balance
+                            };
+
+                            if (entry.offline_receipt) {
+                                if (entry.entry_type === 'payment') {
+                                    this.$store.ui.openPaymentReceipt(entry.offline_receipt, custSnapshot);
+                                } else {
+                                    this.$store.ui.openInvoiceReceipt(entry.offline_receipt, custSnapshot);
+                                }
+                                return;
+                            }
+
+                            if (entry.entry_type === 'invoice' && entry.reference_id) {
+                                if (!this.$store.ui.isOnline) {
+                                    this.$store.ui.notify('يتطلب فتح تفاصيل أصناف فاتورة سابقة الاتصال بالإنترنت.', 'warning');
+                                    return;
+                                }
+                                this.loadingEntryId = entry.id;
+                                window.JawasApi.getInvoice(entry.reference_id).then(function (res) {
+                                    self.loadingEntryId = null;
+                                    if (res.ok && res.data) {
+                                        self.$store.ui.openInvoiceReceipt(res.data, custSnapshot);
+                                    } else {
+                                        self.$store.ui.notify(res.message || 'تعذر جلب تفاصيل الفاتورة.', 'warning');
+                                    }
+                                });
+                                return;
+                            }
+
+                            if (entry.entry_type === 'payment' && entry.reference_id) {
+                                if (this.cachedPaymentsMap[entry.reference_id]) {
+                                    this.$store.ui.openPaymentReceipt(this.cachedPaymentsMap[entry.reference_id], custSnapshot);
+                                    return;
+                                }
+
+                                if (this.$store.ui.isOnline && this.resolvedServerCustomerId) {
+                                    this.loadingEntryId = entry.id;
+                                    window.JawasApi.getPayments({ customer_id: this.resolvedServerCustomerId }).then(function (res) {
+                                        self.loadingEntryId = null;
+                                        if (res.ok && Array.isArray(res.data)) {
+                                            res.data.forEach(function (p) {
+                                                self.cachedPaymentsMap[p.id] = p;
+                                            });
+                                            if (self.cachedPaymentsMap[entry.reference_id]) {
+                                                self.$store.ui.openPaymentReceipt(self.cachedPaymentsMap[entry.reference_id], custSnapshot);
+                                                return;
+                                            }
+                                        }
+                                        // Fallback direct print from ledger entry snapshot
+                                        self.$store.ui.openPaymentReceipt({
+                                            id: entry.reference_id,
+                                            receipt_number: entry.reference_number || ('#' + entry.reference_id),
+                                            customer_id: self.resolvedServerCustomerId,
+                                            customer_name: self.customerName,
+                                            currency_code: entry.currency_code || 'YER',
+                                            exchange_rate: entry.exchange_rate || 1,
+                                            amount_original: entry.amount_original || entry.credit,
+                                            amount_base: entry.credit,
+                                            note: entry.note,
+                                            customer_balance: entry.running_balance,
+                                            print_count: 1,
+                                            created_at: entry.created_at
+                                        }, custSnapshot);
+                                    });
+                                    return;
+                                }
+
+                                this.$store.ui.openPaymentReceipt({
+                                    id: entry.reference_id,
+                                    receipt_number: entry.reference_number || ('#' + entry.reference_id),
+                                    customer_id: this.resolvedServerCustomerId,
+                                    customer_name: this.customerName,
+                                    currency_code: entry.currency_code || 'YER',
+                                    exchange_rate: entry.exchange_rate || 1,
+                                    amount_original: entry.amount_original || entry.credit,
+                                    amount_base: entry.credit,
+                                    note: entry.note,
+                                    customer_balance: entry.running_balance,
+                                    print_count: 1,
+                                    created_at: entry.created_at
+                                }, custSnapshot);
+                            }
+                        },
+
+                        openNewSaleForCustomer: function () {
+                            var key = this.resolvedServerCustomerId || this.requestedCustomerKey;
+                            window.location.href = '/app/pos?store=' + encodeURIComponent(String(key));
+                        },
+
+                        openPaymentForCustomer: function () {
+                            var key = this.resolvedServerCustomerId || this.requestedCustomerKey;
+                            this.$store.ui.openPaymentModal(key);
                         },
 
                         shareWhatsApp: function () {
@@ -1612,26 +2592,12 @@
                             var msg =
                                 'كشف حساب — شركة جواس\n' +
                                 'العميل: ' + this.customerName + '\n' +
-                                'الرصيد المتبقي عليه: ' + formatMoney(this.balance) + ' ر.ي';
+                                'الرصيد الحالي عليه: ' + formatMoney(this.balance) + ' ر.ي';
                             window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
                         },
 
-                        printStatement: function () {
-                            this.$store.ui.showPhase3Notice();
-                        },
-
+                        formatDateLabel: formatReceiptDateTime,
                         formatMoney: formatMoney
-                    };
-                });
-
-                Alpine.data('paymentModal', function () {
-                    return {
-                        amount: '',
-                        note: '',
-
-                        submitPayment: function () {
-                            this.$store.ui.showPhase3Notice();
-                        }
                     };
                 });
 
@@ -1700,7 +2666,6 @@
                             catById[Number(c.id)] = c;
                         });
 
-                        // Identify top frequent / stocked products (up to 15 items)
                         var rankedIds = apiProducts
                             .slice()
                             .sort(function (a, b) {
@@ -1769,10 +2734,17 @@
                     }
 
                     var snap = window.JawasApi ? window.JawasApi.getBootstrap() : null;
+                    var queryStoreParam = '';
+                    try {
+                        var sp = new URLSearchParams(window.location.search);
+                        queryStoreParam = sp.get('store') || '';
+                    } catch (err) {}
 
                     return {
                         fallbackStores: config.stores || [],
-                        selectedStoreId: String(config.activeStoreId || 1),
+                        selectedStoreId: String(queryStoreParam || config.activeStoreId || 1),
+                        checkoutUuid: window.JawasApi ? window.JawasApi.generateUuid() : '',
+                        submitting: false,
                         inVanOnly: true,
                         quickTab: 'all',
                         activeCategoryId: 'all',
@@ -1786,16 +2758,15 @@
                             config.products,
                             null
                         ),
+                        currencyCode: 'YER',
                         paymentMode: 'cash',
                         paidAmount: 0,
-                        phase3Message: PHASE3_MSG,
 
                         init: function () {
                             var self = this;
 
-                            // Ensure selectedStoreId points to an existing customer when live customers exist
                             this.ensureValidSelectedStore();
-                            this.paidAmount = this.cartTotal;
+                            this.syncPaidWithMode();
 
                             window.addEventListener('jawas:bootstrap-updated', function (e) {
                                 if (!e.detail) {
@@ -1884,6 +2855,28 @@
                             return store.name + suffix + syncTag;
                         },
 
+                        get selectedCurrencyRate() {
+                            return this.$store.ui.rateForCurrency(this.currencyCode);
+                        },
+
+                        get isForeignCurrency() {
+                            return String(this.currencyCode || 'YER').toUpperCase() !== 'YER';
+                        },
+
+                        get fullCartInSelectedCurrency() {
+                            if (!this.isForeignCurrency) {
+                                return this.cartTotal;
+                            }
+                            var rate = this.selectedCurrencyRate;
+                            // Floor to 2 decimals so paid_amount * server_rate never overshoots grand_total_base
+                            return Math.floor(((this.cartTotal / rate) + 0.000001) * 100) / 100;
+                        },
+
+                        setCurrency: function (code) {
+                            this.currencyCode = String(code || 'YER').toUpperCase();
+                            this.syncPaidWithMode();
+                        },
+
                         clearSearch: function () {
                             this.searchQuery = '';
                         },
@@ -1953,6 +2946,20 @@
                             return Number(product.carton_price) || 0;
                         },
 
+                        lineStandardSubtotal: function (product) {
+                            var cStd = this.cartonsQty(product) * (Number(product.carton_price) || 0);
+                            var sStd = this.smallUnitsQty(product) * (Number(product.small_unit_price) || 0);
+                            return Math.round((cStd + sStd) * 100) / 100;
+                        },
+
+                        lineDiscountAmount: function (product) {
+                            if (!product.has_clearance || !product.use_clearance || this.cartonsQty(product) <= 0) {
+                                return 0;
+                            }
+                            var perCartonSave = Math.max(0, (Number(product.carton_price) || 0) - (Number(product.clearance_price) || 0));
+                            return Math.round((this.cartonsQty(product) * perCartonSave) * 100) / 100;
+                        },
+
                         lineTotal: function (product) {
                             var cTotal = this.cartonsQty(product) * this.effectiveCartonPrice(product);
                             var sTotal = this.smallUnitsQty(product) * (Number(product.small_unit_price) || 0);
@@ -2012,6 +3019,22 @@
                             this.syncPaidWithMode();
                         },
 
+                        resetCart: function () {
+                            this.products.forEach(function (p) {
+                                p.cartons_qty = 0;
+                                p.small_units_qty = 0;
+                                p.use_clearance = false;
+                            });
+                            this.expandedProductId = null;
+                            if (this.quickTab === 'cart') {
+                                this.quickTab = 'all';
+                            }
+                            this.checkoutUuid = window.JawasApi.generateUuid();
+                            this.paymentMode = 'cash';
+                            this.currencyCode = 'YER';
+                            this.paidAmount = 0;
+                        },
+
                         toggleClearance: function (product) {
                             if (!product.has_clearance) {
                                 return;
@@ -2025,11 +3048,15 @@
                             this.syncPaidWithMode();
                         },
 
-                        get selectedItemsCount() {
+                        get selectedProducts() {
                             var self = this;
                             return this.products.filter(function (p) {
                                 return self.isProductSelected(p);
-                            }).length;
+                            });
+                        },
+
+                        get selectedItemsCount() {
+                            return this.selectedProducts.length;
                         },
 
                         get hasAnyStockOverflow() {
@@ -2074,6 +3101,20 @@
                             });
                         },
 
+                        get cartSubtotal() {
+                            var self = this;
+                            return this.products.reduce(function (sum, p) {
+                                return Math.round((sum + self.lineStandardSubtotal(p)) * 100) / 100;
+                            }, 0);
+                        },
+
+                        get cartDiscountTotal() {
+                            var self = this;
+                            return this.products.reduce(function (sum, p) {
+                                return Math.round((sum + self.lineDiscountAmount(p)) * 100) / 100;
+                            }, 0);
+                        },
+
                         get cartTotal() {
                             var self = this;
                             return this.products.reduce(function (sum, product) {
@@ -2081,9 +3122,18 @@
                             }, 0);
                         },
 
+                        get paidBaseAmount() {
+                            var rawPaid = Math.max(0, Number(this.paidAmount) || 0);
+                            return Math.round(rawPaid * this.selectedCurrencyRate * 100) / 100;
+                        },
+
+                        get exceedsGrandTotal() {
+                            return (this.paidBaseAmount - this.cartTotal) > 0.009;
+                        },
+
                         syncPaidWithMode: function () {
                             if (this.paymentMode === 'cash') {
-                                this.paidAmount = this.cartTotal;
+                                this.paidAmount = this.fullCartInSelectedCurrency;
                             } else if (this.paymentMode === 'credit') {
                                 this.paidAmount = 0;
                             }
@@ -2092,17 +3142,17 @@
                         setPaymentMode: function (mode) {
                             this.paymentMode = mode;
                             if (mode === 'cash') {
-                                this.paidAmount = this.cartTotal;
-                            } else {
+                                this.paidAmount = this.fullCartInSelectedCurrency;
+                            } else if (mode === 'credit') {
                                 this.paidAmount = 0;
                             }
                         },
 
                         onPaidInput: function () {
-                            var paid = Number(this.paidAmount) || 0;
-                            if (paid <= 0 && this.cartTotal > 0) {
+                            var paidBase = this.paidBaseAmount;
+                            if (paidBase <= 0 && this.cartTotal > 0) {
                                 this.paymentMode = 'credit';
-                            } else if (paid >= this.cartTotal && this.cartTotal > 0) {
+                            } else if (Math.abs(paidBase - this.cartTotal) < 0.01 && this.cartTotal > 0) {
                                 this.paymentMode = 'cash';
                             } else {
                                 this.paymentMode = 'partial';
@@ -2110,16 +3160,195 @@
                         },
 
                         get remainingCredit() {
-                            var paid = Math.max(0, Number(this.paidAmount) || 0);
-                            return Math.max(0, Math.round((this.cartTotal - paid) * 100) / 100);
+                            var rem = Math.round((this.cartTotal - this.paidBaseAmount) * 100) / 100;
+                            return rem < 0.01 ? 0 : rem;
                         },
 
                         submitInvoice: function () {
+                            var self = this;
+                            if (this.submitting) {
+                                return;
+                            }
+
+                            var targetStore = this.selectedStore;
+                            if (!targetStore) {
+                                this.$store.ui.notify('يرجى اختيار البقالة / العميل أولاً.', 'warning');
+                                return;
+                            }
+
+                            if (this.selectedItemsCount === 0 || this.cartTotal <= 0) {
+                                this.$store.ui.notify('السلة فارغة — يرجى تحديد كمية لصنف واحد على الأقل.', 'warning');
+                                return;
+                            }
+
                             if (this.hasAnyStockOverflow) {
                                 this.$store.ui.notify('توجد أصناف تتجاوز الكمية المتوفرة في السيارة — يرجى تعديلها أولاً.', 'danger');
                                 return;
                             }
-                            this.$store.ui.showPhase3Notice();
+
+                            if (this.exceedsGrandTotal) {
+                                this.$store.ui.notify('المبلغ المدفوع يتجاوز إجمالي الفاتورة — لتسجيل دفعة إضافية استخدم سند قبض مستقل.', 'danger');
+                                return;
+                            }
+
+                            if (!this.checkoutUuid) {
+                                this.checkoutUuid = window.JawasApi.generateUuid();
+                            }
+
+                            var currentUuid = this.checkoutUuid;
+                            var deviceCreatedAt = window.JawasApi.nowTimestamp();
+                            var custRef = window.JawasOffline.buildCustomerReference(targetStore);
+                            var currCode = String(this.currencyCode || 'YER').toUpperCase();
+                            var rate = this.selectedCurrencyRate;
+                            var paidOrig = Math.max(0, Math.round((Number(this.paidAmount) || 0) * 100) / 100);
+                            var paidBase = this.paidBaseAmount;
+                            var grandBase = this.cartTotal;
+                            var subtotalBase = this.cartSubtotal;
+                            var discountBase = this.cartDiscountTotal;
+                            var remainingBase = this.remainingCredit;
+                            var resolvedPaymentType = paidBase <= 0 ? 'credit' : (remainingBase < 0.01 ? 'cash' : 'partial');
+
+                            var apiItems = this.selectedProducts.map(function (p) {
+                                return {
+                                    product_id: Number(p.id),
+                                    cartons_qty: self.cartonsQty(p),
+                                    small_units_qty: self.smallUnitsQty(p),
+                                    apply_clearance: Boolean(p.has_clearance && p.use_clearance && self.cartonsQty(p) > 0)
+                                };
+                            });
+
+                            var effectLines = this.selectedProducts.map(function (p) {
+                                return {
+                                    product_id: Number(p.id),
+                                    product_name: p.name,
+                                    large_unit_name: p.large_unit_name,
+                                    small_unit_name: p.small_unit_name,
+                                    units_per_carton: Number(p.units_per_carton) || 1,
+                                    cartons_qty: self.cartonsQty(p),
+                                    small_units_qty: self.smallUnitsQty(p),
+                                    base_units_qty: self.requestedBaseUnits(p),
+                                    carton_price_snapshot: self.effectiveCartonPrice(p),
+                                    small_unit_price_snapshot: Number(p.small_unit_price) || 0,
+                                    is_clearance: Boolean(p.has_clearance && p.use_clearance && self.cartonsQty(p) > 0),
+                                    discount_amount_base: self.lineDiscountAmount(p),
+                                    line_total_base: self.lineTotal(p)
+                                };
+                            });
+
+                            var syncPayload = {
+                                client_uuid: currentUuid,
+                                items: apiItems,
+                                paid_amount: paidOrig,
+                                currency_code: currCode,
+                                client_exchange_rate: rate,
+                                device_created_at: deviceCreatedAt
+                            };
+                            if (custRef.customer_id) {
+                                syncPayload.customer_id = custRef.customer_id;
+                            }
+                            if (custRef.customer_client_uuid) {
+                                syncPayload.customer_client_uuid = custRef.customer_client_uuid;
+                            }
+
+                            function queueInvoiceOffline(triggerImmediateBatchSync) {
+                                var projectedBalance = Math.round(((Number(targetStore.current_balance || targetStore.balance || 0)) + remainingBase) * 100) / 100;
+                                var offlineReceipt = {
+                                    id: 'offline_' + currentUuid,
+                                    client_uuid: currentUuid,
+                                    is_offline: true,
+                                    invoice_number: shortOfflineRef('OFF-INV', currentUuid),
+                                    customer_id: targetStore.id,
+                                    customer_client_uuid: custRef.customer_client_uuid,
+                                    customer_name: targetStore.name,
+                                    customer_meta: self.$store.ui.customerMetaString(targetStore),
+                                    payment_type: resolvedPaymentType,
+                                    currency_code: currCode,
+                                    exchange_rate: rate,
+                                    subtotal_base: subtotalBase,
+                                    discount_total_base: discountBase,
+                                    grand_total_base: grandBase,
+                                    paid_amount_original: paidOrig,
+                                    paid_amount_base: paidBase,
+                                    remaining_credit_base: remainingBase,
+                                    customer_balance: projectedBalance,
+                                    print_count: 0,
+                                    device_created_at: deviceCreatedAt,
+                                    items: effectLines
+                                };
+
+                                return window.JawasOffline.enqueue('invoice', currentUuid, syncPayload, {
+                                    title: 'فاتورة بيع — ' + targetStore.name + ' (' + formatMoney(grandBase) + ' ر.ي)',
+                                    customer_id: custRef.customer_id,
+                                    customer_client_uuid: custRef.customer_client_uuid,
+                                    customer_name: targetStore.name,
+                                    payment_type: resolvedPaymentType,
+                                    grand_total_base: grandBase,
+                                    paid_amount_base: paidBase,
+                                    remaining_credit_base: remainingBase,
+                                    device_created_at: deviceCreatedAt,
+                                    receipt: offlineReceipt
+                                }).then(function () {
+                                    self.submitting = false;
+                                    self.$store.ui.applyLocalInvoiceEffects({
+                                        customer_id: custRef.customer_id,
+                                        paid_amount_base: paidBase,
+                                        remaining_credit_base: remainingBase,
+                                        lines: effectLines
+                                    });
+                                    self.$store.ui.reloadOutbox();
+                                    self.resetCart();
+                                    self.$store.ui.openInvoiceReceipt(offlineReceipt, targetStore);
+
+                                    if (triggerImmediateBatchSync && self.$store.ui.isOnline) {
+                                        window.JawasOffline.syncOutbox();
+                                        self.$store.ui.notify('تم حفظ الفاتورة ومزامنتها مع البقالة الجديدة ✓', 'success');
+                                    } else {
+                                        self.$store.ui.notify('تم حفظ الفاتورة محلياً — ستتم المزامنة تلقائياً عند عودة الإنترنت', 'warning');
+                                    }
+                                });
+                            }
+
+                            this.submitting = true;
+
+                            if (!this.$store.ui.isOnline || custRef.is_offline_customer) {
+                                queueInvoiceOffline(custRef.is_offline_customer && this.$store.ui.isOnline);
+                                return;
+                            }
+
+                            window.JawasApi.createInvoice({
+                                client_uuid: currentUuid,
+                                customer_id: custRef.customer_id,
+                                items: apiItems,
+                                paid_amount: paidOrig,
+                                currency_code: currCode,
+                                client_exchange_rate: rate,
+                                device_created_at: deviceCreatedAt
+                            }).then(function (res) {
+                                if (!res.ok && res.isNetworkError) {
+                                    queueInvoiceOffline(false);
+                                    return;
+                                }
+
+                                self.submitting = false;
+
+                                if (!res.ok) {
+                                    self.$store.ui.notify(res.message || 'تعذر إصدار الفاتورة.', 'danger');
+                                    return;
+                                }
+
+                                self.$store.ui.applyLocalInvoiceEffects({
+                                    customer_id: custRef.customer_id,
+                                    paid_amount_base: Number(res.data.paid_amount_base) || paidBase,
+                                    remaining_credit_base: Number(res.data.remaining_credit_base) || remainingBase,
+                                    server_customer_balance: res.data.customer_balance,
+                                    lines: effectLines
+                                });
+
+                                self.resetCart();
+                                self.$store.ui.notify('تم إصدار الفاتورة #' + res.data.invoice_number + ' بنجاح ✓', 'success');
+                                self.$store.ui.openInvoiceReceipt(res.data, targetStore);
+                                self.$store.ui.refreshData(true);
+                            });
                         },
 
                         formatMoney: formatMoney

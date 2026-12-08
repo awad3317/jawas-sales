@@ -231,6 +231,9 @@
     }
 
     function extractErrorMessage(payload, status) {
+        if (payload && payload.message && payload.message !== 'بيانات الإدخال غير صالحة.') {
+            return String(payload.message);
+        }
         var validationList = extractValidationMessages(payload);
         if (status === 422 && validationList.length > 0) {
             return validationList.join(' • ');
@@ -379,22 +382,31 @@
         });
     }
 
-    function getCustomers(filters) {
+    function buildQueryString(filters, allowedKeys) {
         var params = new URLSearchParams();
         var f = filters || {};
 
-        if (f.region_id !== undefined && f.region_id !== null && String(f.region_id) !== '') {
-            params.set('region_id', String(f.region_id));
-        }
-        if (f.search !== undefined && f.search !== null && String(f.search).trim() !== '') {
-            params.set('search', String(f.search).trim());
-        }
-        if (f.has_debt) {
-            params.set('has_debt', '1');
-        }
+        (allowedKeys || []).forEach(function (key) {
+            var val = f[key];
+            if (val === undefined || val === null || String(val).trim() === '') {
+                return;
+            }
+            if (typeof val === 'boolean') {
+                if (val) {
+                    params.set(key, '1');
+                }
+                return;
+            }
+            params.set(key, String(val).trim());
+        });
 
         var qs = params.toString();
-        return request('/customers' + (qs ? '?' + qs : ''), { method: 'GET' }).then(function (res) {
+        return qs ? ('?' + qs) : '';
+    }
+
+    function getCustomers(filters) {
+        var qs = buildQueryString(filters, ['region_id', 'search', 'has_debt']);
+        return request('/customers' + qs, { method: 'GET' }).then(function (res) {
             if (res.ok && Array.isArray(res.data) && !qs) {
                 var snap = getBootstrap();
                 if (snap) {
@@ -429,6 +441,13 @@
         });
     }
 
+    function getCustomerStatement(customerId, filters) {
+        var qs = buildQueryString(filters, ['type', 'from_date', 'to_date', 'per_page', 'page']);
+        return request('/customers/' + encodeURIComponent(String(customerId)) + '/statement' + qs, {
+            method: 'GET'
+        });
+    }
+
     function getCustodies() {
         return request('/custodies', { method: 'GET' });
     }
@@ -437,6 +456,58 @@
         return request('/custodies', {
             method: 'POST',
             body: formDataOrJson
+        });
+    }
+
+    function getInvoices(filters) {
+        var qs = buildQueryString(filters, ['customer_id', 'settlement_cycle_id', 'payment_type', 'current_cycle_only']);
+        return request('/invoices' + qs, { method: 'GET' });
+    }
+
+    function getInvoice(invoiceId) {
+        return request('/invoices/' + encodeURIComponent(String(invoiceId)), { method: 'GET' });
+    }
+
+    function createInvoice(invoicePayload) {
+        return request('/invoices', {
+            method: 'POST',
+            body: invoicePayload
+        });
+    }
+
+    function recordInvoicePrint(invoiceId) {
+        return request('/invoices/' + encodeURIComponent(String(invoiceId)) + '/print', {
+            method: 'POST'
+        });
+    }
+
+    function getPayments(filters) {
+        var qs = buildQueryString(filters, ['customer_id', 'settlement_cycle_id', 'invoice_id', 'current_cycle_only']);
+        return request('/payments' + qs, { method: 'GET' });
+    }
+
+    function createPayment(paymentPayload) {
+        return request('/payments', {
+            method: 'POST',
+            body: paymentPayload
+        });
+    }
+
+    function recordPaymentPrint(paymentId) {
+        return request('/payments/' + encodeURIComponent(String(paymentId)) + '/print', {
+            method: 'POST'
+        });
+    }
+
+    function syncBatch(batchPayload) {
+        return request('/sync', {
+            method: 'POST',
+            body: batchPayload
+        }).then(function (res) {
+            if (res.ok && res.data && res.data.bootstrap) {
+                setBootstrap(res.data.bootstrap);
+            }
+            return res;
         });
     }
 
@@ -463,7 +534,16 @@
         refreshBootstrap: refreshBootstrap,
         getCustomers: getCustomers,
         createCustomer: createCustomer,
+        getCustomerStatement: getCustomerStatement,
         getCustodies: getCustodies,
-        createCustody: createCustody
+        createCustody: createCustody,
+        getInvoices: getInvoices,
+        getInvoice: getInvoice,
+        createInvoice: createInvoice,
+        recordInvoicePrint: recordInvoicePrint,
+        getPayments: getPayments,
+        createPayment: createPayment,
+        recordPaymentPrint: recordPaymentPrint,
+        syncBatch: syncBatch
     };
 })(window);

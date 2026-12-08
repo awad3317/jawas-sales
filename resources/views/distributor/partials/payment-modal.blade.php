@@ -1,7 +1,6 @@
-{{-- Payment Bottom Sheet Modal ("له — تسجيل دفعة نقدية") --}}
+{{-- Global Multi-Currency Payment Collection Bottom Sheet Modal ("سند قبض جديد — له") --}}
 <div
     x-cloak
-    x-data="paymentModal(@js(['storeId' => $store['id'] ?? 1]))"
     x-show="$store.ui.paymentModalOpen"
     class="fixed inset-0 z-50 flex items-end justify-center"
     aria-modal="true"
@@ -29,13 +28,13 @@
         x-transition:leave="transition ease-in duration-200 transform"
         x-transition:leave-start="translate-y-0"
         x-transition:leave-end="translate-y-full"
-        class="relative z-10 w-full max-w-[430px] bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline px-5 pt-3 pb-6"
+        class="relative z-10 w-full max-w-[430px] max-h-[92vh] overflow-y-auto bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-2xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline px-5 pt-3 pb-6"
     >
         {{-- Drag Handle --}}
-        <div class="w-11 h-1.5 rounded-full bg-light-outline dark:bg-dark-outline mx-auto mb-4"></div>
+        <div class="w-11 h-1.5 rounded-full bg-light-outline dark:bg-dark-outline mx-auto mb-3.5"></div>
 
         {{-- Header --}}
-        <div class="flex items-center justify-between gap-3 mb-5">
+        <div class="flex items-center justify-between gap-3 mb-4">
             <div class="flex items-center gap-3">
                 <div class="w-10 h-10 rounded-xl bg-light-success-bg dark:bg-dark-success-bg text-light-success-text dark:text-dark-success-text flex items-center justify-center shrink-0">
                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -43,9 +42,11 @@
                     </svg>
                 </div>
                 <div>
-                    <h3 class="text-base font-bold text-light-on-surface dark:text-dark-on-surface">له — تسجيل دفعة نقدية</h3>
+                    <h3 class="text-base font-extrabold text-light-on-surface dark:text-dark-on-surface">
+                        سند قبض جديد — له
+                    </h3>
                     <p class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-                        {{ $store['name'] ?? 'بقالة الأمل' }}
+                        تحصيل دفعة نقدية أو عملات مع ترحيل فوري لكشف الحساب
                     </p>
                 </div>
             </div>
@@ -53,7 +54,7 @@
             <button
                 type="button"
                 @click="$store.ui.paymentModalOpen = false"
-                class="w-8 h-8 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center"
+                class="w-8 h-8 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center hover:opacity-80 transition"
                 aria-label="إغلاق"
             >
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -62,45 +63,160 @@
             </button>
         </div>
 
-        <form @submit.prevent="submitPayment()" class="space-y-4">
-            {{-- المبلغ المستلم (ر.ي) --}}
+        {{-- Inline Validation Error Banner (Single Error Display) --}}
+        <div
+            x-cloak
+            x-show="$store.ui.paymentForm.errorMessage !== ''"
+            class="mb-3 rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger px-3.5 py-2.5 text-xs font-bold text-light-danger-text dark:text-dark-danger-text"
+            x-text="$store.ui.paymentForm.errorMessage"
+        ></div>
+
+        <form @submit.prevent="$store.ui.submitPaymentForm()" class="space-y-3.5 tabular-nums">
+            {{-- 1. البقالة / العميل --}}
             <div>
                 <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
-                    المبلغ المستلم (ر.ي)
+                    البقالة / العميل
                 </label>
-                <input
-                    type="number"
-                    inputmode="numeric"
-                    min="1"
-                    step="any"
-                    x-model="amount"
-                    placeholder="0"
-                    class="w-full h-12 px-4 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-lg font-extrabold text-light-success-text dark:text-dark-success-text focus:outline-none focus:border-primary"
+                <select
+                    x-model="$store.ui.paymentForm.customer_id"
+                    :disabled="$store.ui.paymentForm.submitting"
+                    class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm font-bold text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary disabled:opacity-60"
                 >
+                    <option value="">اختر البقالة / العميل</option>
+                    <template x-for="cust in $store.ui.mergedCustomers" :key="cust.id">
+                        <option
+                            :value="String(cust.id)"
+                            x-text="cust.name + ' (' + (Number(cust.current_balance) > 0 ? ('عليه ' + $store.ui.formatMoney(cust.current_balance) + ' ر.ي') : 'خالص 0 ر.ي') + ')'"
+                        ></option>
+                    </template>
+                </select>
+
+                {{-- Selected Customer Current Debt Pill --}}
+                <div
+                    x-show="$store.ui.selectedPaymentCustomer"
+                    class="mt-1.5 flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/50 text-xs"
+                >
+                    <span class="font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">الرصيد الحالي على العميل:</span>
+                    <span
+                        class="font-extrabold"
+                        :class="Number($store.ui.selectedPaymentCustomer ? $store.ui.selectedPaymentCustomer.current_balance : 0) > 0
+                            ? 'text-light-danger-text dark:text-dark-danger-text'
+                            : 'text-light-success-text dark:text-dark-success-text'"
+                    >
+                        <span x-text="$store.ui.formatMoney($store.ui.selectedPaymentCustomer ? $store.ui.selectedPaymentCustomer.current_balance : 0)">0</span> ر.ي
+                    </span>
+                </div>
             </div>
 
-            {{-- ملاحظة (اختياري) --}}
+            {{-- 2. عملة السند (YER / SAR / USD) --}}
             <div>
                 <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
-                    ملاحظة (اختياري)
+                    عملة التحصيل
+                </label>
+                <div class="grid grid-cols-3 gap-2">
+                    <template x-for="curr in $store.ui.activeCurrencies" :key="curr.code">
+                        <button
+                            type="button"
+                            @click="$store.ui.paymentForm.currency_code = curr.code"
+                            :disabled="$store.ui.paymentForm.submitting"
+                            :class="$store.ui.paymentForm.currency_code === curr.code
+                                ? 'bg-primary text-on-primary border-primary shadow-2xs'
+                                : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline dark:border-dark-outline'"
+                            class="h-10 rounded-xl border text-xs font-extrabold flex flex-col items-center justify-center leading-tight transition"
+                        >
+                            <span x-text="curr.code"></span>
+                            <span
+                                x-show="!curr.is_base"
+                                class="text-[10px] opacity-85"
+                                x-text="$store.ui.formatMoney(curr.exchange_rate) + ' ر.ي'"
+                            ></span>
+                        </button>
+                    </template>
+                </div>
+            </div>
+
+            {{-- 3. المبلغ المستلم --}}
+            <div>
+                <div class="flex items-center justify-between mb-1.5">
+                    <label class="text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high">
+                        المبلغ المستلم (<span x-text="$store.ui.paymentForm.currency_code">YER</span>)
+                    </label>
+                    <button
+                        type="button"
+                        x-show="$store.ui.selectedPaymentCustomer && Number($store.ui.selectedPaymentCustomer.current_balance) > 0 && $store.ui.paymentForm.currency_code === 'YER'"
+                        @click="$store.ui.paymentForm.amount = Number($store.ui.selectedPaymentCustomer.current_balance)"
+                        class="text-[11px] font-extrabold text-primary dark:text-dark-success-text hover:underline"
+                    >
+                        سداد كامل الرصيد
+                    </button>
+                </div>
+                <input
+                    type="number"
+                    inputmode="decimal"
+                    min="0.01"
+                    step="any"
+                    x-model="$store.ui.paymentForm.amount"
+                    :disabled="$store.ui.paymentForm.submitting"
+                    placeholder="0"
+                    class="w-full h-12 px-4 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-lg font-extrabold text-light-success-text dark:text-dark-success-text focus:outline-none focus:border-primary disabled:opacity-60"
+                >
+
+                {{-- Live Base YER Conversion Box for Foreign Currencies --}}
+                <div
+                    x-show="$store.ui.paymentForm.currency_code !== 'YER'"
+                    class="mt-2 rounded-xl bg-light-success-bg dark:bg-dark-success-bg border border-success/50 px-3 py-2 text-xs text-light-success-text dark:text-dark-success-text space-y-0.5"
+                >
+                    <div class="flex items-center justify-between">
+                        <span>سعر الصرف المعتمد:</span>
+                        <span class="font-extrabold">
+                            1 <span x-text="$store.ui.paymentForm.currency_code"></span> =
+                            <span x-text="$store.ui.formatMoney($store.ui.paymentFormExchangeRate)"></span> ر.ي
+                        </span>
+                    </div>
+                    <div class="flex items-center justify-between font-extrabold">
+                        <span>المعادل المقيد بالريال اليمني:</span>
+                        <span><span x-text="$store.ui.formatMoney($store.ui.paymentFormBaseAmount)">0</span> ر.ي</span>
+                    </div>
+                </div>
+            </div>
+
+            {{-- 4. ملاحظة (اختياري) --}}
+            <div>
+                <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
+                    ملاحظة / بيان السند (اختياري)
                 </label>
                 <input
                     type="text"
-                    x-model="note"
+                    maxlength="255"
+                    x-model="$store.ui.paymentForm.notes"
+                    :disabled="$store.ui.paymentForm.submitting"
                     placeholder="مثال: تحصيل نقدي من الحساب..."
-                    class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus:outline-none focus:border-primary"
+                    class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus:outline-none focus:border-primary disabled:opacity-60"
                 >
             </div>
 
-            <button
-                type="submit"
-                class="w-full h-12 rounded-xl bg-primary text-on-primary text-sm font-bold shadow-sm hover:opacity-95 active:scale-[0.99] transition flex items-center justify-center gap-2"
-            >
-                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
-                </svg>
-                <span>حفظ وطباعة سند قبض</span>
-            </button>
+            <div class="flex items-center gap-2.5 pt-1">
+                <button
+                    type="submit"
+                    :disabled="$store.ui.paymentForm.submitting"
+                    class="w-[72%] h-12 rounded-xl bg-primary text-on-primary text-sm font-extrabold shadow-sm hover:opacity-95 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-60"
+                >
+                    <svg x-show="!$store.ui.paymentForm.submitting" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
+                    </svg>
+                    <span x-show="!$store.ui.paymentForm.submitting">حفظ وطباعة سند قبض</span>
+                    <span x-cloak x-show="$store.ui.paymentForm.submitting">جاري حفظ السند...</span>
+                </button>
+
+                <button
+                    type="button"
+                    @click="$store.ui.paymentModalOpen = false"
+                    :disabled="$store.ui.paymentForm.submitting"
+                    class="w-[28%] h-12 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-sm font-bold hover:opacity-90 transition disabled:opacity-60"
+                >
+                    إلغاء
+                </button>
+            </div>
         </form>
     </div>
 </div>

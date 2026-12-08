@@ -143,9 +143,9 @@ class PaymentService
         $rawNote = trim((string) ($data['note'] ?? $data['notes'] ?? ''));
         $note = $rawNote !== '' ? $rawNote : null;
 
-        $deviceCreatedAt = ! empty($data['device_created_at'])
-            ? Carbon::parse((string) $data['device_created_at'])
-            : now();
+        $deviceCreatedAt = $this->parseDeviceTimestamp(
+            isset($data['device_created_at']) ? (string) $data['device_created_at'] : null
+        );
 
         // 3. Atomic Transaction with Pessimistic Row Locking
         try {
@@ -161,7 +161,7 @@ class PaymentService
                 $note,
                 $deviceCreatedAt
             ): Payment {
-                $now = now();
+                $now = now('Asia/Aden');
 
                 $cycle = SettlementCycle::query()
                     ->where('distributor_id', $distributor->id)
@@ -353,7 +353,7 @@ class PaymentService
         }
 
         $updatedPayment = DB::transaction(function () use ($distributor, $payment): Payment {
-            $now = now();
+            $now = now('Asia/Aden');
 
             $locked = Payment::query()
                 ->whereKey($payment->id)
@@ -381,7 +381,7 @@ class PaymentService
                         'receipt_number' => $locked->receipt_number,
                         'print_count' => $newCount,
                         'distributor_id' => $distributor->id,
-                        'printed_at' => $now->toIso8601String(),
+                        'printed_at' => $now->copy()->setTimezone('Asia/Aden')->toIso8601String(),
                     ],
                     'is_red_flag' => true,
                     'device_created_at' => $now,
@@ -421,5 +421,19 @@ class PaymentService
         }
 
         return $prefix.str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+    }
+
+    private function parseDeviceTimestamp(?string $value): Carbon
+    {
+        if (blank($value)) {
+            return now('Asia/Aden');
+        }
+
+        $trimmed = trim($value);
+        $hasTimezone = (bool) preg_match('/(Z|[+-]\d{2}:?\d{2})$/i', $trimmed);
+
+        return $hasTimezone
+            ? Carbon::parse($trimmed)->setTimezone('Asia/Aden')
+            : Carbon::parse($trimmed, 'Asia/Aden');
     }
 }

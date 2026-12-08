@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Distributor;
 
+use App\Models\Customer;
 use App\Models\Payment;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -23,6 +24,9 @@ class PaymentResource extends JsonResource
             'distributor_id' => $this->distributor_id,
             'customer_id' => $this->customer_id,
             'customer_name' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->name),
+            'customer_region_id' => $this->whenLoaded('customer', fn (): ?int => $this->customer?->region_id),
+            'customer_address' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->address),
+            'customer_phone_local' => $this->whenLoaded('customer', fn (): ?string => Customer::formatLocalPhone($this->customer?->phone)),
             'customer_balance' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->current_balance),
             'settlement_cycle_id' => $this->settlement_cycle_id,
             'invoice_id' => $this->invoice_id,
@@ -37,9 +41,9 @@ class PaymentResource extends JsonResource
             'note' => $this->note,
             'notes' => $this->note,
             'print_count' => (int) $this->print_count,
-            'device_created_at' => $this->device_created_at?->toIso8601String(),
-            'synced_at' => $this->synced_at?->toIso8601String(),
-            'created_at' => $this->created_at?->toIso8601String(),
+            'device_created_at' => $this->device_created_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
+            'synced_at' => $this->synced_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
+            'created_at' => $this->created_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
         ];
     }
 }

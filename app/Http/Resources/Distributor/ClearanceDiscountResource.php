@@ -24,8 +24,8 @@ class ClearanceDiscountResource extends JsonResource
             'max_base_units' => (int) $this->max_base_units,
             'used_base_units' => (int) $this->used_base_units,
             'remaining_base_units' => $this->remainingBaseUnits(),
-            'starts_at' => $this->starts_at?->toIso8601String(),
-            'ends_at' => $this->ends_at?->toIso8601String(),
+            'starts_at' => $this->starts_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
+            'ends_at' => $this->ends_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
         ];
     }
 }

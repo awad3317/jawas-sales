@@ -36,8 +36,8 @@ class LedgerEntryResource extends JsonResource
             'running_balance' => $this->balance_after,
             'balance_after' => $this->balance_after,
             'note' => $this->note,
-            'device_created_at' => $this->device_created_at?->toIso8601String(),
-            'created_at' => $this->created_at?->toIso8601String(),
+            'device_created_at' => $this->device_created_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
+            'created_at' => $this->created_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
         ];
     }
 }

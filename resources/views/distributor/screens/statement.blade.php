@@ -34,16 +34,44 @@
                             بانتظار المزامنة
                         </span>
                     </div>
-                    <p class="text-[11px] text-emerald-100/90 truncate mt-0.5">
-                        <span x-text="customerRegionLabel">{{ $store['region'] ?? '' }}</span>
-                        <span x-show="customerAddress !== ''"> • <span x-text="customerAddress">{{ $store['address'] ?? '' }}</span></span>
+                    <p class="text-[11px] text-emerald-100/95 flex items-center gap-1 truncate mt-0.5">
+                        <svg class="w-3.5 h-3.5 shrink-0 text-emerald-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6-5.686-6-10a6 6 0 1112 0c0 4.314-6 10-6 10z" />
+                            <circle cx="12" cy="11" r="2.2" />
+                        </svg>
+                        <span class="truncate">
+                            <span x-show="customerRegionLabel !== ''" x-text="customerRegionLabel">{{ $store['region'] ?? '' }}</span>
+                            <span x-cloak x-show="customerAddress !== ''">
+                                <span x-show="customerRegionLabel !== ''"> • </span>
+                                <span x-text="customerAddress">{{ $store['address'] ?? '' }}</span>
+                            </span>
+                        </span>
                     </p>
-                    <p dir="ltr" class="text-xs text-emerald-100/95 text-right font-bold tabular-nums mt-0.5" x-text="customerPhoneLocal">{{ $store['phone_local'] ?? $store['phone'] }}</p>
+                    <p
+                        x-cloak
+                        x-show="customerPhoneLocal !== ''"
+                        dir="ltr"
+                        class="text-xs text-emerald-100/95 text-right font-bold tabular-nums mt-0.5"
+                        x-text="customerPhoneLocal"
+                    >{{ $store['phone_local'] ?? $store['phone'] ?? '' }}</p>
                 </div>
             </div>
 
-            {{-- Action Icons: WhatsApp Share + Refresh --}}
-            <div class="flex items-center gap-2 shrink-0">
+            {{-- Action Icons: Edit Customer + WhatsApp Share + Refresh --}}
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                    type="button"
+                    @click="openEditModal()"
+                    class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition"
+                    title="تعديل بيانات البقالة"
+                    aria-label="تعديل بيانات البقالة"
+                >
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M18.5 2.5a2.121 2.121 0 113 3L12 15l-4 1 1-4 9.5-9.5z" />
+                    </svg>
+                </button>
+
                 <button
                     type="button"
                     @click="shareWhatsApp()"
@@ -81,10 +109,10 @@
                 </div>
                 <div
                     class="text-xl font-extrabold mt-1"
-                    :class="balance > 0 ? 'text-light-danger-text dark:text-dark-danger-text' : 'text-light-success-text dark:text-dark-success-text'"
+                    :class="$store.ui.balance.textClass(balance)"
+                    x-text="$store.ui.balance.text(balance)"
                 >
-                    <span x-show="balance > 0">المتبقي عليه: <span x-text="formatMoney(balance)">0</span> ر.ي</span>
-                    <span x-cloak x-show="balance <= 0">خالص (<span x-text="formatMoney(balance)">0</span> ر.ي)</span>
+                    خالص 0 ر.ي
                 </div>
             </div>
 
@@ -258,9 +286,10 @@
                         >
                             <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span> ر.ي
                         </div>
-                        <div class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                            الرصيد: <span x-text="formatMoney(entry.running_balance)">0</span> ر.ي
-                        </div>
+                        <div
+                            class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                            x-text="'الرصيد: ' + $store.ui.balance.text(entry.running_balance)"
+                        ></div>
                         <div class="text-[10px] font-bold text-primary dark:text-dark-success-text">
                             <span x-show="loadingEntryId !== entry.id">معاينة / طباعة</span>
                             <span x-show="loadingEntryId === entry.id">جاري الفتح...</span>
@@ -291,5 +320,164 @@
             </button>
         </div>
     </footer>
+
+    {{-- Edit Customer Profile Bottom-Sheet Modal --}}
+    <div
+        x-cloak
+        x-show="editModalOpen"
+        class="fixed inset-0 z-50 flex items-end justify-center"
+        aria-modal="true"
+        role="dialog"
+    >
+        <div
+            x-show="editModalOpen"
+            x-transition:enter="transition-opacity ease-out duration-200"
+            x-transition:enter-start="opacity-0"
+            x-transition:enter-end="opacity-100"
+            x-transition:leave="transition-opacity ease-in duration-150"
+            x-transition:leave-start="opacity-100"
+            x-transition:leave-end="opacity-0"
+            @click="editModalOpen = false"
+            class="fixed inset-0 bg-black/50"
+        ></div>
+
+        <div
+            x-show="editModalOpen"
+            x-transition:enter="transition ease-out duration-250 transform"
+            x-transition:enter-start="translate-y-full"
+            x-transition:enter-end="translate-y-0"
+            x-transition:leave="transition ease-in duration-200 transform"
+            x-transition:leave-start="translate-y-0"
+            x-transition:leave-end="translate-y-full"
+            class="relative z-10 w-full max-w-[430px] max-h-[90vh] overflow-y-auto bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-2xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline px-5 pt-3 pb-6"
+        >
+            <div class="w-11 h-1.5 rounded-full bg-light-outline dark:bg-dark-outline mx-auto mb-4"></div>
+
+            <div class="flex items-start justify-between gap-3 mb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl bg-light-success-bg dark:bg-dark-success-bg text-primary dark:text-dark-success-text flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M18.5 2.5a2.121 2.121 0 113 3L12 15l-4 1 1-4 9.5-9.5z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-light-on-surface dark:text-dark-on-surface">تعديل بيانات البقالة</h3>
+                        <p class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
+                            يتم توثيق جميع التعديلات في سجل المراجعة تلقائياً
+                        </p>
+                    </div>
+                </div>
+
+                <button
+                    type="button"
+                    @click="editModalOpen = false"
+                    class="w-8 h-8 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center hover:opacity-80 transition"
+                    aria-label="إغلاق"
+                >
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div
+                x-cloak
+                x-show="editForm.errorMessage !== ''"
+                class="mb-3 rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger px-3.5 py-2.5 text-xs font-bold text-light-danger-text dark:text-dark-danger-text"
+                x-text="editForm.errorMessage"
+            ></div>
+
+            <form @submit.prevent="submitEditCustomer()" class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
+                        اسم البقالة / العميل
+                    </label>
+                    <input
+                        type="text"
+                        maxlength="120"
+                        x-model="editForm.name"
+                        :disabled="editForm.submitting"
+                        placeholder="أدخل اسم البقالة"
+                        class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus:outline-none focus:border-primary disabled:opacity-60"
+                    >
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
+                        رقم الهاتف / واتساب (9 أرقام — اختياري)
+                    </label>
+                    <div
+                        dir="ltr"
+                        class="flex items-center w-full h-11 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline overflow-hidden focus-within:border-primary"
+                    >
+                        <span class="h-full px-3 bg-light-surface-container-high dark:bg-dark-surface-container-high border-r border-light-outline-variant dark:border-dark-outline flex items-center justify-center text-xs font-extrabold tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant select-none shrink-0">
+                            +967
+                        </span>
+                        <input
+                            type="tel"
+                            inputmode="numeric"
+                            maxlength="9"
+                            dir="ltr"
+                            x-model="editForm.phone_local"
+                            @input="onEditPhoneInput($event)"
+                            :disabled="editForm.submitting"
+                            placeholder="77XXXXXXX"
+                            class="flex-1 min-w-0 h-full px-3.5 bg-transparent text-sm text-left font-bold tabular-nums tracking-wide text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/60 dark:placeholder:text-dark-on-surface-variant/60 focus:outline-none disabled:opacity-60"
+                        >
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
+                        المنطقة / خط السير
+                    </label>
+                    <select
+                        x-model="editForm.region_id"
+                        :disabled="editForm.submitting"
+                        class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm font-medium text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary disabled:opacity-60"
+                    >
+                        <option value="">اختر المنطقة</option>
+                        <template x-for="reg in $store.ui.regions" :key="reg.id">
+                            <option :value="String(reg.id)" x-text="reg.name"></option>
+                        </template>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
+                        وصف المكان / المعلم القريب (اختياري)
+                    </label>
+                    <input
+                        type="text"
+                        maxlength="255"
+                        x-model="editForm.address"
+                        :disabled="editForm.submitting"
+                        placeholder="مثال: شارع الستين، بجانب مسجد..."
+                        class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 dark:placeholder:text-dark-on-surface-variant/70 focus:outline-none focus:border-primary disabled:opacity-60"
+                    >
+                </div>
+
+                <div class="flex items-center gap-2.5 pt-2">
+                    <button
+                        type="submit"
+                        :disabled="editForm.submitting"
+                        class="w-[70%] h-12 rounded-xl bg-primary text-on-primary text-sm font-bold shadow-sm hover:opacity-95 active:scale-[0.99] transition disabled:opacity-60"
+                    >
+                        <span x-show="!editForm.submitting">حفظ التعديلات</span>
+                        <span x-cloak x-show="editForm.submitting">جاري الحفظ...</span>
+                    </button>
+                    <button
+                        type="button"
+                        @click="editModalOpen = false"
+                        :disabled="editForm.submitting"
+                        class="w-[30%] h-12 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-sm font-bold hover:opacity-90 transition disabled:opacity-60"
+                    >
+                        إلغاء
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
 @endsection

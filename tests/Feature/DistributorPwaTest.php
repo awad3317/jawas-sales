@@ -37,12 +37,19 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=6', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertDontSee('@vite', false)
             ->assertDontSee('قيد التجهيز')
             ->assertDontSee('85,000')
             ->assertDontSee('140,000')
             ->assertSee('pb-28', false)
+            ->assertSee('jawas-home-list', false)
+            ->assertSee('jawas-fab-stack', false)
+            ->assertSee('JawasBalance', false)
+            ->assertSee('sortCustomersArabic', false)
+            ->assertSee('printThermalReceiptElement', false)
+            ->assertSee('+ بقالة جديدة')
             ->assertSee('بانتظار المزامنة')
             ->assertSee('صندوق المزامنة الموحد')
             ->assertSee('سند قبض جديد — له')
@@ -59,6 +66,13 @@ class DistributorPwaTest extends TestCase
             ->assertSee('تحديث البيانات')
             ->assertSee('شركة جواس • v1.0.0 PWA')
             ->assertSee('إضافة بقالة جديدة');
+
+        $homeHtml = (string) $response->getContent();
+        $this->assertSame(
+            2,
+            preg_match_all('/class="jawas-fab-btn\b/', $homeHtml),
+            'Home screen must render at most 2 floating action buttons.'
+        );
     }
 
     public function test_statement_screen_renders_live_ledger_filters_payment_actions_and_zero_placeholders(): void
@@ -79,6 +93,10 @@ class DistributorPwaTest extends TestCase
             ->assertSee('عليه (فاتورة بيع)')
             ->assertSee('له (تسجيل دفعة)')
             ->assertSee('thermal-receipt-paper', false)
+            ->assertSee('title="تعديل بيانات البقالة"', false)
+            ->assertSee('تعديل بيانات البقالة')
+            ->assertSee('حفظ التعديلات')
+            ->assertSee('submitEditCustomer', false)
             ->assertSee('aria-label="واتساب"', false);
 
         $this->get(route('distributor.statement'))->assertOk()->assertDontSee('قيد التجهيز');
@@ -153,10 +171,12 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('js/jawas-api.js'));
         $this->assertFileExists(public_path('js/jawas-offline.js'));
         $this->assertFileExists(public_path('assets/css/distributor.css'));
+        $this->assertFileExists(public_path('assets/css/distributor-overrides.css'));
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v5', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v6', $swContents);
+        $this->assertStringContainsString('/assets/css/distributor-overrides.css', $swContents);
         $this->assertStringContainsString('/js/jawas-offline.js', $swContents);
         $this->assertStringContainsString('networkFirst', $swContents);
 
@@ -164,15 +184,22 @@ class DistributorPwaTest extends TestCase
         $this->assertStringContainsString('syncBatch', $offlineJs);
         $this->assertStringContainsString('enqueuePrint', $offlineJs);
         $this->assertStringContainsString('customer_client_uuid', $offlineJs);
+        $this->assertStringContainsString('customer_updates', $offlineJs);
 
         $apiJs = (string) file_get_contents(public_path('js/jawas-api.js'));
         $this->assertStringContainsString('/sync', $apiJs);
         $this->assertStringContainsString('/invoices', $apiJs);
         $this->assertStringContainsString('/payments', $apiJs);
         $this->assertStringContainsString('/statement', $apiJs);
+        $this->assertStringContainsString('updateCustomer', $apiJs);
 
-        $compiledCss = (string) file_get_contents(public_path('assets/css/distributor.css'));
-        $this->assertStringContainsString('@media print', $compiledCss);
-        $this->assertStringContainsString('#thermal-receipt-paper', $compiledCss);
+        $overrideCss = (string) file_get_contents(public_path('assets/css/distributor-overrides.css'));
+        $this->assertStringContainsString('@media print', $overrideCss);
+        $this->assertStringContainsString('.jawas-fab-stack', $overrideCss);
+        $this->assertStringContainsString('.jawas-badge-credit', $overrideCss);
+        $this->assertStringContainsString('#thermal-receipt-paper', $overrideCss);
+
+        $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
+        $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
     }
 }

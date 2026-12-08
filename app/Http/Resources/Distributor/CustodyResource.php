@@ -52,9 +52,9 @@ class CustodyResource extends JsonResource
             'is_matched' => (bool) $this->is_matched,
             'paper_photo_path' => $this->paper_photo_path,
             'is_locked' => (bool) $this->is_locked,
-            'device_created_at' => $this->device_created_at?->toIso8601String(),
-            'synced_at' => $this->synced_at?->toIso8601String(),
-            'created_at' => $this->created_at?->toIso8601String(),
+            'device_created_at' => $this->device_created_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
+            'synced_at' => $this->synced_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
+            'created_at' => $this->created_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
             'items' => CustodyItemResource::collection($this->whenLoaded('items')),
         ];
 

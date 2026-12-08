@@ -23,10 +23,11 @@ class CustomerResource extends JsonResource
             'phone' => $this->phone,
             'phone_local' => Customer::formatLocalPhone($this->phone),
             'region_id' => $this->region_id,
+            'region_name' => $this->whenLoaded('region', fn (): ?string => $this->region?->name),
             'address' => $this->address,
             'current_balance' => $this->current_balance,
             'credit_limit' => $this->credit_limit,
-            'last_transaction_at' => $this->last_transaction_at?->toIso8601String(),
+            'last_transaction_at' => $this->last_transaction_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
         ];
     }
 }

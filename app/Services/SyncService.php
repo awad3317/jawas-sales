@@ -7,6 +7,7 @@ use App\Http\Requests\Distributor\StoreCustodyRequest;
 use App\Http\Requests\Distributor\StoreCustomerRequest;
 use App\Http\Requests\Distributor\StoreInvoiceRequest;
 use App\Http\Requests\Distributor\StorePaymentRequest;
+use App\Http\Requests\Distributor\UpdateCustomerRequest;
 use App\Models\Custody;
 use App\Models\Customer;
 use App\Models\Invoice;
@@ -38,6 +39,7 @@ class SyncService
      *     batch_uuid?: ?string,
      *     include_bootstrap?: bool|int|string|null,
      *     customers?: list<mixed>,
+     *     customer_updates?: list<mixed>,
      *     custodies?: list<mixed>,
      *     invoices?: list<mixed>,
      *     payments?: list<mixed>,
@@ -69,6 +71,7 @@ class SyncService
 
         $results = [
             'customers' => [],
+            'customer_updates' => [],
             'custodies' => [],
             'invoices' => [],
             'payments' => [],
@@ -93,6 +96,22 @@ class SyncService
 
             if ($itemResult['status'] === 'failed') {
                 $errorLog[] = ['entity_type' => 'customer', 'client_uuid' => $itemResult['client_uuid'], 'message' => $itemResult['message']];
+            }
+        }
+
+        // 1b. Process Offline Customer Profile Updates Immediately After Customers
+        foreach ($payload['customer_updates'] ?? [] as $rawItem) {
+            $summary['total']++;
+            $itemResult = $this->processCustomerUpdateItem($distributor, $rawItem, $customerUuidToId);
+            $results['customer_updates'][] = $itemResult;
+            $summary[$itemResult['status']]++;
+
+            if ($itemResult['status'] === 'failed') {
+                $errorLog[] = [
+                    'entity_type' => 'customer_update',
+                    'client_uuid' => $itemResult['update_uuid'] ?? $itemResult['client_uuid'],
+                    'message' => $itemResult['message'],
+                ];
             }
         }
 
@@ -165,7 +184,7 @@ class SyncService
             }
         }
 
-        $syncedAt = now();
+        $syncedAt = now('Asia/Aden');
 
         SyncBatch::query()->updateOrCreate(
             ['batch_uuid' => $batchUuid],
@@ -187,7 +206,7 @@ class SyncService
             'batch_uuid' => $batchUuid,
             'summary' => $summary,
             'results' => $results,
-            'synced_at' => $syncedAt->toIso8601String(),
+            'synced_at' => $syncedAt->copy()->setTimezone('Asia/Aden')->toIso8601String(),
         ];
 
         if ($includeBootstrap) {
@@ -260,6 +279,121 @@ class SyncService
     }
 
     /**
+     * @param  array<string, int>  $customerUuidToId
+     * @return array<string, mixed>
+     */
+    private function processCustomerUpdateItem(User $distributor, mixed $rawItem, array &$customerUuidToId): array
+    {
+        if (! is_array($rawItem)) {
+            $failed = $this->failedItem(null, 'صيغة بيانات تعديل البقالة غير صالحة.', ['customer_update' => ['صيغة بيانات تعديل البقالة غير صالحة.']]);
+            $failed['update_uuid'] = null;
+
+            return $failed;
+        }
+
+        $updateUuid = $this->extractUuid($rawItem['update_uuid'] ?? $rawItem['client_uuid'] ?? null);
+        if ($updateUuid === null || ! Str::isUuid($updateUuid)) {
+            $failed = $this->failedItem($updateUuid, 'صيغة معرف التعديل (update_uuid) غير صحيحة.', ['update_uuid' => ['صيغة معرف التعديل (update_uuid) غير صحيحة.']]);
+            $failed['update_uuid'] = $updateUuid;
+
+            return $failed;
+        }
+
+        $resolvedCustomerId = $this->resolveCustomerId($rawItem, $customerUuidToId);
+        if ($resolvedCustomerId === false || $resolvedCustomerId === null) {
+            $failed = $this->failedItem(
+                $updateUuid,
+                'تعذر العثور على البقالة المطلوبة للتعديل.',
+                ['customer_id' => ['تعذر العثور على البقالة المطلوبة للتعديل.']]
+            );
+            $failed['update_uuid'] = $updateUuid;
+
+            return $failed;
+        }
+
+        $customer = Customer::query()
+            ->where('is_active', true)
+            ->find($resolvedCustomerId);
+
+        if ($customer === null) {
+            $failed = $this->failedItem(
+                $updateUuid,
+                'البقالة المطلوبة للتعديل غير موجودة أو غير نشطة.',
+                ['customer_id' => ['البقالة المطلوبة للتعديل غير موجودة أو غير نشطة.']]
+            );
+            $failed['update_uuid'] = $updateUuid;
+
+            return $failed;
+        }
+
+        $normalized = $rawItem;
+
+        if (isset($normalized['name']) && is_string($normalized['name'])) {
+            $normalized['name'] = trim($normalized['name']);
+        }
+
+        if (array_key_exists('phone', $normalized)) {
+            $rawPhone = $normalized['phone'];
+            $normalized['phone'] = is_string($rawPhone) || is_numeric($rawPhone)
+                ? Customer::normalizeYemeniPhone((string) $rawPhone)
+                : $rawPhone;
+        }
+
+        if (array_key_exists('address', $normalized) && is_string($normalized['address'])) {
+            $trimmedAddress = trim($normalized['address']);
+            $normalized['address'] = $trimmedAddress !== '' ? $trimmedAddress : null;
+        }
+
+        $validator = Validator::make(
+            $normalized,
+            UpdateCustomerRequest::rulesFor((int) $customer->id),
+            UpdateCustomerRequest::validationMessages()
+        );
+
+        if ($validator->fails()) {
+            $errors = $validator->errors()->toArray();
+            $message = isset($errors['phone'][0]) && count($errors) === 1
+                ? $errors['phone'][0]
+                : ($validator->errors()->first() ?: 'بيانات تعديل البقالة غير صالحة.');
+
+            $failed = $this->failedItem($updateUuid, $message, $errors);
+            $failed['update_uuid'] = $updateUuid;
+
+            return $failed;
+        }
+
+        try {
+            $updatedCustomer = $this->customerService->update($distributor, $customer, $validator->validated());
+        } catch (DomainValidationException $e) {
+            $failed = $this->failedItem($updateUuid, $e->domainMessage, $e->errors());
+            $failed['update_uuid'] = $updateUuid;
+
+            return $failed;
+        } catch (Throwable) {
+            $failed = $this->failedItem(
+                $updateUuid,
+                'حدث خطأ أثناء مزامنة تعديل بيانات البقالة.',
+                ['customer_update' => ['حدث خطأ أثناء مزامنة تعديل بيانات البقالة.']]
+            );
+            $failed['update_uuid'] = $updateUuid;
+
+            return $failed;
+        }
+
+        return [
+            'update_uuid' => $updateUuid,
+            'client_uuid' => $updateUuid,
+            'status' => 'synced',
+            'server_id' => $updatedCustomer->id,
+            'name' => $updatedCustomer->name,
+            'phone' => $updatedCustomer->phone,
+            'phone_local' => Customer::formatLocalPhone($updatedCustomer->phone),
+            'region_id' => $updatedCustomer->region_id,
+            'address' => $updatedCustomer->address,
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function processCustodyItem(User $distributor, mixed $rawItem): array
@@ -301,7 +435,7 @@ class SyncService
         }
 
         if (empty($normalized['device_created_at'])) {
-            $normalized['device_created_at'] = now()->toIso8601String();
+            $normalized['device_created_at'] = now('Asia/Aden')->toIso8601String();
         }
 
         $formRequest = new StoreCustodyRequest;

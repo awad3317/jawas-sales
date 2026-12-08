@@ -224,8 +224,10 @@ class CustodyService
 
                 $paperTotal = round((float) $data['paper_invoice_total'], 2);
                 $isMatched = abs($calculatedTotal - $paperTotal) < 0.01;
-                $deviceCreatedAt = Carbon::parse($data['device_created_at']);
-                $now = now();
+                $deviceCreatedAt = $this->parseDeviceTimestamp(
+                    isset($data['device_created_at']) ? (string) $data['device_created_at'] : null
+                );
+                $now = now('Asia/Aden');
 
                 $custody = Custody::query()->create([
                     'client_uuid' => $clientUuid,
@@ -371,5 +373,19 @@ class CustodyService
             ->with(['product:id,name,small_unit_name,large_unit_name,units_per_carton'])
             ->orderBy('product_id')
             ->get();
+    }
+
+    private function parseDeviceTimestamp(?string $value): Carbon
+    {
+        if (blank($value)) {
+            return now('Asia/Aden');
+        }
+
+        $trimmed = trim($value);
+        $hasTimezone = (bool) preg_match('/(Z|[+-]\d{2}:?\d{2})$/i', $trimmed);
+
+        return $hasTimezone
+            ? Carbon::parse($trimmed)->setTimezone('Asia/Aden')
+            : Carbon::parse($trimmed, 'Asia/Aden');
     }
 }

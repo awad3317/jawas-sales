@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Distributor;
 use App\Classes\ApiResponseClass;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Distributor\StoreCustomerRequest;
+use App\Http\Requests\Distributor\UpdateCustomerRequest;
 use App\Http\Resources\Distributor\CustomerResource;
 use App\Models\Customer;
 use App\Models\User;
@@ -56,6 +57,27 @@ class CustomerController extends Controller
             new CustomerResource($result['customer']),
             $message,
             $statusCode
+        );
+    }
+
+    /**
+     * Update a customer's editable profile fields and record a before/after audit log.
+     */
+    public function update(UpdateCustomerRequest $request, Customer $customer): JsonResponse
+    {
+        if (! $customer->is_active) {
+            return ApiResponseClass::sendError('العميل المطلوب غير موجود أو غير نشط.', [], 404);
+        }
+
+        /** @var User $distributor */
+        $distributor = $request->user();
+
+        $updated = $this->customerService->update($distributor, $customer, $request->validated());
+
+        return ApiResponseClass::sendResponse(
+            new CustomerResource($updated),
+            'تم تحديث بيانات البقالة بنجاح.',
+            200
         );
     }
 

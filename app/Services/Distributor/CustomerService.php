@@ -2,10 +2,14 @@
 
 namespace App\Services\Distributor;
 
+use App\Exceptions\DomainValidationException;
+use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\Region;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class CustomerService
 {
@@ -55,8 +59,8 @@ class CustomerService
         }
 
         return $query
-            ->orderBy('name')
-            ->orderBy('id')
+            ->orderBy('name', 'asc')
+            ->orderBy('id', 'asc')
             ->get();
     }
 
@@ -86,9 +90,10 @@ class CustomerService
             ];
         }
 
-        $deviceCreatedAt = ! empty($data['device_created_at'])
-            ? Carbon::parse($data['device_created_at'])
-            : now();
+        $deviceCreatedAt = $this->parseDeviceTimestamp(
+            isset($data['device_created_at']) ? (string) $data['device_created_at'] : null
+        );
+        $now = now('Asia/Aden');
 
         $normalizedPhone = isset($data['phone'])
             ? Customer::normalizeYemeniPhone((string) $data['phone'])
@@ -110,12 +115,192 @@ class CustomerService
             'last_transaction_at' => null,
             'is_active' => true,
             'device_created_at' => $deviceCreatedAt,
-            'synced_at' => now(),
+            'synced_at' => $now,
         ]);
 
         return [
             'customer' => $customer,
             'created' => true,
         ];
+    }
+
+    /**
+     * Update editable customer profile fields atomically and record a detailed before/after audit log entry.
+     *
+     * @param  array{
+     *     name: string,
+     *     phone?: ?string,
+     *     region_id: int|string,
+     *     address?: ?string,
+     *     device_created_at?: ?string
+     * }  $data
+     */
+    public function update(User $distributor, Customer $customer, array $data): Customer
+    {
+        return DB::transaction(function () use ($distributor, $customer, $data): Customer {
+            /** @var Customer $lockedCustomer */
+            $lockedCustomer = Customer::query()
+                ->whereKey($customer->id)
+                ->with('region:id,name')
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $oldName = trim((string) $lockedCustomer->name);
+            $oldPhone = $lockedCustomer->phone !== null && trim((string) $lockedCustomer->phone) !== ''
+                ? (string) $lockedCustomer->phone
+                : null;
+            $oldPhoneLocal = Customer::formatLocalPhone($oldPhone);
+            $oldRegionId = (int) $lockedCustomer->region_id;
+            $oldRegionName = $lockedCustomer->region?->name;
+            $oldAddress = $lockedCustomer->address !== null && trim((string) $lockedCustomer->address) !== ''
+                ? trim((string) $lockedCustomer->address)
+                : null;
+
+            $newName = trim((string) $data['name']);
+            $newPhone = array_key_exists('phone', $data)
+                ? ($data['phone'] !== null && trim((string) $data['phone']) !== ''
+                    ? Customer::normalizeYemeniPhone((string) $data['phone'])
+                    : null)
+                : $oldPhone;
+
+            if ($newPhone !== null && $oldPhone !== $newPhone) {
+                $duplicateExists = Customer::query()
+                    ->where('phone', $newPhone)
+                    ->whereKeyNot($lockedCustomer->id)
+                    ->exists();
+
+                if ($duplicateExists) {
+                    throw DomainValidationException::withMessage(
+                        'phone',
+                        'رقم الهاتف مسجل مسبقاً لبقالة أخرى.'
+                    );
+                }
+            }
+
+            $newPhoneLocal = Customer::formatLocalPhone($newPhone);
+            $newRegionId = (int) $data['region_id'];
+            $newRegionName = $newRegionId === $oldRegionId
+                ? $oldRegionName
+                : Region::query()->whereKey($newRegionId)->value('name');
+
+            $newAddress = array_key_exists('address', $data)
+                ? ($data['address'] !== null && trim((string) $data['address']) !== ''
+                    ? trim((string) $data['address'])
+                    : null)
+                : $oldAddress;
+
+            $changes = [];
+            $oldAuditValues = [];
+            $newAuditValues = [];
+
+            if ($oldName !== $newName) {
+                $changes['name'] = [
+                    'label' => 'اسم البقالة',
+                    'old' => $oldName,
+                    'new' => $newName,
+                ];
+                $oldAuditValues['name'] = $oldName;
+                $newAuditValues['name'] = $newName;
+            }
+
+            if ($oldPhone !== $newPhone) {
+                $oldPhoneDisplay = $oldPhoneLocal ?? 'فارغ';
+                $newPhoneDisplay = $newPhoneLocal ?? 'فارغ';
+                $changes['phone'] = [
+                    'label' => 'رقم الهاتف',
+                    'old' => $oldPhoneDisplay,
+                    'new' => $newPhoneDisplay,
+                    'old_full' => $oldPhone,
+                    'new_full' => $newPhone,
+                ];
+                $oldAuditValues['phone'] = $oldPhoneDisplay;
+                $oldAuditValues['phone_full'] = $oldPhone;
+                $newAuditValues['phone'] = $newPhoneDisplay;
+                $newAuditValues['phone_full'] = $newPhone;
+            }
+
+            if ($oldRegionId !== $newRegionId) {
+                $oldRegionDisplay = $oldRegionName ?? 'فارغ';
+                $newRegionDisplay = $newRegionName ?? 'فارغ';
+                $changes['region_id'] = [
+                    'label' => 'المنطقة',
+                    'old' => $oldRegionDisplay,
+                    'new' => $newRegionDisplay,
+                    'old_id' => $oldRegionId,
+                    'new_id' => $newRegionId,
+                ];
+                $oldAuditValues['region'] = $oldRegionDisplay;
+                $oldAuditValues['region_id'] = $oldRegionId;
+                $newAuditValues['region'] = $newRegionDisplay;
+                $newAuditValues['region_id'] = $newRegionId;
+            }
+
+            if ($oldAddress !== $newAddress) {
+                $oldAddressDisplay = $oldAddress ?? 'فارغ';
+                $newAddressDisplay = $newAddress ?? 'فارغ';
+                $changes['address'] = [
+                    'label' => 'العنوان',
+                    'old' => $oldAddressDisplay,
+                    'new' => $newAddressDisplay,
+                ];
+                $oldAuditValues['address'] = $oldAddressDisplay;
+                $newAuditValues['address'] = $newAddressDisplay;
+            }
+
+            if ($changes === []) {
+                return $lockedCustomer->load('region');
+            }
+
+            $lockedCustomer->update([
+                'name' => $newName,
+                'phone' => $newPhone,
+                'region_id' => $newRegionId,
+                'address' => $newAddress,
+            ]);
+
+            $now = now('Asia/Aden');
+            $deviceCreatedAt = $this->parseDeviceTimestamp(
+                isset($data['device_created_at']) ? (string) $data['device_created_at'] : null
+            );
+
+            $summary = "تعديل بيانات البقالة ({$oldName}): ".implode(
+                ' | ',
+                array_map(
+                    fn (array $c): string => "{$c['label']} من [{$c['old']}] إلى [{$c['new']}]",
+                    $changes
+                )
+            );
+
+            AuditLog::query()->create([
+                'user_id' => $distributor->id,
+                'action' => 'customer_updated',
+                'entity_type' => 'Customer',
+                'entity_id' => $lockedCustomer->id,
+                'old_values' => $oldAuditValues,
+                'new_values' => array_merge($newAuditValues, [
+                    'changes' => $changes,
+                    'summary' => $summary,
+                ]),
+                'is_red_flag' => false,
+                'device_created_at' => $deviceCreatedAt,
+                'created_at' => $now,
+            ]);
+
+            return $lockedCustomer->fresh(['region']);
+        });
+    }
+
+    private function parseDeviceTimestamp(?string $value): Carbon
+    {
+        if (blank($value)) {
+            return now('Asia/Aden');
+        }
+
+        $trimmed = trim($value);
+        $hasTimezone = (bool) preg_match('/(Z|[+-]\d{2}:?\d{2})$/i', $trimmed);
+
+        return $hasTimezone
+            ? Carbon::parse($trimmed)->setTimezone('Asia/Aden')
+            : Carbon::parse($trimmed, 'Asia/Aden');
     }
 }

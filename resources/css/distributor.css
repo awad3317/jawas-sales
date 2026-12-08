@@ -106,7 +106,8 @@
     min-height: auto !important;
   }
 
-  .no-print {
+  .no-print,
+  .jawas-fab-stack {
     display: none !important;
   }
 

@@ -22,7 +22,7 @@ class CurrencyResource extends JsonResource
             'symbol' => $this->symbol,
             'is_base' => (bool) $this->is_base,
             'exchange_rate' => $this->exchange_rate,
-            'updated_at' => $this->updated_at?->toIso8601String(),
+            'updated_at' => $this->updated_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
         ];
     }
 }

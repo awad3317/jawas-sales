@@ -66,20 +66,26 @@
         <div
             x-cloak
             x-show="selectedStore"
-            class="flex items-center justify-between gap-2 text-[11px] text-emerald-100/90 px-0.5"
+            class="flex items-center justify-between gap-2 text-[11px] text-emerald-100/95 px-0.5"
         >
-            <div class="min-w-0 truncate">
-                <span x-text="selectedStoreMetaLabel"></span>
-                <span x-show="selectedStoreMetaLabel && selectedStorePhoneLocal"> • </span>
-                <span x-show="selectedStorePhoneLocal" dir="ltr" class="font-bold tabular-nums" x-text="selectedStorePhoneLocal"></span>
+            <div class="min-w-0 flex items-center gap-1 truncate">
+                <svg class="w-3.5 h-3.5 shrink-0 text-emerald-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6-5.686-6-10a6 6 0 1112 0c0 4.314-6 10-6 10z" />
+                    <circle cx="12" cy="11" r="2.2" />
+                </svg>
+                <span class="truncate">
+                    <span x-text="selectedStoreMetaLabel"></span>
+                    <span x-show="selectedStoreMetaLabel && selectedStorePhoneLocal"> • </span>
+                    <span x-show="selectedStorePhoneLocal" dir="ltr" class="font-bold tabular-nums" x-text="selectedStorePhoneLocal"></span>
+                </span>
             </div>
 
             <span
-                x-show="selectedStore && Number(selectedStore.current_balance || selectedStore.balance || 0) > 0"
-                class="px-2 py-0.5 rounded-md bg-danger/90 text-white text-[10px] font-extrabold tabular-nums shrink-0"
-            >
-                عليه <span x-text="formatMoney(selectedStore ? (selectedStore.current_balance || selectedStore.balance || 0) : 0)"></span> ر.ي
-            </span>
+                x-show="selectedStore"
+                class="px-2 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums shrink-0"
+                :class="$store.ui.balance.badgeClass(selectedStore ? (selectedStore.current_balance != null ? selectedStore.current_balance : (selectedStore.balance || 0)) : 0)"
+                x-text="$store.ui.balance.text(selectedStore ? (selectedStore.current_balance != null ? selectedStore.current_balance : (selectedStore.balance || 0)) : 0)"
+            ></span>
         </div>
     </header>
 

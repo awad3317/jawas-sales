@@ -43,11 +43,13 @@
      * Normalize a Yemeni phone string to 967XXXXXXXXX when 9 valid local digits exist.
      */
     function normalizeYemeniPhone(raw) {
-        var trimmed = toWesternDigits(raw).trim();
+        var trimmed = toWesternDigits(raw)
+            .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+            .trim();
         if (!trimmed) {
             return null;
         }
-        var cleaned = trimmed.replace(/[\s\-\+\(\)\.]+/g, '');
+        var cleaned = trimmed.replace(/[\s\-\u2010-\u2015\+\(\)\.]+/g, '');
         if (!cleaned) {
             return null;
         }
@@ -132,28 +134,25 @@
     }
 
     function nowTimestamp() {
-        var d = new Date();
-        var pad = function (n) {
-            return String(n).padStart(2, '0');
-        };
-
-        return (
-            d.getFullYear() + '-' +
-            pad(d.getMonth() + 1) + '-' +
-            pad(d.getDate()) + ' ' +
-            pad(d.getHours()) + ':' +
-            pad(d.getMinutes()) + ':' +
-            pad(d.getSeconds())
-        );
+        return new Date().toISOString();
     }
 
     function formatArabicTimeLabel(dateObj) {
         var d = dateObj || new Date();
-        var hours = d.getHours();
-        var mins = String(d.getMinutes()).padStart(2, '0');
-        var suffix = hours >= 12 ? 'م' : 'ص';
-        var h12 = hours % 12 || 12;
-        return h12 + ':' + mins + ' ' + suffix;
+        try {
+            return new Intl.DateTimeFormat('ar-YE', {
+                timeZone: 'Asia/Aden',
+                hour: 'numeric',
+                minute: '2-digit',
+                hour12: true
+            }).format(d);
+        } catch (err) {
+            var hours = d.getHours();
+            var mins = String(d.getMinutes()).padStart(2, '0');
+            var suffix = hours >= 12 ? 'م' : 'ص';
+            var h12 = hours % 12 || 12;
+            return h12 + ':' + mins + ' ' + suffix;
+        }
     }
 
     function getToken() {
@@ -434,6 +433,35 @@
                     } else {
                         snap.customers.unshift(res.data);
                     }
+                    if (typeof window.sortCustomersArabic === 'function') {
+                        snap.customers = window.sortCustomersArabic(snap.customers);
+                    }
+                    setBootstrap(snap);
+                }
+            }
+            return res;
+        });
+    }
+
+    function updateCustomer(customerId, customerPayload) {
+        return request('/customers/' + encodeURIComponent(String(customerId)), {
+            method: 'PUT',
+            body: customerPayload
+        }).then(function (res) {
+            if (res.ok && res.data) {
+                var snap = getBootstrap();
+                if (snap && Array.isArray(snap.customers)) {
+                    var idx = snap.customers.findIndex(function (c) {
+                        return Number(c.id) === Number(res.data.id) || (res.data.client_uuid && c.client_uuid === res.data.client_uuid);
+                    });
+                    if (idx >= 0) {
+                        snap.customers[idx] = res.data;
+                    } else {
+                        snap.customers.unshift(res.data);
+                    }
+                    if (typeof window.sortCustomersArabic === 'function') {
+                        snap.customers = window.sortCustomersArabic(snap.customers);
+                    }
                     setBootstrap(snap);
                 }
             }
@@ -534,6 +562,7 @@
         refreshBootstrap: refreshBootstrap,
         getCustomers: getCustomers,
         createCustomer: createCustomer,
+        updateCustomer: updateCustomer,
         getCustomerStatement: getCustomerStatement,
         getCustodies: getCustodies,
         createCustody: createCustody,

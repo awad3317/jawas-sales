@@ -19,6 +19,7 @@ Route::prefix('v1/distributor')->name('api.v1.distributor.')->group(function ():
 
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
         Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
+        Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
         Route::get('/customers/{customer}/statement', [CustomerController::class, 'statement'])->name('customers.statement');
 
         Route::get('/custodies', [CustodyController::class, 'index'])->name('custodies.index');

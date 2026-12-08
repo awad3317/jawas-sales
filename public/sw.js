@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jawas-distributor-pwa-v5';
+const CACHE_NAME = 'jawas-distributor-pwa-v6';
 
 const PRECACHE_URLS = [
   '/app',
@@ -11,6 +11,7 @@ const PRECACHE_URLS = [
   '/js/jawas-api.js',
   '/js/jawas-offline.js',
   '/assets/css/distributor.css',
+  '/assets/css/distributor-overrides.css',
   '/assets/js/alpine.min.js'
 ];
 

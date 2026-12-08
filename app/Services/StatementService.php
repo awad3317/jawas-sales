@@ -25,12 +25,12 @@ class StatementService
             ->where('customer_id', $customer->id);
 
         if (! empty($filters['from_date']) && is_string($filters['from_date'])) {
-            $from = Carbon::parse($filters['from_date'])->startOfDay();
+            $from = Carbon::parse($filters['from_date'], 'Asia/Aden')->startOfDay();
             $baseQuery->where('created_at', '>=', $from);
         }
 
         if (! empty($filters['to_date']) && is_string($filters['to_date'])) {
-            $to = Carbon::parse($filters['to_date'])->endOfDay();
+            $to = Carbon::parse($filters['to_date'], 'Asia/Aden')->endOfDay();
             $baseQuery->where('created_at', '<=', $to);
         }
 

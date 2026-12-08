@@ -26,7 +26,7 @@ class VanStockResource extends JsonResource
             'cartons' => $parts['cartons'],
             'packets' => $parts['packets'],
             'formatted' => $this->formatStock(),
-            'updated_at' => $this->updated_at?->toIso8601String(),
+            'updated_at' => $this->updated_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
         ];
     }
 }

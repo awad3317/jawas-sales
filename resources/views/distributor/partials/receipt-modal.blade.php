@@ -98,8 +98,8 @@
                             </div>
                             <div
                                 x-show="$store.ui.activeReceipt.customer_meta"
-                                class="text-[10px] font-semibold text-black/80 text-left mt-0.5"
-                                x-text="$store.ui.activeReceipt.customer_meta"
+                                class="receipt-muted text-[10px] font-semibold text-black/80 text-left mt-0.5"
+                                x-text="'📍 ' + $store.ui.activeReceipt.customer_meta"
                             ></div>
                         </div>
                     </div>
@@ -169,7 +169,7 @@
 
                                 <div
                                     x-show="$store.ui.activeReceipt.is_foreign_currency && Number($store.ui.activeReceipt.paid_amount_original) > 0"
-                                    class="rounded border border-black/50 px-2 py-1 text-[10px] font-bold space-y-0.5"
+                                    class="receipt-box rounded border border-black/50 px-2 py-1 text-[10px] font-bold space-y-0.5"
                                 >
                                     <div class="flex items-center justify-between">
                                         <span>المدفوع بالعملة:</span>
@@ -193,8 +193,8 @@
                                     x-show="$store.ui.activeReceipt.customer_balance !== null && $store.ui.activeReceipt.customer_balance !== undefined"
                                     class="flex items-center justify-between pt-1 border-t border-black font-extrabold"
                                 >
-                                    <span>إجمالي رصيد العميل الحالي:</span>
-                                    <span><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.customer_balance)"></span> ر.ي</span>
+                                    <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance).label"></span>
+                                    <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance).value"></span>
                                 </div>
                             </div>
                         </div>
@@ -203,7 +203,7 @@
                     {{-- VARIANT B: PAYMENT RECEIPT BODY --}}
                     <template x-if="$store.ui.activeReceipt.type === 'payment'">
                         <div class="py-2.5 border-b border-dashed border-black space-y-2 text-[11px] text-black">
-                            <div class="border-2 border-black rounded p-2 text-center space-y-0.5">
+                            <div class="receipt-box border-2 border-black rounded p-2 text-center space-y-0.5">
                                 <div class="text-[10px] font-bold">المبلغ المستلم</div>
                                 <div class="text-base font-extrabold">
                                     <span x-text="$store.ui.formatMoney($store.ui.activeReceipt.amount_original)"></span>
@@ -249,8 +249,8 @@
                                 x-show="$store.ui.activeReceipt.customer_balance !== null && $store.ui.activeReceipt.customer_balance !== undefined"
                                 class="flex items-center justify-between pt-1.5 border-t border-black font-extrabold text-xs"
                             >
-                                <span>الرصيد المتبقي على العميل:</span>
-                                <span><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.customer_balance)"></span> ر.ي</span>
+                                <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance).label"></span>
+                                <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance).value"></span>
                             </div>
                         </div>
                     </template>

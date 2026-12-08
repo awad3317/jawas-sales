@@ -7,10 +7,11 @@
     var MAX_PER_GROUP = 100;
     var ENTITY_PRIORITY = {
         customer: 1,
-        custody: 2,
-        invoice: 3,
-        payment: 4,
-        print: 5
+        customer_update: 2,
+        custody: 3,
+        invoice: 4,
+        payment: 5,
+        print: 6
     };
 
     var dbPromise = null;
@@ -472,6 +473,7 @@
 
             var groups = {
                 customers: [],
+                customer_updates: [],
                 custodies: [],
                 invoices: [],
                 payments: [],
@@ -480,6 +482,7 @@
 
             var keyMapping = {
                 customer: 'customers',
+                customer_update: 'customer_updates',
                 custody: 'custodies',
                 invoice: 'invoices',
                 payment: 'payments',
@@ -501,6 +504,7 @@
                 batch_uuid: window.JawasApi.generateUuid(),
                 include_bootstrap: true,
                 customers: groups.customers.map(function (r) { return r.payload; }),
+                customer_updates: groups.customer_updates.map(function (r) { return r.payload; }),
                 custodies: groups.custodies.map(function (r) { return r.payload; }),
                 invoices: groups.invoices.map(function (r) { return r.payload; }),
                 payments: groups.payments.map(function (r) { return r.payload; }),
@@ -525,7 +529,7 @@
                 var duplicateCount = 0;
                 var failedCount = 0;
 
-                ['customers', 'custodies', 'invoices', 'payments', 'prints'].forEach(function (groupName) {
+                ['customers', 'customer_updates', 'custodies', 'invoices', 'payments', 'prints'].forEach(function (groupName) {
                     var sentGroup = groups[groupName];
                     var resGroup = Array.isArray(results[groupName]) ? results[groupName] : [];
 
@@ -533,7 +537,8 @@
                         var outcome = resGroup[index];
                         if (!outcome && sentRecord.entity_type !== 'print') {
                             outcome = resGroup.find(function (r) {
-                                return r && String(r.client_uuid || '').toLowerCase() === String(sentRecord.client_uuid || '').toLowerCase();
+                                var rKey = String((r && (r.client_uuid || r.update_uuid)) || '').toLowerCase();
+                                return r && rKey !== '' && rKey === String(sentRecord.client_uuid || '').toLowerCase();
                             });
                         }
 

@@ -25,7 +25,7 @@ class DistributorProfileResource extends JsonResource
             'region_id' => $this->region_id,
             'region_name' => $this->whenLoaded('region', fn (): ?string => $this->region?->name),
             'device_id' => $this->device_id,
-            'last_synced_at' => $this->last_synced_at?->toIso8601String(),
+            'last_synced_at' => $this->last_synced_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
             'is_active' => (bool) $this->is_active,
         ];
     }

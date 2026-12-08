@@ -165,9 +165,9 @@
         </div>
     </div>
 
-    {{-- Horizontal Filter Pills (All, Has Debt, + Live Regions) --}}
-    <div class="px-4 py-3">
-        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+    {{-- Horizontal Filter Pills + Compact "+ بقالة جديدة" Action Button --}}
+    <div class="px-4 py-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 min-w-0">
             <button
                 type="button"
                 @click="selectAllFilter()"
@@ -202,10 +202,20 @@
                 ></button>
             </template>
         </div>
+
+        <button
+            type="button"
+            @click="$store.ui.openAddStore()"
+            class="jawas-add-store-pill shrink-0"
+            title="إضافة بقالة جديدة"
+            aria-label="إضافة بقالة جديدة"
+        >
+            + بقالة جديدة
+        </button>
     </div>
 
     {{-- Grocery Store List --}}
-    <main class="flex-1 px-4 pb-44 space-y-2.5">
+    <main class="flex-1 px-4 space-y-2.5 jawas-home-list">
         {{-- Live API + Offline Pending Customers --}}
         <template x-if="apiReady">
             <div class="space-y-2.5 pb-28">
@@ -248,10 +258,16 @@
                                         </span>
                                     </div>
 
-                                    <p class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                                        <span x-text="$store.ui.regionNameById(customer.region_id)"></span>
-                                        <span x-show="customer.address"> • <span x-text="customer.address"></span></span>
-                                    </p>
+                                    <div class="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center gap-1 min-w-0">
+                                        <svg class="w-3.5 h-3.5 shrink-0 text-primary dark:text-dark-success-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6-5.686-6-10a6 6 0 1112 0c0 4.314-6 10-6 10z" />
+                                            <circle cx="12" cy="11" r="2.2" />
+                                        </svg>
+                                        <span class="truncate">
+                                            <span x-text="$store.ui.regionNameById(customer.region_id)"></span>
+                                            <span x-show="customer.address && String(customer.address).trim() !== ''"> • <span x-text="customer.address"></span></span>
+                                        </span>
+                                    </div>
 
                                     <p
                                         x-show="$store.ui.localPhone(customer) !== ''"
@@ -264,17 +280,10 @@
 
                             <div class="text-left shrink-0 tabular-nums">
                                 <span
-                                    x-show="Number(customer.current_balance) > 0"
-                                    class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-extrabold bg-light-danger-bg dark:bg-dark-danger-bg text-light-danger-text dark:text-dark-danger-text"
-                                >
-                                    عليه <span class="mx-1" x-text="formatMoney(customer.current_balance)"></span> ر.ي
-                                </span>
-                                <span
-                                    x-show="Number(customer.current_balance) <= 0"
-                                    class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-extrabold bg-light-success-bg dark:bg-dark-success-bg text-light-success-text dark:text-dark-success-text"
-                                >
-                                    خالص 0 ر.ي
-                                </span>
+                                    class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-extrabold"
+                                    :class="$store.ui.balance.badgeClass(customer.current_balance)"
+                                    x-text="$store.ui.balance.text(customer.current_balance)"
+                                ></span>
                             </div>
                         </div>
                     </a>
@@ -293,47 +302,32 @@
         </div>
     </main>
 
-    {{-- Stacked Quick Action FABs (Quick Collect Payment | Quick POS Sale | Add New Store) --}}
-    <div class="fixed bottom-20 inset-x-0 max-w-[430px] mx-auto px-4 z-30 pointer-events-none flex justify-end">
-        <div class="flex flex-col items-center gap-2.5 pointer-events-auto">
-            {{-- Top FAB: Quick Payment Receipt --}}
-            <button
-                type="button"
-                @click="$store.ui.openPaymentModal()"
-                class="w-11 h-11 rounded-2xl bg-success text-on-success shadow-lg flex items-center justify-center hover:brightness-105 active:scale-95 transition"
-                title="سند قبض سريع"
-                aria-label="سند قبض سريع"
-            >
-                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
-                </svg>
-            </button>
+    {{-- Bottom-Left Floating Action Buttons (MAX 2: Quick POS Sale | Quick Payment Receipt) --}}
+    <div class="jawas-fab-stack">
+        {{-- Button 1 (Primary): Quick POS Sale (فاتورة بيع) --}}
+        <a
+            href="{{ route('distributor.pos') }}"
+            class="jawas-fab-btn jawas-fab-pos"
+            title="فاتورة بيع"
+            aria-label="فاتورة بيع"
+        >
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" />
+            </svg>
+        </a>
 
-            {{-- Middle FAB: Quick POS Sale --}}
-            <a
-                href="{{ route('distributor.pos') }}"
-                class="w-12 h-12 rounded-2xl bg-warning text-on-warning shadow-lg flex items-center justify-center hover:brightness-105 active:scale-95 transition"
-                title="بيع سريع"
-                aria-label="بيع سريع"
-            >
-                <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" />
-                </svg>
-            </a>
-
-            {{-- Bottom FAB: Add New Grocery Store --}}
-            <button
-                type="button"
-                @click="$store.ui.openAddStore()"
-                class="w-14 h-14 rounded-2xl bg-primary text-on-primary shadow-xl flex items-center justify-center hover:brightness-110 active:scale-95 transition"
-                title="إضافة بقالة جديدة"
-                aria-label="إضافة بقالة جديدة"
-            >
-                <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14" />
-                </svg>
-            </button>
-        </div>
+        {{-- Button 2 (Secondary): Quick Payment Receipt (سند قبض) --}}
+        <button
+            type="button"
+            @click="$store.ui.openPaymentModal()"
+            class="jawas-fab-btn jawas-fab-payment"
+            title="سند قبض"
+            aria-label="سند قبض"
+        >
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+            </svg>
+        </button>
     </div>
 
     {{-- Fixed Bottom KPI Summary Bar (100% Live Reactive Values from Alpine.store('ui')) --}}

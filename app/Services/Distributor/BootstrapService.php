@@ -20,7 +20,7 @@ class BootstrapService
      */
     public function buildBootstrapResource(User $distributor): BootstrapResource
     {
-        $now = now();
+        $now = now('Asia/Aden');
 
         $distributor->loadMissing(['region:id,name']);
 
@@ -58,7 +58,7 @@ class BootstrapService
 
         $latestRatesUpdatedAt = $currencies->max('updated_at');
         $ratesVersion = $latestRatesUpdatedAt instanceof CarbonInterface
-            ? $latestRatesUpdatedAt->toIso8601String()
+            ? $latestRatesUpdatedAt->copy()->setTimezone('Asia/Aden')->toIso8601String()
             : ($latestRatesUpdatedAt !== null ? (string) $latestRatesUpdatedAt : null);
 
         $regions = Region::query()
@@ -142,11 +142,12 @@ class BootstrapService
                 'last_transaction_at',
             ])
             ->where('is_active', true)
-            ->orderBy('id')
+            ->orderBy('name', 'asc')
+            ->orderBy('id', 'asc')
             ->get();
 
         return new BootstrapResource([
-            'server_time' => $now->toIso8601String(),
+            'server_time' => $now->copy()->setTimezone('Asia/Aden')->toIso8601String(),
             'rates_version' => $ratesVersion,
             'distributor' => $distributor,
             'settlement_cycle' => $openCycle,

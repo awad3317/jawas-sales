@@ -11,7 +11,7 @@
     {{-- Scrim (Hidden during @media print) --}}
     <div
         @click="$store.ui.closeReceiptModal()"
-        class="no-print fixed inset-0 bg-black/60 backdrop-blur-2xs"
+        class="no-print fixed inset-0 bg-black/60 jawas-sheet-backdrop"
     ></div>
 
     {{-- Modal Shell --}}

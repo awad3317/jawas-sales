@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="شركة جواس للتوزيع">
+  <defs>
+    <linearGradient id="jawasBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#065f46"/>
+      <stop offset="55%" stop-color="#064e3b"/>
+      <stop offset="100%" stop-color="#042f2e"/>
+    </linearGradient>
+    <linearGradient id="jawasGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <linearGradient id="jawasMint" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ecfdf5"/>
+      <stop offset="100%" stop-color="#d1fae5"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#jawasBg)"/>
+  <circle cx="388" cy="116" r="108" fill="#10b981" fill-opacity="0.14"/>
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="none" stroke="#34d399" stroke-opacity="0.24" stroke-width="4"/>
+  <!-- Stylized Distributor Ledgers / Storefront Awning Mark -->
+  <path d="M132 184 L380 184 L396 232 C396 250 381 264 363 264 C350 264 338 256 333 245 C327 256 315 264 301 264 C287 264 276 256 270 245 C264 256 252 264 238 264 C224 264 212 256 206 245 C200 256 189 264 175 264 C157 264 142 250 142 232 Z" fill="url(#jawasGold)"/>
+  <rect x="150" y="138" width="212" height="32" rx="16" fill="url(#jawasMint)"/>
+  <rect x="152" y="278" width="208" height="106" rx="22" fill="url(#jawasMint)"/>
+  <!-- Inner ledger & geometric J emblem -->
+  <path d="M276 298 L276 344 C276 359 265 370 250 370 L216 370 C205 370 198 363 198 353 C198 343 205 336 216 336 L242 336 L242 298 Z" fill="#065f46"/>
+  <circle cx="318" cy="316" r="14" fill="#d97706"/>
+  <rect x="184" y="304" width="38" height="12" rx="6" fill="#059669" fill-opacity="0.35"/>
+</svg>

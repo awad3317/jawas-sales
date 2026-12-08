@@ -16,7 +16,7 @@
         x-transition:leave-start="opacity-100"
         x-transition:leave-end="opacity-0"
         @click="$store.ui.addStoreOpen = false"
-        class="fixed inset-0 bg-black/50"
+        class="fixed inset-0 bg-black/50 jawas-sheet-backdrop"
     ></div>
 
     {{-- Bottom Sheet --}}
@@ -28,10 +28,10 @@
         x-transition:leave="transition ease-in duration-200 transform"
         x-transition:leave-start="translate-y-0"
         x-transition:leave-end="translate-y-full"
-        class="relative z-10 w-full max-w-[430px] max-h-[90vh] overflow-y-auto bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-2xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline px-5 pt-3 pb-6"
+        class="jawas-sheet-panel relative z-10 w-full max-w-[430px] max-h-[90vh] overflow-y-auto bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-2xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline px-5 pt-2 pb-6"
     >
         {{-- Drag Handle --}}
-        <div class="w-11 h-1.5 rounded-full bg-light-outline dark:bg-dark-outline mx-auto mb-4"></div>
+        <div class="jawas-drag-handle"></div>
 
         {{-- Sheet Header --}}
         <div class="flex items-start justify-between gap-3 mb-4">
@@ -110,6 +110,7 @@
                     <input
                         type="tel"
                         inputmode="numeric"
+                        pattern="[0-9]*"
                         maxlength="9"
                         dir="ltr"
                         x-model="$store.ui.newStore.phone_local"

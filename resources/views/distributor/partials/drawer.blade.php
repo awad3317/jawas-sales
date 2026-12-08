@@ -31,13 +31,11 @@
         class="fixed top-0 right-0 bottom-0 w-[316px] z-40 bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container shadow-2xl flex flex-col overflow-y-auto"
     >
         {{-- Top Rounded Header --}}
-        <div class="bg-brand-header text-on-brand-header rounded-b-xl p-4 pb-5 shadow-md">
+        <div class="jawas-safe-header bg-brand-header text-on-brand-header rounded-b-xl p-4 pb-5 shadow-md">
             <div class="flex items-start justify-between gap-3 mb-4">
                 <div class="flex items-center gap-3">
-                    <div class="w-11 h-11 rounded-xl bg-white text-brand-header flex items-center justify-center shadow-sm shrink-0">
-                        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9.5L4.5 4h15L21 9.5M3 9.5a2.5 2.5 0 005 0 2.5 2.5 0 005 0 2.5 2.5 0 005 0 2.5 2.5 0 003 0M5 12v8h14v-8M9 20v-5h6v5" />
-                        </svg>
+                    <div class="w-11 h-11 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center shadow-sm shrink-0 overflow-hidden">
+                        <img src="{{ asset('assets/icons/jawas-logo.svg') }}" alt="شعار شركة جواس" class="w-11 h-11 object-cover">
                     </div>
                     <div>
                         <h2 class="text-base font-bold leading-tight">شركة جواس</h2>
@@ -190,6 +188,44 @@
                         <span class="flex-1" x-text="$store.ui.syncing ? 'جاري تحديث البيانات...' : 'تحديث البيانات'">تحديث البيانات</span>
                     </button>
                 </nav>
+            </div>
+
+            <div
+                x-cloak
+                x-show="$store.ui.canInstallApp"
+                class="jawas-install-card space-y-2.5"
+            >
+                <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <img src="{{ asset('assets/icons/icon-192.png') }}" alt="جواس" class="w-9 h-9 rounded-xl shadow-xs shrink-0">
+                        <div class="min-w-0">
+                            <div class="text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface">
+                                ثبّت تطبيق جواس على جهازك
+                            </div>
+                            <div class="text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                تشغيل أسرع بملء الشاشة وبدون شريط المتصفح
+                            </div>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        @click="$store.ui.dismissInstallBanner()"
+                        class="w-6 h-6 rounded-lg bg-black/5 dark:bg-white/10 text-light-on-surface-variant dark:text-dark-on-surface-variant text-xs font-extrabold flex items-center justify-center shrink-0"
+                        aria-label="إخفاء"
+                    >
+                        ×
+                    </button>
+                </div>
+                <button
+                    type="button"
+                    @click="$store.ui.promptInstall()"
+                    class="jawas-tap w-full h-9 rounded-xl bg-primary text-on-primary text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs"
+                >
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+                    </svg>
+                    <span>تثبيت الآن</span>
+                </button>
             </div>
 
             <div class="border-t border-light-outline-variant dark:border-dark-outline"></div>

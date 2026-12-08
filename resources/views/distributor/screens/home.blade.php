@@ -10,14 +10,14 @@
     class="flex-1 flex flex-col min-h-screen"
 >
     {{-- Top App Bar --}}
-    <header class="sticky top-0 z-30 bg-brand-header text-on-brand-header px-4 py-3.5 shadow-md">
+    <header class="jawas-safe-header sticky top-0 z-30 bg-brand-header text-on-brand-header px-4 py-3.5 shadow-md">
         <div class="flex items-center justify-between gap-2.5">
             <div class="flex items-center gap-3 min-w-0">
                 {{-- Hamburger Button --}}
                 <button
                     type="button"
                     @click="$store.ui.drawerOpen = true"
-                    class="relative w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition shrink-0"
+                    class="jawas-tap relative w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition shrink-0"
                     aria-label="فتح القائمة الجانبية"
                 >
                     <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -33,13 +33,28 @@
                 </button>
 
                 <div class="min-w-0">
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <img src="{{ asset('assets/icons/jawas-logo.svg') }}" alt="جواس" class="w-5 h-5 rounded-md shadow-2xs shrink-0">
                         <h1 class="text-base font-extrabold leading-tight truncate" x-text="$store.ui.distributorName">
                             الموزع الميداني
                         </h1>
+                        <span
+                            class="jawas-status-pill"
+                            :class="!$store.ui.isOnline ? 'is-offline' : (($store.ui.pendingSyncCount > 0 || $store.ui.syncingOutbox) ? 'is-syncing' : 'is-online')"
+                        >
+                            <span
+                                class="jawas-status-dot"
+                                :class="!$store.ui.isOnline ? 'bg-red-400' : (($store.ui.pendingSyncCount > 0 || $store.ui.syncingOutbox) ? 'bg-amber-300 animate-pulse' : 'bg-emerald-300')"
+                            ></span>
+                            <span x-show="!$store.ui.isOnline">أوفلاين</span>
+                            <span x-cloak x-show="$store.ui.isOnline && ($store.ui.pendingSyncCount > 0 || $store.ui.syncingOutbox)">
+                                جاري المزامنة (<span class="tabular-nums" x-text="$store.ui.pendingSyncCount">0</span>)...
+                            </span>
+                            <span x-show="$store.ui.isOnline && $store.ui.pendingSyncCount === 0 && !$store.ui.syncingOutbox">متصل</span>
+                        </span>
                         <span class="sr-only">ريال يمني</span>
                     </div>
-                    <p class="text-[11px] text-emerald-100/85 truncate">
+                    <p class="text-[11px] text-emerald-100/85 truncate mt-0.5">
                         <span x-show="$store.ui.distributorRegionName" x-text="'خط ' + $store.ui.distributorRegionName + ' • '"></span>
                         <span>العملة الأساسية: ريال يمني</span>
                     </p>
@@ -103,7 +118,9 @@
         {{-- Expandable Search Input --}}
         <div x-cloak x-show="searchOpen" x-transition class="mt-3 relative">
             <input
-                type="text"
+                type="search"
+                inputmode="search"
+                enterkeyhint="search"
                 x-model="searchQuery"
                 @input="onSearchInput()"
                 placeholder="ابحث باسم البقالة أو الهاتف أو وصف المكان..."
@@ -215,21 +232,86 @@
     </div>
 
     {{-- Grocery Store List --}}
-    <main class="flex-1 px-4 space-y-2.5 jawas-home-list">
+    <main class="jawas-main-safe flex-1 px-4 space-y-2.5 jawas-home-list">
+        {{-- Compact 1-Tap PWA Install Prompt Banner (visible only when Chrome fires beforeinstallprompt) --}}
+        <div
+            x-cloak
+            x-show="$store.ui.canInstallApp"
+            class="jawas-install-card flex items-center justify-between gap-2.5 shadow-2xs"
+        >
+            <div class="flex items-center gap-2.5 min-w-0">
+                <img src="{{ asset('assets/icons/icon-192.png') }}" alt="جواس" class="w-9 h-9 rounded-xl shadow-2xs shrink-0">
+                <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface truncate">
+                        ثبّت تطبيق جواس كبرنامج مستقل
+                    </div>
+                    <div class="text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+                        أيقونة على الشاشة الرئيسية وعمل أسرع
+                    </div>
+                </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                    type="button"
+                    @click="$store.ui.promptInstall()"
+                    class="jawas-tap px-3 py-1.5 rounded-xl bg-primary text-on-primary text-xs font-extrabold shadow-2xs"
+                >
+                    تثبيت
+                </button>
+                <button
+                    type="button"
+                    @click="$store.ui.dismissInstallBanner()"
+                    class="w-7 h-7 rounded-lg bg-black/5 dark:bg-white/10 text-light-on-surface-variant dark:text-dark-on-surface-variant text-xs font-extrabold flex items-center justify-center"
+                    aria-label="إغلاق"
+                >
+                    ×
+                </button>
+            </div>
+        </div>
+
         {{-- Live API + Offline Pending Customers --}}
         <template x-if="apiReady">
             <div class="space-y-2.5 pb-28">
                 <div
                     x-show="filteredApiCustomers.length === 0 && !loadingCustomers"
-                    class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-6 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                    class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-6 text-center space-y-3 shadow-2xs"
                 >
-                    لا توجد بقالات مطابقة لخيارات البحث أو التصفية الحالية.
+                    <div class="w-12 h-12 mx-auto rounded-2xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center">
+                        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9.5L4.5 4h15L21 9.5M3 9.5a2.5 2.5 0 005 0 2.5 2.5 0 005 0 2.5 2.5 0 005 0 2.5 2.5 0 003 0M5 12v8h14v-8" />
+                        </svg>
+                    </div>
+                    <div class="space-y-1">
+                        <div class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface">
+                            لا توجد بقالات مطابقة حالياً
+                        </div>
+                        <p class="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            جرّب مسح خيارات البحث أو أضف بقالة جديدة إلى خط السير
+                        </p>
+                    </div>
+                    <div class="flex items-center justify-center gap-2 pt-1">
+                        <button
+                            type="button"
+                            x-show="searchQuery !== '' || selectedRegionId || hasDebtOnly"
+                            @click="searchQuery = ''; selectAllFilter()"
+                            class="jawas-tap px-3.5 py-2 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface"
+                        >
+                            عرض جميع البقالات
+                        </button>
+                        <button
+                            type="button"
+                            @click="$store.ui.openAddStore()"
+                            class="jawas-tap px-3.5 py-2 rounded-xl bg-primary text-on-primary text-xs font-extrabold shadow-2xs"
+                        >
+                            + إضافة بقالة جديدة
+                        </button>
+                    </div>
                 </div>
 
                 <template x-for="customer in filteredApiCustomers" :key="customer.id">
                     <a
                         :href="storeUrl(customer)"
-                        class="block rounded-xl bg-light-surface-container dark:bg-dark-surface-container border p-3.5 shadow-2xs hover:border-primary/50 active:scale-[0.995] transition"
+                        class="jawas-tap block rounded-xl bg-light-surface-container dark:bg-dark-surface-container border p-3.5 shadow-2xs hover:border-primary/50 transition"
                         :class="customer.pending_sync
                             ? 'border-warning/80'
                             : (customer.sync_failed ? 'border-danger/80' : 'border-light-outline-variant dark:border-dark-outline')"
@@ -295,10 +377,20 @@
         <div
             x-show="!apiReady"
             class="space-y-2.5 pb-28"
+            aria-hidden="true"
         >
-            <div class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-6 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                جاري تحميل دفتر البقالات والعملاء...
-            </div>
+            @for ($s = 0; $s < 4; $s++)
+                <div class="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-3.5 shadow-2xs flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 flex-1 min-w-0">
+                        <div class="w-10 h-10 rounded-xl jawas-skeleton shrink-0"></div>
+                        <div class="space-y-2 flex-1 min-w-0">
+                            <div class="h-3.5 w-32 jawas-skeleton"></div>
+                            <div class="h-2.5 w-44 jawas-skeleton"></div>
+                        </div>
+                    </div>
+                    <div class="h-6 w-20 rounded-lg jawas-skeleton shrink-0"></div>
+                </div>
+            @endfor
         </div>
     </main>
 
@@ -307,7 +399,8 @@
         {{-- Button 1 (Primary): Quick POS Sale (فاتورة بيع) --}}
         <a
             href="{{ route('distributor.pos') }}"
-            class="jawas-fab-btn jawas-fab-pos"
+            onclick="if(window.jawasHaptic){window.jawasHaptic(10);}"
+            class="jawas-fab-btn jawas-tap jawas-fab-pos"
             title="فاتورة بيع"
             aria-label="فاتورة بيع"
         >
@@ -319,8 +412,8 @@
         {{-- Button 2 (Secondary): Quick Payment Receipt (سند قبض) --}}
         <button
             type="button"
-            @click="$store.ui.openPaymentModal()"
-            class="jawas-fab-btn jawas-fab-payment"
+            @click="if(window.jawasHaptic){window.jawasHaptic(10);} $store.ui.openPaymentModal()"
+            class="jawas-fab-btn jawas-tap jawas-fab-payment"
             title="سند قبض"
             aria-label="سند قبض"
         >
@@ -331,7 +424,7 @@
     </div>
 
     {{-- Fixed Bottom KPI Summary Bar (100% Live Reactive Values from Alpine.store('ui')) --}}
-    <footer class="fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-brand-header text-on-brand-header px-3 py-2.5 border-t border-white/15 shadow-2xl">
+    <footer class="jawas-safe-footer fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-brand-header text-on-brand-header px-3 py-2.5 border-t border-white/15 shadow-2xl">
         <div class="grid grid-cols-3 divide-x divide-x-reverse divide-white/15 text-center tabular-nums">
             <div class="px-1">
                 <div class="text-[11px] text-emerald-100/85 font-medium">الكاش المتوقع</div>

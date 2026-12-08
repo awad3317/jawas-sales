@@ -10,7 +10,7 @@
     class="flex-1 flex flex-col min-h-screen"
 >
     {{-- Top Bar --}}
-    <header class="sticky top-0 z-30 bg-brand-header text-on-brand-header px-4 py-3.5 shadow-md">
+    <header class="jawas-safe-header sticky top-0 z-30 bg-brand-header text-on-brand-header px-4 py-3.5 shadow-md">
         <div class="flex items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
                 <a
@@ -225,22 +225,59 @@
                 </button>
             </template>
 
-            {{-- Loading Indicator --}}
+            {{-- Loading Skeleton --}}
             <div
                 x-cloak
                 x-show="loadingStatement && serverEntries.length === 0"
-                class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-6 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                class="space-y-2"
+                aria-hidden="true"
             >
-                جاري تحميل سجل الحركات من الخادم...
+                @for ($s = 0; $s < 4; $s++)
+                    <div class="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-3.5 flex items-center justify-between gap-3">
+                        <div class="space-y-2 flex-1 min-w-0">
+                            <div class="h-3.5 w-28 jawas-skeleton"></div>
+                            <div class="h-2.5 w-40 jawas-skeleton"></div>
+                        </div>
+                        <div class="h-6 w-20 rounded-lg jawas-skeleton shrink-0"></div>
+                    </div>
+                @endfor
             </div>
 
             {{-- Empty State --}}
             <div
                 x-cloak
                 x-show="!loadingStatement && serverEntries.length === 0 && pendingCustomerEntries.length === 0"
-                class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-6 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-6 text-center space-y-3 shadow-2xs"
             >
-                لا توجد حركات مالية مسجلة لهذا العميل حتى الآن.
+                <div class="w-12 h-12 mx-auto rounded-2xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center">
+                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5l-3-2-3 2-3-2-3 2V5a2 2 0 012-2h10a2 2 0 012 2v16z" />
+                    </svg>
+                </div>
+                <div class="space-y-1">
+                    <div class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface">
+                        لا توجد حركات مالية مسجلة حتى الآن
+                    </div>
+                    <p class="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        ابدأ بإصدار أول فاتورة بيع أو تسجيل سند قبض لهذا العميل
+                    </p>
+                </div>
+                <div class="flex items-center justify-center gap-2 pt-1">
+                    <button
+                        type="button"
+                        @click="openNewSaleForCustomer()"
+                        class="jawas-tap px-3.5 py-2 rounded-xl bg-light-danger-text text-white text-xs font-extrabold shadow-2xs"
+                    >
+                        + فاتورة بيع
+                    </button>
+                    <button
+                        type="button"
+                        @click="openPaymentForCustomer()"
+                        class="jawas-tap px-3.5 py-2 rounded-xl bg-primary text-on-primary text-xs font-extrabold shadow-2xs"
+                    >
+                        + تسجيل دفعة
+                    </button>
+                </div>
             </div>
 
             {{-- Live Chronological Server Ledger Entries --}}
@@ -249,7 +286,7 @@
                     type="button"
                     @click="openEntryReceipt(entry)"
                     :disabled="loadingEntryId === entry.id"
-                    class="w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline border-r-4 p-3.5 shadow-2xs flex items-center justify-between gap-3 hover:border-primary/50 active:scale-[0.995] transition disabled:opacity-60"
+                    class="jawas-tap w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline border-r-4 p-3.5 shadow-2xs flex items-center justify-between gap-3 hover:border-primary/50 transition disabled:opacity-60"
                     :class="Number(entry.debit) > 0 ? 'border-r-danger' : 'border-r-success'"
                 >
                     <div class="min-w-0 space-y-0.5">
@@ -301,12 +338,12 @@
     </main>
 
     {{-- Fixed Bottom Bar (2 Equal Action Buttons: New Sale | Collect Payment) --}}
-    <footer class="fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline-variant dark:border-dark-outline p-3 shadow-2xl">
+    <footer class="jawas-safe-footer fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline-variant dark:border-dark-outline p-3 shadow-2xl">
         <div class="grid grid-cols-2 gap-2.5">
             <button
                 type="button"
                 @click="openNewSaleForCustomer()"
-                class="h-12 rounded-xl bg-light-danger-text text-white text-sm font-extrabold flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 active:scale-[0.99] transition"
+                class="jawas-tap h-12 rounded-xl bg-light-danger-text text-white text-sm font-extrabold flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 transition"
             >
                 <span>عليه (فاتورة بيع)</span>
             </button>
@@ -314,7 +351,7 @@
             <button
                 type="button"
                 @click="openPaymentForCustomer()"
-                class="h-12 rounded-xl bg-primary text-on-primary text-sm font-extrabold flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 active:scale-[0.99] transition"
+                class="jawas-tap h-12 rounded-xl bg-primary text-on-primary text-sm font-extrabold flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 transition"
             >
                 <span>له (تسجيل دفعة)</span>
             </button>
@@ -338,7 +375,7 @@
             x-transition:leave-start="opacity-100"
             x-transition:leave-end="opacity-0"
             @click="editModalOpen = false"
-            class="fixed inset-0 bg-black/50"
+            class="fixed inset-0 bg-black/50 jawas-sheet-backdrop"
         ></div>
 
         <div
@@ -349,9 +386,9 @@
             x-transition:leave="transition ease-in duration-200 transform"
             x-transition:leave-start="translate-y-0"
             x-transition:leave-end="translate-y-full"
-            class="relative z-10 w-full max-w-[430px] max-h-[90vh] overflow-y-auto bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-2xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline px-5 pt-3 pb-6"
+            class="jawas-sheet-panel relative z-10 w-full max-w-[430px] max-h-[90vh] overflow-y-auto bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-2xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline px-5 pt-2 pb-6"
         >
-            <div class="w-11 h-1.5 rounded-full bg-light-outline dark:bg-dark-outline mx-auto mb-4"></div>
+            <div class="jawas-drag-handle"></div>
 
             <div class="flex items-start justify-between gap-3 mb-4">
                 <div class="flex items-center gap-3">
@@ -417,6 +454,7 @@
                         <input
                             type="tel"
                             inputmode="numeric"
+                            pattern="[0-9]*"
                             maxlength="9"
                             dir="ltr"
                             x-model="editForm.phone_local"

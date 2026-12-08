@@ -3,11 +3,17 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#064E3B">
+    <meta name="theme-color" content="#065f46">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="جواس للموزعين">
 
     <title>@yield('title', 'شركة جواس — نظام الموزعين')</title>
+
+    <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="32x32">
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('assets/icons/apple-touch-icon.png') }}">
 
     <script>
         (function () {
@@ -40,7 +46,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=7">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=8">
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
@@ -89,7 +95,7 @@
                     x-transition:leave-start="opacity-100"
                     x-transition:leave-end="opacity-0"
                     @click="$store.ui.outboxModalOpen = false"
-                    class="fixed inset-0 bg-black/50"
+                    class="fixed inset-0 bg-black/50 jawas-sheet-backdrop"
                 ></div>
 
                 <div
@@ -100,9 +106,9 @@
                     x-transition:leave="transition ease-in duration-200 transform"
                     x-transition:leave-start="translate-y-0"
                     x-transition:leave-end="translate-y-full"
-                    class="relative z-10 w-full max-w-[430px] max-h-[82vh] flex flex-col bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-2xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline px-5 pt-3 pb-6"
+                    class="jawas-sheet-panel relative z-10 w-full max-w-[430px] max-h-[82vh] flex flex-col bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-2xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline px-5 pt-2 pb-6"
                 >
-                    <div class="w-11 h-1.5 rounded-full bg-light-outline dark:bg-dark-outline mx-auto mb-3.5 shrink-0"></div>
+                    <div class="jawas-drag-handle"></div>
 
                     <div class="flex items-start justify-between gap-3 mb-3 shrink-0">
                         <div>
@@ -242,6 +248,14 @@
         }
 
         (function () {
+            window.jawasHaptic = function (ms) {
+                try {
+                    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                        navigator.vibrate(Number(ms) > 0 ? Number(ms) : 12);
+                    }
+                } catch (e) {}
+            };
+
             function formatMoney(value) {
                 var num = Number(value) || 0;
                 return num.toLocaleString('en-US', {
@@ -559,6 +573,21 @@
                     syncing: false,
                     syncingOutbox: false,
                     loggingOut: false,
+                    deferredInstallPrompt: null,
+                    installBannerDismissed: (function () {
+                        try {
+                            return localStorage.getItem('jawas_install_dismissed') === '1';
+                        } catch (e) {
+                            return false;
+                        }
+                    })(),
+                    isStandalone: (function () {
+                        try {
+                            return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+                        } catch (e) {
+                            return false;
+                        }
+                    })(),
                     lastSyncTime: window.JawasApi ? window.JawasApi.getLastSyncLabel() : 'الآن',
 
                     outboxItems: [],
@@ -602,6 +631,18 @@
                     init: function () {
                         var self = this;
 
+                        window.addEventListener('beforeinstallprompt', function (e) {
+                            e.preventDefault();
+                            self.deferredInstallPrompt = e;
+                        });
+
+                        window.addEventListener('appinstalled', function () {
+                            self.deferredInstallPrompt = null;
+                            self.isStandalone = true;
+                            window.jawasHaptic(18);
+                            self.notify('تم تثبيت تطبيق جواس على جهازك بنجاح ✓', 'success');
+                        });
+
                         window.addEventListener('online', function () {
                             self.isOnline = true;
                         });
@@ -628,8 +669,10 @@
                             var detail = (e && e.detail) || {};
                             var totalCleared = (Number(detail.synced) || 0) + (Number(detail.duplicate) || 0);
                             if (totalCleared > 0 && detail.failed > 0) {
+                                window.jawasHaptic(14);
                                 self.notify('تمت مزامنة ' + totalCleared + ' عملية، وتوجد ' + detail.failed + ' عملية تتطلب المراجعة.', 'warning');
                             } else if (totalCleared > 0) {
+                                window.jawasHaptic(14);
                                 self.notify('تمت مزامنة ' + totalCleared + ' عملية معلقة مع الخادم بنجاح ✓', 'success');
                             } else if (detail.failed > 0) {
                                 self.notify('توجد ' + detail.failed + ' عملية في صندوق المزامنة تتطلب المراجعة.', 'danger');
@@ -706,6 +749,36 @@
                         return this.outboxItems.filter(function (i) {
                             return i.status === 'failed';
                         }).length;
+                    },
+
+                    get pendingSyncCount() {
+                        return this.outboxTotalCount;
+                    },
+
+                    get canInstallApp() {
+                        return Boolean(this.deferredInstallPrompt) && !this.isStandalone && !this.installBannerDismissed;
+                    },
+
+                    promptInstall: function () {
+                        var self = this;
+                        if (!this.deferredInstallPrompt) {
+                            return;
+                        }
+                        window.jawasHaptic(12);
+                        var promptEvt = this.deferredInstallPrompt;
+                        promptEvt.prompt();
+                        promptEvt.userChoice.then(function (choice) {
+                            if (choice && choice.outcome === 'accepted') {
+                                self.deferredInstallPrompt = null;
+                            }
+                        }).catch(function () {});
+                    },
+
+                    dismissInstallBanner: function () {
+                        this.installBannerDismissed = true;
+                        try {
+                            localStorage.setItem('jawas_install_dismissed', '1');
+                        } catch (e) {}
                     },
 
                     get activeCurrencies() {
@@ -1307,6 +1380,7 @@
                         }
 
                         this.printingReceipt = true;
+                        window.jawasHaptic(10);
 
                         // Trigger isolated <iframe> print preview ONLY for #thermal-receipt-paper
                         try {
@@ -1492,6 +1566,7 @@
                                 });
                                 self.reloadOutbox();
                                 finalizePaymentModalReset();
+                                window.jawasHaptic(15);
                                 window.dispatchEvent(new CustomEvent('jawas:payment-saved', { detail: offlineReceipt }));
                                 self.openPaymentReceipt(offlineReceipt, targetCustomer);
 
@@ -1539,6 +1614,7 @@
                             });
 
                             finalizePaymentModalReset();
+                            window.jawasHaptic(15);
                             window.dispatchEvent(new CustomEvent('jawas:payment-saved', { detail: res.data }));
                             self.notify('تم إصدار سند القبض #' + res.data.receipt_number + ' بنجاح ✓', 'success');
                             self.openPaymentReceipt(res.data, targetCustomer);
@@ -1829,6 +1905,7 @@
                                 };
 
                                 self.reloadOutbox();
+                                window.jawasHaptic(15);
                                 window.dispatchEvent(new CustomEvent('jawas:customer-saved', { detail: optimisticCustomer }));
                                 resetAndCloseModal();
                                 self.notify('تم حفظ البقالة محلياً — ستتم المزامنة تلقائياً عند عودة الإنترنت', 'warning');
@@ -1856,6 +1933,7 @@
                                 return;
                             }
 
+                            window.jawasHaptic(15);
                             window.dispatchEvent(new CustomEvent('jawas:customer-saved', { detail: res.data }));
                             resetAndCloseModal();
                             self.notify(res.message || ('تمت إضافة "' + res.data.name + '" بنجاح ✓'), 'success');
@@ -2387,6 +2465,7 @@
                                     })
                                     .then(function () {
                                         self.submitting = false;
+                                        window.jawasHaptic(15);
                                         self.$store.ui.applyOptimisticCustodyStock(displayItems);
                                         self.$store.ui.reloadOutbox();
                                         self.lastSubmittedCustody = Object.assign(
@@ -2434,6 +2513,7 @@
                                     return;
                                 }
 
+                                window.jawasHaptic(15);
                                 self.lastSubmittedCustody = res.data;
 
                                 if (res.data && res.data.is_matched) {
@@ -3847,6 +3927,7 @@
                                         lines: effectLines
                                     });
                                     self.$store.ui.reloadOutbox();
+                                    window.jawasHaptic(15);
                                     self.resetCart();
                                     self.$store.ui.openInvoiceReceipt(offlineReceipt, targetStore);
 
@@ -3896,6 +3977,7 @@
                                 });
 
                                 self.resetCart();
+                                window.jawasHaptic(15);
                                 self.$store.ui.notify('تم إصدار الفاتورة #' + res.data.invoice_number + ' بنجاح ✓', 'success');
                                 self.$store.ui.openInvoiceReceipt(res.data, targetStore);
                                 self.$store.ui.refreshData(true);

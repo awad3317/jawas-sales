@@ -13,7 +13,7 @@
     class="flex-1 flex flex-col min-h-screen"
 >
     {{-- Top Bar: Customer Selection --}}
-    <header class="bg-brand-header text-on-brand-header px-4 py-3 shadow-sm space-y-2.5">
+    <header class="jawas-safe-header bg-brand-header text-on-brand-header px-4 py-3 shadow-sm space-y-2.5">
         <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2.5 min-w-0">
                 <a
@@ -94,7 +94,9 @@
         {{-- Search Input with One-Tap Clear (×) Button --}}
         <div class="relative w-full">
             <input
-                type="text"
+                type="search"
+                inputmode="search"
+                enterkeyhint="search"
                 x-model="searchQuery"
                 placeholder="ابحث باسم الصنف أو الرمز (SKU)..."
                 class="w-full h-10 pr-9 pl-9 rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline text-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/75 dark:placeholder:text-dark-on-surface-variant/75 focus:outline-none focus:border-primary"
@@ -429,7 +431,7 @@
     </main>
 
     {{-- Live Multi-Currency Sticky Bottom Checkout Panel --}}
-    <footer class="fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline dark:border-dark-outline px-3.5 py-2.5 shadow-2xl space-y-2 tabular-nums">
+    <footer class="jawas-safe-footer fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline dark:border-dark-outline px-3.5 py-2.5 shadow-2xl space-y-2 tabular-nums">
         {{-- Row 1: Net Cart Total + 3-Way Payment Mode (كاش / جزئي / آجل) --}}
         <div class="flex items-center justify-between gap-2">
             <div class="min-w-0">
@@ -553,7 +555,7 @@
             type="button"
             @click="submitInvoice()"
             :disabled="submitting || selectedItemsCount === 0 || hasAnyStockOverflow || exceedsGrandTotal"
-            class="w-full h-10 rounded-xl bg-primary text-on-primary text-sm font-extrabold shadow-sm hover:opacity-95 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-55"
+            class="jawas-tap w-full h-10 rounded-xl bg-primary text-on-primary text-sm font-extrabold shadow-sm hover:opacity-95 transition flex items-center justify-center gap-2 disabled:opacity-55"
         >
             <svg x-show="!submitting" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />

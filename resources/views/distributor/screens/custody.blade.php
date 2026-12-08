@@ -11,7 +11,7 @@
     class="flex-1 flex flex-col min-h-screen"
 >
     {{-- Top Bar + Segmented Tabs (New Custody vs Custody History) --}}
-    <header class="sticky top-0 z-30 bg-brand-header text-on-brand-header px-4 pt-3.5 pb-3 shadow-md space-y-3">
+    <header class="jawas-safe-header sticky top-0 z-30 bg-brand-header text-on-brand-header px-4 pt-3.5 pb-3 shadow-md space-y-3">
         <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-3 min-w-0">
                 <a
@@ -387,7 +387,7 @@
     {{-- Sticky Bottom Reconciliation & Submit Bar (Receive Tab) --}}
     <footer
         x-show="activeTab === 'receive'"
-        class="fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline dark:border-dark-outline px-4 py-3 shadow-2xl space-y-2.5"
+        class="jawas-safe-footer fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline dark:border-dark-outline px-4 py-3 shadow-2xl space-y-2.5"
     >
         <div class="flex items-center justify-between gap-2 tabular-nums">
             <div class="text-xs space-y-0.5">
@@ -422,7 +422,7 @@
             type="button"
             @click="submitCustody()"
             :disabled="submitting"
-            class="w-full h-11 rounded-xl bg-primary text-on-primary text-sm font-extrabold shadow-sm hover:opacity-95 active:scale-[0.99] transition disabled:opacity-60"
+            class="jawas-tap w-full h-11 rounded-xl bg-primary text-on-primary text-sm font-extrabold shadow-sm hover:opacity-95 transition disabled:opacity-60"
         >
             <span x-show="!submitting">اعتماد وقفل العهدة</span>
             <span x-cloak x-show="submitting">جاري رفع واعتماد العهدة...</span>

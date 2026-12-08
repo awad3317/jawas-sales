@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jawas-distributor-pwa-v7';
+const CACHE_NAME = 'jawas-distributor-pwa-v8';
 
 const PRECACHE_URLS = [
   '/app',
@@ -8,6 +8,13 @@ const PRECACHE_URLS = [
   '/app/custody',
   '/app/inventory',
   '/manifest.json',
+  '/favicon.ico',
+  '/favicon.svg',
+  '/assets/icons/jawas-logo.svg',
+  '/assets/icons/icon-192.png',
+  '/assets/icons/icon-512.png',
+  '/assets/icons/icon-maskable-512.png',
+  '/assets/icons/apple-touch-icon.png',
   '/js/jawas-api.js',
   '/js/jawas-offline.js',
   '/assets/css/distributor.css',
@@ -75,7 +82,8 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/assets/') ||
     url.pathname.startsWith('/js/') ||
     url.pathname === '/manifest.json' ||
-    url.pathname === '/favicon.ico';
+    url.pathname === '/favicon.ico' ||
+    url.pathname === '/favicon.svg';
 
   if (isStaticAsset) {
     event.respondWith(networkFirst(request, null));

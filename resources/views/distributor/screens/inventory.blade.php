@@ -10,7 +10,7 @@
     class="flex-1 flex flex-col min-h-screen"
 >
     {{-- Top Bar + Segmented Tabs --}}
-    <header class="sticky top-0 z-30 bg-brand-header text-on-brand-header px-4 pt-3.5 pb-3 shadow-md space-y-3">
+    <header class="jawas-safe-header sticky top-0 z-30 bg-brand-header text-on-brand-header px-4 pt-3.5 pb-3 shadow-md space-y-3">
         <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-3 min-w-0">
                 <a

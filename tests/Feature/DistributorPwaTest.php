@@ -37,8 +37,13 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=7', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=8', false)
             ->assertSee('assets/js/alpine.min.js', false)
+            ->assertSee('apple-touch-icon.png', false)
+            ->assertSee('jawasHaptic', false)
+            ->assertSee('jawas-status-pill', false)
+            ->assertSee('jawas-skeleton', false)
+            ->assertSee('promptInstall', false)
             ->assertDontSee('@vite', false)
             ->assertDontSee('قيد التجهيز')
             ->assertDontSee('85,000')
@@ -175,10 +180,45 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v7', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v8', $swContents);
+        $this->assertStringContainsString('/assets/icons/icon-192.png', $swContents);
+        $this->assertStringContainsString('/assets/icons/icon-512.png', $swContents);
+        $this->assertStringContainsString('/assets/icons/icon-maskable-512.png', $swContents);
+        $this->assertStringContainsString('/assets/icons/apple-touch-icon.png', $swContents);
         $this->assertStringContainsString('/assets/css/distributor-overrides.css', $swContents);
         $this->assertStringContainsString('/js/jawas-offline.js', $swContents);
         $this->assertStringContainsString('networkFirst', $swContents);
+
+        $iconFiles = [
+            public_path('assets/icons/icon-192.png') => [192, 192],
+            public_path('assets/icons/icon-512.png') => [512, 512],
+            public_path('assets/icons/icon-maskable-512.png') => [512, 512],
+            public_path('assets/icons/apple-touch-icon.png') => [180, 180],
+        ];
+        foreach ($iconFiles as $iconPath => [$expectedW, $expectedH]) {
+            $this->assertFileExists($iconPath);
+            $this->assertGreaterThan(0, filesize($iconPath));
+            $dim = @getimagesize($iconPath);
+            $this->assertIsArray($dim);
+            $this->assertSame($expectedW, $dim[0]);
+            $this->assertSame($expectedH, $dim[1]);
+        }
+        $this->assertFileExists(public_path('assets/icons/jawas-logo.svg'));
+        $this->assertFileExists(public_path('favicon.svg'));
+        $this->assertFileExists(public_path('favicon.ico'));
+        $this->assertGreaterThan(0, filesize(public_path('favicon.ico')));
+
+        $manifest = json_decode((string) file_get_contents(public_path('manifest.json')), true);
+        $this->assertIsArray($manifest);
+        $this->assertSame('/app', $manifest['id'] ?? null);
+        $this->assertSame('/app?source=pwa', $manifest['start_url'] ?? null);
+        $this->assertSame('standalone', $manifest['display'] ?? null);
+        $this->assertSame('rtl', $manifest['dir'] ?? null);
+        $this->assertSame('#065f46', $manifest['theme_color'] ?? null);
+        $this->assertCount(3, $manifest['icons'] ?? []);
+        $this->assertCount(2, $manifest['shortcuts'] ?? []);
+        $this->assertSame('/app/pos?source=shortcut', $manifest['shortcuts'][0]['url'] ?? null);
+        $this->assertSame('/app/custody?source=shortcut', $manifest['shortcuts'][1]['url'] ?? null);
 
         $offlineJs = (string) file_get_contents(public_path('js/jawas-offline.js'));
         $this->assertStringContainsString('syncBatch', $offlineJs);
@@ -195,6 +235,10 @@ class DistributorPwaTest extends TestCase
 
         $overrideCss = (string) file_get_contents(public_path('assets/css/distributor-overrides.css'));
         $this->assertStringContainsString('@media print', $overrideCss);
+        $this->assertStringContainsString('overscroll-behavior-y: contain', $overrideCss);
+        $this->assertStringContainsString('.jawas-sheet-panel', $overrideCss);
+        $this->assertStringContainsString('.jawas-skeleton', $overrideCss);
+        $this->assertStringContainsString('.jawas-tap', $overrideCss);
         $this->assertStringContainsString('.jawas-fab-stack', $overrideCss);
         $this->assertStringContainsString('.jawas-badge-credit', $overrideCss);
         $this->assertStringContainsString('.jawas-modal-actions', $overrideCss);
@@ -206,7 +250,10 @@ class DistributorPwaTest extends TestCase
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
-        $this->assertStringContainsString('?v=7', $layoutContents);
+        $this->assertStringContainsString('?v=8', $layoutContents);
+        $this->assertStringContainsString('jawasHaptic', $layoutContents);
+        $this->assertStringContainsString('beforeinstallprompt', $layoutContents);
+        $this->assertStringContainsString('apple-touch-icon.png', $layoutContents);
         $this->assertStringContainsString('border-bottom: 1px dashed #4b5563', $layoutContents);
         $this->assertStringNotContainsString('border-style: dashed !important', $layoutContents);
 
@@ -222,7 +269,14 @@ class DistributorPwaTest extends TestCase
         $this->assertStringContainsString('jawas-modal-actions', $paymentModal);
         $this->assertStringContainsString('jawas-modal-btn-primary', $paymentModal);
         $this->assertStringContainsString('jawas-modal-btn-secondary', $paymentModal);
+        $this->assertStringContainsString('jawas-sheet-panel', $paymentModal);
+        $this->assertStringContainsString('inputmode="decimal"', $paymentModal);
         $this->assertStringContainsString('jawas-bidi-ltr', $paymentModal);
         $this->assertStringContainsString('dir="ltr"', $paymentModal);
+
+        $posScreen = (string) file_get_contents(resource_path('views/distributor/screens/pos.blade.php'));
+        $this->assertStringContainsString('inputmode="search"', $posScreen);
+        $this->assertStringContainsString('inputmode="numeric"', $posScreen);
+        $this->assertStringContainsString('inputmode="decimal"', $posScreen);
     }
 }

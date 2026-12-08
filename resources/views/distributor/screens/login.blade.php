@@ -65,6 +65,8 @@
                     </label>
                     <input
                         type="tel"
+                        inputmode="numeric"
+                        pattern="[0-9]*"
                         dir="ltr"
                         x-model="phone"
                         :disabled="loading"

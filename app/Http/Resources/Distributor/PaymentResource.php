@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Http\Resources\Distributor;
+
+use App\Models\Payment;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * @mixin Payment
+ */
+class PaymentResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'client_uuid' => $this->client_uuid,
+            'receipt_number' => $this->receipt_number,
+            'distributor_id' => $this->distributor_id,
+            'customer_id' => $this->customer_id,
+            'customer_name' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->name),
+            'customer_balance' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->current_balance),
+            'settlement_cycle_id' => $this->settlement_cycle_id,
+            'invoice_id' => $this->invoice_id,
+            'invoice_number' => $this->whenLoaded('invoice', fn (): ?string => $this->invoice?->invoice_number),
+            'currency_code' => $this->currency_code,
+            'exchange_rate' => $this->exchange_rate,
+            'exchange_rate_snapshot' => $this->exchange_rate,
+            'amount_original' => $this->amount_original,
+            'amount' => $this->amount_original,
+            'amount_base' => $this->amount_base,
+            'base_amount' => $this->amount_base,
+            'note' => $this->note,
+            'notes' => $this->note,
+            'print_count' => (int) $this->print_count,
+            'device_created_at' => $this->device_created_at?->toIso8601String(),
+            'synced_at' => $this->synced_at?->toIso8601String(),
+            'created_at' => $this->created_at?->toIso8601String(),
+        ];
+    }
+}

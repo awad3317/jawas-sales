@@ -19,6 +19,7 @@ class Payment extends Model
         'amount_original',
         'amount_base',
         'note',
+        'print_count',
         'device_created_at',
         'synced_at',
     ];
@@ -32,6 +33,7 @@ class Payment extends Model
             'exchange_rate' => 'decimal:4',
             'amount_original' => 'decimal:2',
             'amount_base' => 'decimal:2',
+            'print_count' => 'integer',
             'device_created_at' => 'datetime',
             'synced_at' => 'datetime',
         ];

@@ -414,9 +414,14 @@ class DatabaseSeeder extends Seeder
                     'product_id' => $products['ulker']->id,
                     'unit_type' => 'carton',
                     'quantity' => 2,
+                    'cartons_qty' => 2,
+                    'small_units_qty' => 0,
                     'base_units_deducted' => 24,
                     'unit_price_snapshot' => '5800.00',
+                    'carton_price_snapshot' => '5800.00',
+                    'small_unit_price_snapshot' => '500.00',
                     'is_clearance' => false,
+                    'discount_amount_base' => '0.00',
                     'line_total_base' => '11600.00',
                 ]);
 
@@ -425,9 +430,14 @@ class DatabaseSeeder extends Seeder
                     'product_id' => $products['rani']->id,
                     'unit_type' => 'small',
                     'quantity' => 8,
+                    'cartons_qty' => 0,
+                    'small_units_qty' => 8,
                     'base_units_deducted' => 8,
                     'unit_price_snapshot' => '425.00',
+                    'carton_price_snapshot' => '4200.00',
+                    'small_unit_price_snapshot' => '425.00',
                     'is_clearance' => false,
+                    'discount_amount_base' => '0.00',
                     'line_total_base' => '3400.00',
                 ]);
 

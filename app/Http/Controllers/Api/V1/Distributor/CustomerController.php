@@ -6,14 +6,20 @@ use App\Classes\ApiResponseClass;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Distributor\StoreCustomerRequest;
 use App\Http\Resources\Distributor\CustomerResource;
+use App\Models\Customer;
 use App\Models\User;
 use App\Services\Distributor\CustomerService;
+use App\Services\StatementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
 class CustomerController extends Controller
 {
-    public function __construct(public CustomerService $customerService) {}
+    public function __construct(
+        public CustomerService $customerService,
+        public StatementService $statementService,
+    ) {}
 
     /**
      * Return active customers ordered by name with optional filters.
@@ -50,6 +56,50 @@ class CustomerController extends Controller
             new CustomerResource($result['customer']),
             $message,
             $statusCode
+        );
+    }
+
+    /**
+     * Return the immutable ledger account statement ("له / عليه") for a customer.
+     */
+    public function statement(Request $request, Customer $customer): JsonResponse
+    {
+        if (! $customer->is_active) {
+            return ApiResponseClass::sendError('العميل المطلوب غير موجود أو غير نشط.', [], 404);
+        }
+
+        $validator = Validator::make(
+            $request->only(['from_date', 'to_date', 'type', 'per_page', 'page']),
+            [
+                'from_date' => ['nullable', 'date'],
+                'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
+                'type' => ['nullable', 'string', 'in:invoice,payment,adjustment,debit,credit'],
+                'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
+                'page' => ['nullable', 'integer', 'min:1'],
+            ],
+            [
+                'from_date.date' => 'تاريخ البداية غير صالح.',
+                'to_date.date' => 'تاريخ النهاية غير صالح.',
+                'to_date.after_or_equal' => 'تاريخ النهاية يجب أن يكون مساوياً أو لاحقاً لتاريخ البداية.',
+                'type.in' => 'نوع الحركة المحدد غير صالح.',
+                'per_page.integer' => 'عدد السجلات لكل صفحة يجب أن يكون رقماً صحيحاً.',
+            ]
+        );
+
+        if ($validator->fails()) {
+            return ApiResponseClass::sendValidationError(
+                'بيانات التصفية غير صالحة.',
+                $validator->errors()->toArray(),
+                422
+            );
+        }
+
+        $statement = $this->statementService->getCustomerStatement($customer, $validator->validated());
+
+        return ApiResponseClass::sendResponse(
+            $statement,
+            'تم جلب كشف حساب العميل بنجاح.',
+            200
         );
     }
 }

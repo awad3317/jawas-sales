@@ -1,6 +1,7 @@
 <?php
 
 use App\Classes\ApiResponseClass;
+use App\Exceptions\DomainValidationException;
 use App\Http\Middleware\EnsureDistributor;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -40,6 +41,18 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request): bool => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $exceptions->render(function (DomainValidationException $e, Request $request) {
+            if ($request->is('api/*')) {
+                return ApiResponseClass::sendValidationError(
+                    $e->domainMessage,
+                    $e->errors(),
+                    $e->status
+                );
+            }
+
+            return null;
+        });
 
         $exceptions->render(function (ValidationException $e, Request $request) {
             if ($request->is('api/*')) {

@@ -45,25 +45,25 @@
         {{-- Scrollable Preview Viewport --}}
         <div class="thermal-scroll-viewport flex-1 overflow-y-auto p-3.5 bg-slate-200/80 dark:bg-slate-900/80">
             <template x-if="$store.ui.activeReceipt">
-                {{-- Pure Black-on-White 58mm/80mm Thermal Paper Container --}}
+                {{-- Official Black-on-White 58mm/80mm Thermal Paper Container (Zero Emojis) --}}
                 <div
                     id="thermal-receipt-paper"
                     dir="rtl"
-                    class="w-full max-w-[302px] mx-auto bg-white text-black rounded-lg shadow-sm border border-slate-300 px-3.5 py-4 text-xs leading-relaxed tabular-nums"
+                    class="tr-paper"
                 >
-                    {{-- Receipt Brand Header --}}
-                    <div class="text-center border-b-2 border-dashed border-black pb-2.5 space-y-0.5">
-                        <div class="text-base font-extrabold tracking-tight text-black">
+                    {{-- Official Receipt Brand Header --}}
+                    <div class="tr-header">
+                        <div class="tr-brand">
                             <span x-text="$store.ui.activeReceipt.type === 'payment' ? 'شركة جواس — سند قبض' : 'شركة جواس'"></span>
                         </div>
-                        <div class="text-[11px] font-bold text-black">
+                        <div class="tr-subtitle">
                             <span x-text="$store.ui.activeReceipt.type === 'payment' ? 'إيصال تحصيل مالي معتمد' : 'فاتورة مبيعات ميدانية'"></span>
                         </div>
 
                         {{-- Reprint Notice (Shown whenever print_count >= 1) --}}
                         <div
                             x-show="Number($store.ui.activeReceipt.print_count) >= 1"
-                            class="inline-block mt-1 px-2 py-0.5 border border-black rounded text-[10px] font-extrabold text-black"
+                            class="tr-reprint-badge"
                         >
                             نسخة معاد طباعتها (<span x-text="$store.ui.activeReceipt.print_count"></span>)
                         </div>
@@ -71,35 +71,35 @@
                         {{-- Offline Pending Reference Badge --}}
                         <div
                             x-show="$store.ui.activeReceipt.is_offline"
-                            class="inline-block mt-1 px-2 py-0.5 border border-dashed border-black rounded text-[10px] font-bold text-black"
+                            class="tr-reprint-badge"
                         >
                             إيصال محلي — بانتظار المزامنة
                         </div>
                     </div>
 
-                    {{-- Common Metadata Block --}}
-                    <div class="py-2.5 border-b border-dashed border-black space-y-1 text-[11px] text-black">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="font-bold" x-text="$store.ui.activeReceipt.type === 'payment' ? 'رقم السند:' : 'رقم الفاتورة:'"></span>
-                            <span dir="ltr" class="font-extrabold" x-text="$store.ui.activeReceipt.number"></span>
+                    {{-- Common Metadata & Customer Block --}}
+                    <div class="tr-section">
+                        <div class="tr-row">
+                            <span class="tr-label" x-text="$store.ui.activeReceipt.type === 'payment' ? 'رقم السند:' : 'رقم الفاتورة:'"></span>
+                            <span dir="ltr" class="tr-val" x-text="$store.ui.activeReceipt.number"></span>
                         </div>
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="font-bold">التاريخ:</span>
-                            <span class="font-semibold" x-text="$store.ui.activeReceipt.timestamp_label"></span>
+                        <div class="tr-row">
+                            <span class="tr-label">التاريخ:</span>
+                            <span class="tr-val" x-text="$store.ui.activeReceipt.timestamp_label"></span>
                         </div>
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="font-bold">الموزع:</span>
-                            <span class="font-bold" x-text="$store.ui.activeReceipt.distributor_name"></span>
+                        <div class="tr-row">
+                            <span class="tr-label">الموزع:</span>
+                            <span class="tr-val" x-text="$store.ui.activeReceipt.distributor_name"></span>
                         </div>
-                        <div class="pt-0.5 border-t border-dotted border-black/40">
-                            <div class="flex items-start justify-between gap-2">
-                                <span class="font-bold shrink-0" x-text="$store.ui.activeReceipt.type === 'payment' ? 'استلمنا من:' : 'العميل:'"></span>
-                                <span class="font-extrabold text-left" x-text="$store.ui.activeReceipt.customer_name"></span>
+                        <div class="tr-customer-block">
+                            <div class="tr-row">
+                                <span class="tr-label" x-text="$store.ui.activeReceipt.type === 'payment' ? 'استلمنا من:' : 'العميل:'"></span>
+                                <span class="tr-val" x-text="$store.ui.activeReceipt.customer_name"></span>
                             </div>
                             <div
                                 x-show="$store.ui.activeReceipt.customer_meta"
-                                class="receipt-muted text-[10px] font-semibold text-black/80 text-left mt-0.5"
-                                x-text="'📍 ' + $store.ui.activeReceipt.customer_meta"
+                                class="tr-customer-sub"
+                                x-text="$store.ui.activeReceipt.customer_meta"
                             ></div>
                         </div>
                     </div>
@@ -108,90 +108,91 @@
                     <template x-if="$store.ui.activeReceipt.type === 'invoice'">
                         <div>
                             {{-- Itemized Lines --}}
-                            <div class="py-2 border-b-2 border-dashed border-black space-y-2 text-black">
-                                <div class="flex items-center justify-between text-[10px] font-extrabold border-b border-black pb-1">
+                            <div class="tr-section">
+                                <div class="tr-items-head">
                                     <span>الصنف والكمية</span>
                                     <span>الإجمالي (ر.ي)</span>
                                 </div>
 
                                 <template x-for="(item, idx) in ($store.ui.activeReceipt.items || [])" :key="idx">
-                                    <div class="space-y-0.5 border-b border-dotted border-black/30 pb-1.5 last:border-b-0 last:pb-0">
-                                        <div class="flex items-start justify-between gap-2">
-                                            <span class="font-extrabold text-[11px] leading-snug" x-text="item.name"></span>
-                                            <span class="font-extrabold text-[11px] shrink-0" x-text="$store.ui.formatMoney(item.line_total)"></span>
-                                        </div>
-                                        <div class="flex items-center justify-between text-[10px] font-semibold text-black/85">
-                                            <span x-text="item.units_summary"></span>
-                                            <span x-text="item.price_detail"></span>
+                                    <div class="tr-item">
+                                        <div class="tr-item-top">
+                                            <span x-text="item.name"></span>
+                                            <span class="shrink-0"><span x-text="$store.ui.formatMoney(item.line_total)"></span> ر.ي</span>
                                         </div>
                                         <div
-                                            x-show="item.is_clearance"
-                                            class="text-[10px] font-extrabold text-black"
+                                            x-show="item.breakdown_text"
+                                            class="tr-item-breakdown"
+                                            x-text="item.breakdown_text"
+                                        ></div>
+                                        <div
+                                            x-show="Number(item.discount_amount) > 0"
+                                            class="tr-item-discount"
                                         >
-                                            * عرض تصفية على الكراتين (خصم: <span x-text="$store.ui.formatMoney(item.discount_amount)"></span> ر.ي)
+                                            خصم تصفية: −<span x-text="$store.ui.formatMoney(item.discount_amount)"></span> ر.ي
                                         </div>
                                     </div>
                                 </template>
                             </div>
 
                             {{-- Invoice Totals & Balances --}}
-                            <div class="py-2.5 border-b border-dashed border-black space-y-1 text-[11px] text-black">
+                            <div class="tr-totals">
                                 <div
                                     x-show="Number($store.ui.activeReceipt.discount_total_base) > 0"
-                                    class="flex items-center justify-between"
+                                    class="tr-row"
                                 >
                                     <span>الإجمالي قبل الخصم:</span>
-                                    <span class="font-bold"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.subtotal_base)"></span> ر.ي</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.subtotal_base)"></span> ر.ي</span>
                                 </div>
 
                                 <div
                                     x-show="Number($store.ui.activeReceipt.discount_total_base) > 0"
-                                    class="flex items-center justify-between"
+                                    class="tr-row"
                                 >
                                     <span>إجمالي خصم التصفية:</span>
-                                    <span class="font-bold">− <span x-text="$store.ui.formatMoney($store.ui.activeReceipt.discount_total_base)"></span> ر.ي</span>
+                                    <span class="tr-val">− <span x-text="$store.ui.formatMoney($store.ui.activeReceipt.discount_total_base)"></span> ر.ي</span>
                                 </div>
 
-                                <div class="flex items-center justify-between text-xs font-extrabold pt-0.5">
-                                    <span>صافي الفاتورة:</span>
-                                    <span><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.grand_total_base)"></span> ر.ي</span>
+                                <div class="tr-row">
+                                    <span class="tr-label">صافي الفاتورة:</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.grand_total_base)"></span> ر.ي</span>
                                 </div>
 
-                                <div class="flex items-center justify-between">
+                                <div class="tr-row">
                                     <span>طريقة الدفع:</span>
-                                    <span class="font-extrabold" x-text="$store.ui.activeReceipt.payment_type_label"></span>
+                                    <span class="tr-val" x-text="$store.ui.activeReceipt.payment_type_label"></span>
                                 </div>
 
-                                <div class="flex items-center justify-between">
+                                <div class="tr-row">
                                     <span>المدفوع (باليمني):</span>
-                                    <span class="font-extrabold"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.paid_amount_base)"></span> ر.ي</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.paid_amount_base)"></span> ر.ي</span>
                                 </div>
 
                                 <div
                                     x-show="$store.ui.activeReceipt.is_foreign_currency && Number($store.ui.activeReceipt.paid_amount_original) > 0"
-                                    class="receipt-box rounded border border-black/50 px-2 py-1 text-[10px] font-bold space-y-0.5"
+                                    class="tr-sub-box"
                                 >
-                                    <div class="flex items-center justify-between">
+                                    <div class="tr-row">
                                         <span>المدفوع بالعملة:</span>
-                                        <span>
+                                        <span class="tr-val">
                                             <span x-text="$store.ui.formatMoney($store.ui.activeReceipt.paid_amount_original)"></span>
                                             <span x-text="$store.ui.activeReceipt.currency_code"></span>
                                         </span>
                                     </div>
-                                    <div class="flex items-center justify-between">
+                                    <div class="tr-row">
                                         <span>سعر الصرف المعتمد:</span>
-                                        <span><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.exchange_rate)"></span> ر.ي</span>
+                                        <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.exchange_rate)"></span> ر.ي</span>
                                     </div>
                                 </div>
 
-                                <div class="flex items-center justify-between pt-0.5 border-t border-dotted border-black/40">
-                                    <span class="font-bold">المتبقي آجل بهذه الفاتورة:</span>
-                                    <span class="font-extrabold"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.remaining_credit_base)"></span> ر.ي</span>
+                                <div class="tr-row">
+                                    <span class="tr-label">المتبقي آجل بهذه الفاتورة:</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.remaining_credit_base)"></span> ر.ي</span>
                                 </div>
 
                                 <div
                                     x-show="$store.ui.activeReceipt.customer_balance !== null && $store.ui.activeReceipt.customer_balance !== undefined"
-                                    class="flex items-center justify-between pt-1 border-t border-black font-extrabold"
+                                    class="tr-grand-row"
                                 >
                                     <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance).label"></span>
                                     <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance).value"></span>
@@ -202,10 +203,10 @@
 
                     {{-- VARIANT B: PAYMENT RECEIPT BODY --}}
                     <template x-if="$store.ui.activeReceipt.type === 'payment'">
-                        <div class="py-2.5 border-b border-dashed border-black space-y-2 text-[11px] text-black">
-                            <div class="receipt-box border-2 border-black rounded p-2 text-center space-y-0.5">
-                                <div class="text-[10px] font-bold">المبلغ المستلم</div>
-                                <div class="text-base font-extrabold">
+                        <div class="tr-totals">
+                            <div class="tr-box">
+                                <div class="tr-muted" style="font-size: 10px; font-weight: 700;">المبلغ المستلم</div>
+                                <div style="font-size: 15px; font-weight: 800; margin-top: 2px;">
                                     <span x-text="$store.ui.formatMoney($store.ui.activeReceipt.amount_original)"></span>
                                     <span x-text="$store.ui.activeReceipt.is_foreign_currency ? $store.ui.activeReceipt.currency_code : 'ر.ي'"></span>
                                 </div>
@@ -213,41 +214,41 @@
 
                             <div
                                 x-show="$store.ui.activeReceipt.is_foreign_currency"
-                                class="space-y-1 border-b border-dotted border-black/40 pb-1.5"
+                                class="tr-section"
                             >
-                                <div class="flex items-center justify-between">
+                                <div class="tr-row">
                                     <span>العملة المستلمة:</span>
-                                    <span class="font-extrabold" x-text="$store.ui.activeReceipt.currency_code"></span>
+                                    <span class="tr-val" x-text="$store.ui.activeReceipt.currency_code"></span>
                                 </div>
-                                <div class="flex items-center justify-between">
+                                <div class="tr-row">
                                     <span>سعر الصرف المعتمد:</span>
-                                    <span class="font-bold"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.exchange_rate)"></span> ر.ي</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.exchange_rate)"></span> ر.ي</span>
                                 </div>
-                                <div class="flex items-center justify-between font-extrabold">
-                                    <span>المعادل المقيد بالريال اليمني:</span>
-                                    <span><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.amount_base)"></span> ر.ي</span>
+                                <div class="tr-row">
+                                    <span class="tr-label">المعادل المقيد بالريال اليمني:</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.amount_base)"></span> ر.ي</span>
                                 </div>
                             </div>
 
                             <div
                                 x-show="$store.ui.activeReceipt.invoice_number"
-                                class="flex items-center justify-between"
+                                class="tr-row"
                             >
                                 <span>مرتبط بالفاتورة:</span>
-                                <span dir="ltr" class="font-extrabold" x-text="$store.ui.activeReceipt.invoice_number"></span>
+                                <span dir="ltr" class="tr-val" x-text="$store.ui.activeReceipt.invoice_number"></span>
                             </div>
 
                             <div
                                 x-show="$store.ui.activeReceipt.note"
-                                class="pt-0.5"
+                                style="font-size: 11px; margin-top: 4px;"
                             >
-                                <span class="font-bold">البيان / ملاحظات:</span>
-                                <p class="font-semibold mt-0.5" x-text="$store.ui.activeReceipt.note"></p>
+                                <span class="tr-label">البيان / ملاحظات:</span>
+                                <p style="font-weight: 600; margin: 2px 0 0 0;" x-text="$store.ui.activeReceipt.note"></p>
                             </div>
 
                             <div
                                 x-show="$store.ui.activeReceipt.customer_balance !== null && $store.ui.activeReceipt.customer_balance !== undefined"
-                                class="flex items-center justify-between pt-1.5 border-t border-black font-extrabold text-xs"
+                                class="tr-grand-row"
                             >
                                 <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance).label"></span>
                                 <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance).value"></span>
@@ -255,10 +256,10 @@
                         </div>
                     </template>
 
-                    {{-- Thermal Footer --}}
-                    <div class="pt-2.5 text-center text-[10px] font-bold text-black space-y-0.5">
+                    {{-- Official Footer --}}
+                    <div class="tr-footer">
                         <div>شكراً لتعاملكم مع شركة جواس</div>
-                        <div class="text-[9px] font-semibold">يرجى الاحتفاظ بالإيصال للمراجعة والمطابقة</div>
+                        <div class="tr-footer-sub">يرجى الاحتفاظ بالإيصال للمراجعة والمطابقة</div>
                     </div>
                 </div>
             </template>

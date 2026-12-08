@@ -40,7 +40,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=6">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=7">
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
@@ -180,12 +180,12 @@
                         </template>
                     </div>
 
-                    <div class="flex items-center gap-2.5 shrink-0">
+                    <div class="jawas-modal-actions shrink-0">
                         <button
                             type="button"
                             @click="$store.ui.syncOutboxNow()"
                             :disabled="$store.ui.syncingOutbox || $store.ui.outboxPendingCount === 0 || !$store.ui.isOnline"
-                            class="w-[70%] h-11 rounded-xl bg-primary text-on-primary text-sm font-extrabold shadow-sm hover:opacity-95 transition disabled:opacity-50"
+                            class="jawas-modal-btn-primary bg-primary text-on-primary text-sm shadow-sm hover:opacity-95 transition disabled:opacity-50"
                         >
                             <span x-show="!$store.ui.syncingOutbox">مزامنة الدفعة الآن</span>
                             <span x-cloak x-show="$store.ui.syncingOutbox">جاري إرسال الدفعة...</span>
@@ -193,7 +193,7 @@
                         <button
                             type="button"
                             @click="$store.ui.outboxModalOpen = false"
-                            class="w-[30%] h-11 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-sm font-bold"
+                            class="jawas-modal-btn-secondary bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-sm"
                         >
                             إغلاق
                         </button>
@@ -427,63 +427,32 @@
                     '* { box-sizing: border-box; }',
                     'html, body { margin: 0; padding: 0; background: #ffffff; color: #000000; font-family: Tahoma, Arial, sans-serif; font-size: 12px; line-height: 1.5; direction: rtl; -webkit-print-color-adjust: exact; print-color-adjust: exact; }',
                     'body { padding: 4mm; }',
-                    '#thermal-receipt-paper { width: 100%; max-width: 76mm; margin: 0 auto; background: #ffffff; color: #000000; padding: 2mm 1mm; font-variant-numeric: tabular-nums; }',
-                    '.flex { display: flex; }',
-                    '.inline-block { display: inline-block; }',
-                    '.items-center { align-items: center; }',
-                    '.items-start { align-items: flex-start; }',
-                    '.justify-between { justify-content: space-between; }',
-                    '.gap-2 { gap: 6px; }',
-                    '.shrink-0 { flex-shrink: 0; }',
-                    '.text-center { text-align: center; }',
-                    '.text-left { text-align: left; }',
-                    '.text-right { text-align: right; }',
-                    '.font-extrabold { font-weight: 800; }',
-                    '.font-bold { font-weight: 700; }',
-                    '.font-semibold { font-weight: 600; }',
-                    '.text-base { font-size: 14px; }',
-                    '.text-xs { font-size: 12px; }',
-                    '.text-\\[11px\\] { font-size: 11px; }',
-                    '.text-\\[10px\\] { font-size: 10px; }',
-                    '.text-\\[9px\\] { font-size: 9px; }',
-                    '.leading-relaxed { line-height: 1.5; }',
-                    '.leading-snug { line-height: 1.35; }',
-                    '.tabular-nums { font-variant-numeric: tabular-nums; }',
-                    '.border { border: 1px solid #111827; }',
-                    '.border-2 { border: 2px solid #111827; }',
-                    '.border-t { border-top: 1px solid #111827; }',
-                    '.border-b { border-bottom: 1px solid #111827; }',
-                    '.border-b-2 { border-bottom: 2px solid #111827; }',
-                    '.border-dashed { border-style: dashed !important; }',
-                    '.border-dotted { border-style: dotted !important; }',
-                    '.border-black { border-color: #111827 !important; }',
-                    '.rounded { border-radius: 4px; }',
-                    '.receipt-box { background: #f9fafb; border: 1.5px solid #111827; padding: 6px; }',
-                    '.receipt-muted { color: #4b5563 !important; }',
-                    '.p-2 { padding: 6px; }',
-                    '.px-2 { padding-left: 6px; padding-right: 6px; }',
-                    '.px-3\\.5 { padding-left: 8px; padding-right: 8px; }',
-                    '.py-0\\.5 { padding-top: 2px; padding-bottom: 2px; }',
-                    '.py-1 { padding-top: 4px; padding-bottom: 4px; }',
-                    '.py-2 { padding-top: 6px; padding-bottom: 6px; }',
-                    '.py-2\\.5 { padding-top: 8px; padding-bottom: 8px; }',
-                    '.py-4 { padding-top: 10px; padding-bottom: 10px; }',
-                    '.pt-0\\.5 { padding-top: 2px; }',
-                    '.pt-1 { padding-top: 4px; }',
-                    '.pt-1\\.5 { padding-top: 5px; }',
-                    '.pt-2\\.5 { padding-top: 8px; }',
-                    '.pb-1 { padding-bottom: 4px; }',
-                    '.pb-1\\.5 { padding-bottom: 5px; }',
-                    '.pb-2 { padding-bottom: 6px; }',
-                    '.pb-2\\.5 { padding-bottom: 8px; }',
-                    '.mt-0\\.5 { margin-top: 2px; }',
-                    '.mt-1 { margin-top: 4px; }',
-                    '.space-y-0\\.5 > * + * { margin-top: 2px; }',
-                    '.space-y-1 > * + * { margin-top: 4px; }',
-                    '.space-y-1\\.5 > * + * { margin-top: 5px; }',
-                    '.space-y-2 > * + * { margin-top: 6px; }',
-                    '.last\\:border-b-0:last-child { border-bottom: 0; }',
-                    '.last\\:pb-0:last-child { padding-bottom: 0; }'
+                    'div, span, p { border: none; }',
+                    '#thermal-receipt-paper, .tr-paper { width: 100%; max-width: 76mm; margin: 0 auto; background: #ffffff; color: #111827; border: 1px solid #111827; padding: 10px 8px; font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums; direction: rtl; }',
+                    '.tr-header { border: none; border-bottom: 1px dashed #4b5563; padding-bottom: 10px; margin-bottom: 10px; text-align: center; }',
+                    '.tr-brand { font-size: 15px; font-weight: 800; color: #111827; }',
+                    '.tr-subtitle { font-size: 11px; font-weight: 700; color: #374151; margin-top: 2px; }',
+                    '.tr-reprint-badge { display: inline-block; margin-top: 6px; padding: 2px 8px; border: 1px solid #111827; border-radius: 4px; font-size: 10px; font-weight: 800; color: #111827; }',
+                    '.tr-section { border: none; border-bottom: 1px dashed #4b5563; padding-bottom: 8px; margin-bottom: 8px; }',
+                    '.tr-row { border: none; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 4px; font-size: 11px; }',
+                    '.tr-row:last-child { margin-bottom: 0; }',
+                    '.tr-label { font-weight: 700; flex-shrink: 0; color: #111827; }',
+                    '.tr-val { font-weight: 800; text-align: left; color: #111827; }',
+                    '.tr-customer-block { border: none; border-top: 1px solid #d1d5db; padding-top: 6px; margin-top: 6px; }',
+                    '.tr-customer-sub, .tr-muted { font-size: 10px; font-weight: 600; color: #4b5563; margin-top: 2px; text-align: right; line-height: 1.45; }',
+                    '.tr-items-head { border: none; border-bottom: 1px solid #111827; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 5px; margin-bottom: 6px; font-size: 10px; font-weight: 800; }',
+                    '.tr-item { border: none; border-bottom: 1px solid #d1d5db; padding-bottom: 6px; margin-bottom: 6px; }',
+                    '.tr-item:last-child { border-bottom: none; padding-bottom: 0; margin-bottom: 0; }',
+                    '.tr-item-top { border: none; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; font-size: 11px; font-weight: 800; }',
+                    '.tr-item-breakdown { font-size: 10px; font-weight: 600; color: #4b5563; margin-top: 2px; line-height: 1.45; }',
+                    '.tr-item-discount { font-size: 10px; font-weight: 700; color: #111827; margin-top: 2px; }',
+                    '.tr-totals { border: none; border-bottom: 1px dashed #4b5563; padding-bottom: 8px; margin-bottom: 8px; }',
+                    '.tr-grand-row { border: none; border-top: 1.5px solid #111827; padding-top: 6px; margin-top: 6px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; font-size: 12px; font-weight: 800; }',
+                    '.tr-box { background: #f9fafb; border: 1px solid #111827; border-radius: 4px; padding: 8px; margin-bottom: 8px; text-align: center; }',
+                    '.tr-sub-box { background: #f9fafb; border: 1px solid #4b5563; border-radius: 4px; padding: 5px 8px; margin: 5px 0; }',
+                    '.tr-footer { border: none; padding-top: 4px; text-align: center; font-size: 10px; font-weight: 700; }',
+                    '.tr-footer-sub { font-size: 9px; font-weight: 600; color: #4b5563; margin-top: 2px; }',
+                    '.shrink-0 { flex-shrink: 0; }'
                 ].join('\n');
 
                 doc.open();
@@ -1166,20 +1135,39 @@
                         if (!src) {
                             return '';
                         }
-                        var region = src.region || src.customer_region || (src.region_id ? this.regionNameById(src.region_id) : '');
+                        var regionId = src.region_id || (fallbackObj && fallbackObj.customer_region_id);
+                        var region = src.region || src.customer_region || (regionId ? this.regionNameById(regionId) : '');
                         var addr = src.address || src.customer_address || '';
-                        var ph = this.localPhone(src) || (src.customer_phone_local || '');
-                        var parts = [];
+                        var ph = this.localPhone(src) || (src.customer_phone_local || '') || (fallbackObj && fallbackObj.customer_phone_local) || '';
+
+                        var locParts = [];
                         if (region && region !== 'غير محدد') {
-                            parts.push(region);
+                            locParts.push(String(region).trim());
                         }
                         if (addr && String(addr).trim() !== '') {
-                            parts.push(String(addr).trim());
+                            locParts.push(String(addr).trim());
+                        }
+                        var locStr = locParts.join(' - ');
+
+                        var sections = [];
+                        if (locStr) {
+                            sections.push(locStr);
                         }
                         if (ph && String(ph).trim() !== '') {
-                            parts.push(String(ph).trim());
+                            sections.push(String(ph).trim());
                         }
-                        return parts.join(' • ');
+                        return sections.join(' | ');
+                    },
+
+                    formatReceiptItemBreakdown: function (cartons, smalls, largeName, smallName, cPrice, sPrice) {
+                        var parts = [];
+                        if (cartons > 0) {
+                            parts.push(cartons + ' ' + largeName + ' × ' + formatMoney(cPrice) + ' ر.ي');
+                        }
+                        if (smalls > 0) {
+                            parts.push(smalls + ' ' + smallName + ' × ' + formatMoney(sPrice) + ' ر.ي');
+                        }
+                        return parts.join(' + ');
                     },
 
                     openInvoiceReceipt: function (invoiceData, customerFallback) {
@@ -1193,28 +1181,46 @@
 
                         var mappedItems = (invoiceData.items || []).map(function (item) {
                             var prod = self.productById(item.product_id);
+                            var upc = Math.max(1, Number(item.units_per_carton || (prod && prod.units_per_carton) || 12));
                             var largeName = item.large_unit_name || (prod && prod.large_unit_name) || 'كرتون';
-                            var smallName = item.small_unit_name || (prod && prod.small_unit_name) || 'باكت';
+                            var smallName = item.small_unit_name || (prod && prod.small_unit_name) || 'حبة';
+
                             var cartons = Number(item.cartons_qty) || 0;
                             var smalls = Number(item.small_units_qty) || 0;
-                            var cPrice = Number(item.carton_price_snapshot != null ? item.carton_price_snapshot : item.carton_price) || 0;
-                            var sPrice = Number(item.small_unit_price_snapshot != null ? item.small_unit_price_snapshot : item.small_unit_price) || 0;
+                            if (cartons === 0 && smalls === 0) {
+                                var baseUnits = Number(item.base_units_qty != null ? item.base_units_qty : item.base_units_deducted) || 0;
+                                if (baseUnits > 0) {
+                                    cartons = Math.floor(baseUnits / upc);
+                                    smalls = baseUnits % upc;
+                                }
+                            }
 
-                            var unitParts = [];
-                            var priceParts = [];
-                            if (cartons > 0) {
-                                unitParts.push(cartons + ' ' + largeName);
-                                priceParts.push(formatMoney(cPrice) + '/' + largeName);
-                            }
-                            if (smalls > 0) {
-                                unitParts.push(smalls + ' ' + smallName);
-                                priceParts.push(formatMoney(sPrice) + '/' + smallName);
-                            }
+                            var cPrice = Number(
+                                (item.carton_price != null && Number(item.carton_price) > 0)
+                                    ? item.carton_price
+                                    : (Number(item.carton_price_snapshot) > 0
+                                        ? item.carton_price_snapshot
+                                        : (prod ? prod.carton_price : 0))
+                            ) || 0;
+
+                            var sPrice = Number(
+                                (item.small_unit_price != null && Number(item.small_unit_price) > 0)
+                                    ? item.small_unit_price
+                                    : (Number(item.small_unit_price_snapshot) > 0
+                                        ? item.small_unit_price_snapshot
+                                        : (prod ? prod.small_unit_price : 0))
+                            ) || 0;
+
+                            var breakdownText = self.formatReceiptItemBreakdown(cartons, smalls, largeName, smallName, cPrice, sPrice);
 
                             return {
                                 name: item.product_name || item.name || (prod && prod.name) || ('صنف #' + item.product_id),
-                                units_summary: unitParts.join(' + '),
-                                price_detail: priceParts.join(' • '),
+                                cartons_qty: cartons,
+                                small_units_qty: smalls,
+                                carton_price: cPrice,
+                                small_unit_price: sPrice,
+                                small_unit_name: smallName,
+                                breakdown_text: breakdownText,
                                 is_clearance: Boolean(item.is_clearance || item.clearance_discount_applied),
                                 discount_amount: Number(item.discount_amount_base != null ? item.discount_amount_base : item.discount_amount) || 0,
                                 line_total: Number(item.line_total_base != null ? item.line_total_base : item.line_total) || 0

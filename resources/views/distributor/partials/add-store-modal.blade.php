@@ -153,12 +153,12 @@
                 >
             </div>
 
-            {{-- Footer Buttons: 70% Primary | 30% Secondary --}}
-            <div class="flex items-center gap-2.5 pt-2">
+            {{-- Footer Buttons: Primary | Secondary --}}
+            <div class="jawas-modal-actions">
                 <button
                     type="submit"
                     :disabled="$store.ui.newStore.submitting"
-                    class="w-[70%] h-12 rounded-xl bg-primary text-on-primary text-sm font-bold shadow-sm hover:opacity-95 active:scale-[0.99] transition disabled:opacity-60"
+                    class="jawas-modal-btn-primary bg-primary text-on-primary text-sm shadow-sm hover:opacity-95 active:scale-[0.99] transition disabled:opacity-60"
                 >
                     <span x-show="!$store.ui.newStore.submitting">+ إضافة بقالة</span>
                     <span x-cloak x-show="$store.ui.newStore.submitting">جاري الحفظ...</span>
@@ -167,7 +167,7 @@
                     type="button"
                     @click="$store.ui.addStoreOpen = false"
                     :disabled="$store.ui.newStore.submitting"
-                    class="w-[30%] h-12 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-sm font-bold hover:opacity-90 transition disabled:opacity-60"
+                    class="jawas-modal-btn-secondary bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-sm hover:opacity-90 transition disabled:opacity-60"
                 >
                     إلغاء
                 </button>

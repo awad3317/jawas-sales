@@ -138,28 +138,264 @@
 }
 
 /* =====================================================================
-   Part 4: Dark Mode Receipt Lock + Form / Modal Input Contrast Rules
+   Part 1 & 4: Official Receipt Layout, Dark Mode Lock & Print Rules
    ===================================================================== */
-#thermal-receipt-paper {
+#thermal-receipt-paper,
+.tr-paper {
+    width: 100%;
+    max-width: 320px;
+    margin: 0 auto;
     background-color: #ffffff !important;
     color: #111827 !important;
-    border-color: #1f2937 !important;
+    border: 1px solid #111827 !important;
+    border-radius: 6px;
+    padding: 14px 12px !important;
+    font-size: 12px;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+    direction: rtl;
 }
 
-#thermal-receipt-paper * {
+#thermal-receipt-paper *,
+.tr-paper * {
     color: #111827 !important;
-    border-color: #374151 !important;
+    border-color: #374151;
 }
 
+#thermal-receipt-paper .tr-muted,
 #thermal-receipt-paper .receipt-muted,
-#thermal-receipt-paper .text-gray-500,
-#thermal-receipt-paper .text-slate-500 {
+#thermal-receipt-paper .tr-item-breakdown,
+#thermal-receipt-paper .tr-customer-sub,
+#thermal-receipt-paper .tr-footer-sub {
     color: #4b5563 !important;
 }
 
+.tr-header {
+    border: none !important;
+    border-bottom: 1px dashed #4b5563 !important;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+    text-align: center;
+}
+
+.tr-brand {
+    border: none !important;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+}
+
+.tr-subtitle {
+    border: none !important;
+    font-size: 11px;
+    font-weight: 700;
+    margin-top: 2px;
+}
+
+.tr-reprint-badge {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 2px 8px;
+    border: 1px solid #111827 !important;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+.tr-section {
+    border: none !important;
+    border-bottom: 1px dashed #4b5563 !important;
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+}
+
+.tr-row {
+    border: none !important;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 4px;
+    font-size: 11px;
+}
+
+.tr-row:last-child {
+    margin-bottom: 0;
+}
+
+.tr-label {
+    border: none !important;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.tr-val {
+    border: none !important;
+    font-weight: 800;
+    text-align: left;
+}
+
+.tr-customer-block {
+    border: none !important;
+    border-top: 1px solid #d1d5db !important;
+    padding-top: 6px;
+    margin-top: 6px;
+}
+
+.tr-customer-sub {
+    border: none !important;
+    font-size: 10px;
+    font-weight: 600;
+    margin-top: 2px;
+    text-align: right;
+    line-height: 1.45;
+}
+
+.tr-items-head {
+    border: none !important;
+    border-bottom: 1px solid #111827 !important;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 5px;
+    margin-bottom: 6px;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+.tr-item {
+    border: none !important;
+    border-bottom: 1px solid #d1d5db !important;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+}
+
+.tr-item:last-child {
+    border-bottom: none !important;
+    padding-bottom: 0;
+    margin-bottom: 0;
+}
+
+.tr-item-top {
+    border: none !important;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.tr-item-breakdown {
+    border: none !important;
+    font-size: 10px;
+    font-weight: 600;
+    margin-top: 2px;
+    line-height: 1.45;
+}
+
+.tr-item-discount {
+    border: none !important;
+    font-size: 10px;
+    font-weight: 700;
+    margin-top: 2px;
+}
+
+.tr-totals {
+    border: none !important;
+    border-bottom: 1px dashed #4b5563 !important;
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+}
+
+.tr-grand-row {
+    border: none !important;
+    border-top: 1.5px solid #111827 !important;
+    padding-top: 6px;
+    margin-top: 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.tr-box,
 #thermal-receipt-paper .receipt-box {
     background-color: #f9fafb !important;
-    border: 1.5px solid #111827 !important;
+    border: 1px solid #111827 !important;
+    border-radius: 4px;
+    padding: 8px;
+    margin-bottom: 8px;
+    text-align: center;
+}
+
+.tr-sub-box {
+    background-color: #f9fafb !important;
+    border: 1px solid #4b5563 !important;
+    border-radius: 4px;
+    padding: 5px 8px;
+    margin: 5px 0;
+}
+
+.tr-footer {
+    border: none !important;
+    padding-top: 4px;
+    text-align: center;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.tr-footer-sub {
+    border: none !important;
+    font-size: 9px;
+    font-weight: 600;
+    margin-top: 2px;
+}
+
+/* =====================================================================
+   Part 3: Consistent Modal Action Buttons & BiDi LTR Rate Isolation
+   ===================================================================== */
+.jawas-modal-actions {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: stretch !important;
+    gap: 12px !important;
+    width: 100% !important;
+    padding-top: 12px !important;
+}
+
+.jawas-modal-btn-primary {
+    flex: 2 1 0% !important;
+    min-height: 48px !important;
+    padding: 12px 16px !important;
+    border-radius: 14px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 8px !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+}
+
+.jawas-modal-btn-secondary {
+    flex: 1 1 0% !important;
+    min-height: 48px !important;
+    padding: 12px 16px !important;
+    border-radius: 14px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+}
+
+.jawas-bidi-ltr {
+    direction: ltr !important;
+    unicode-bidi: isolate !important;
+    display: inline-block !important;
 }
 
 /* Form Input, Select & Label Contrast in Light & Dark Mode */
@@ -207,7 +443,7 @@ html.dark select option {
 @media print {
     @page {
         size: 80mm auto;
-        margin: 2mm;
+        margin: 3mm;
     }
 
     html,
@@ -248,14 +484,15 @@ html.dark select option {
         margin: 0 !important;
     }
 
-    #thermal-receipt-paper {
+    #thermal-receipt-paper,
+    .tr-paper {
         width: 100% !important;
         max-width: 76mm !important;
         margin: 0 auto !important;
-        padding: 2mm 1.5mm !important;
+        padding: 10px 8px !important;
         background: #ffffff !important;
         color: #000000 !important;
-        border: 0 !important;
+        border: 1px solid #111827 !important;
         border-radius: 0 !important;
         box-shadow: none !important;
     }

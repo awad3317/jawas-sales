@@ -37,7 +37,7 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=6', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=7', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertDontSee('@vite', false)
             ->assertDontSee('قيد التجهيز')
@@ -175,7 +175,7 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v6', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v7', $swContents);
         $this->assertStringContainsString('/assets/css/distributor-overrides.css', $swContents);
         $this->assertStringContainsString('/js/jawas-offline.js', $swContents);
         $this->assertStringContainsString('networkFirst', $swContents);
@@ -197,9 +197,32 @@ class DistributorPwaTest extends TestCase
         $this->assertStringContainsString('@media print', $overrideCss);
         $this->assertStringContainsString('.jawas-fab-stack', $overrideCss);
         $this->assertStringContainsString('.jawas-badge-credit', $overrideCss);
+        $this->assertStringContainsString('.jawas-modal-actions', $overrideCss);
+        $this->assertStringContainsString('.jawas-modal-btn-primary', $overrideCss);
+        $this->assertStringContainsString('.jawas-modal-btn-secondary', $overrideCss);
+        $this->assertStringContainsString('.jawas-bidi-ltr', $overrideCss);
         $this->assertStringContainsString('#thermal-receipt-paper', $overrideCss);
+        $this->assertStringContainsString('.tr-paper', $overrideCss);
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
+        $this->assertStringContainsString('?v=7', $layoutContents);
+        $this->assertStringContainsString('border-bottom: 1px dashed #4b5563', $layoutContents);
+        $this->assertStringNotContainsString('border-style: dashed !important', $layoutContents);
+
+        $receiptModal = (string) file_get_contents(resource_path('views/distributor/partials/receipt-modal.blade.php'));
+        $this->assertStringNotContainsString('📍', $receiptModal);
+        $this->assertStringNotContainsString('📄', $receiptModal);
+        $this->assertStringNotContainsString('✅', $receiptModal);
+        $this->assertStringNotContainsString('🖨', $receiptModal);
+        $this->assertStringContainsString('class="tr-paper"', $receiptModal);
+        $this->assertStringContainsString('item.breakdown_text', $receiptModal);
+
+        $paymentModal = (string) file_get_contents(resource_path('views/distributor/partials/payment-modal.blade.php'));
+        $this->assertStringContainsString('jawas-modal-actions', $paymentModal);
+        $this->assertStringContainsString('jawas-modal-btn-primary', $paymentModal);
+        $this->assertStringContainsString('jawas-modal-btn-secondary', $paymentModal);
+        $this->assertStringContainsString('jawas-bidi-ltr', $paymentModal);
+        $this->assertStringContainsString('dir="ltr"', $paymentModal);
     }
 }

@@ -93,7 +93,7 @@
 @media print {
   @page {
     size: 80mm auto;
-    margin: 2mm;
+    margin: 3mm;
   }
 
   html,
@@ -134,14 +134,15 @@
     margin: 0 !important;
   }
 
-  #thermal-receipt-paper {
+  #thermal-receipt-paper,
+  .tr-paper {
     width: 100% !important;
     max-width: 76mm !important;
     margin: 0 auto !important;
-    padding: 2mm 1.5mm !important;
+    padding: 10px 8px !important;
     background: #ffffff !important;
     color: #000000 !important;
-    border: 0 !important;
+    border: 1px solid #111827 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
   }

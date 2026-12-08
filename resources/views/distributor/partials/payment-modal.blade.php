@@ -165,9 +165,8 @@
                 >
                     <div class="flex items-center justify-between">
                         <span>سعر الصرف المعتمد:</span>
-                        <span class="font-extrabold">
-                            1 <span x-text="$store.ui.paymentForm.currency_code"></span> =
-                            <span x-text="$store.ui.formatMoney($store.ui.paymentFormExchangeRate)"></span> ر.ي
+                        <span dir="ltr" class="jawas-bidi-ltr font-extrabold">
+                            1 <span x-text="$store.ui.paymentForm.currency_code"></span> = <span x-text="$store.ui.formatMoney($store.ui.paymentFormExchangeRate)"></span> ر.ي
                         </span>
                     </div>
                     <div class="flex items-center justify-between font-extrabold">
@@ -192,11 +191,11 @@
                 >
             </div>
 
-            <div class="flex items-center gap-2.5 pt-1">
+            <div class="jawas-modal-actions">
                 <button
                     type="submit"
                     :disabled="$store.ui.paymentForm.submitting"
-                    class="w-[72%] h-12 rounded-xl bg-primary text-on-primary text-sm font-extrabold shadow-sm hover:opacity-95 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-60"
+                    class="jawas-modal-btn-primary bg-primary text-on-primary text-sm shadow-sm hover:opacity-95 active:scale-[0.99] transition disabled:opacity-60"
                 >
                     <svg x-show="!$store.ui.paymentForm.submitting" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
@@ -209,7 +208,7 @@
                     type="button"
                     @click="$store.ui.paymentModalOpen = false"
                     :disabled="$store.ui.paymentForm.submitting"
-                    class="w-[28%] h-12 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-sm font-bold hover:opacity-90 transition disabled:opacity-60"
+                    class="jawas-modal-btn-secondary bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-sm hover:opacity-90 transition disabled:opacity-60"
                 >
                     إلغاء
                 </button>

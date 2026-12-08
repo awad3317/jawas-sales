@@ -735,7 +735,7 @@ class InvoiceService
     {
         return [
             'customer:id,client_uuid,name,phone,region_id,address,current_balance',
-            'items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton',
+            'items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,small_unit_price,carton_price',
             'payments',
         ];
     }

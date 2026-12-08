@@ -4,8 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\Invoice;
+use App\Models\InvoiceItem;
 use App\Models\Product;
 use App\Models\Region;
+use App\Models\SettlementCycle;
 use App\Models\User;
 use App\Models\VanStock;
 use Database\Seeders\DatabaseSeeder;
@@ -382,5 +385,149 @@ class DistributorFieldFeedbackFixesTest extends TestCase
         $this->assertSame('2026-12-08T14:31:00+03:00', $paymentUtcRes->json('data.device_created_at'));
         $this->assertStringEndsWith('+03:00', (string) $paymentUtcRes->json('data.created_at'));
         $this->assertStringEndsWith('+03:00', (string) $paymentUtcRes->json('data.synced_at'));
+    }
+
+    public function test_invoice_show_always_returns_cartons_small_units_and_unit_prices_including_legacy_fallbacks(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $distributor = User::query()->where('phone', '967770000002')->firstOrFail();
+        $token = $distributor->createToken('invoice-item-breakdown')->plainTextToken;
+
+        $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail(); // 5800 carton / 500 small / 12 upc
+        $rani = Product::query()->where('sku', 'JWS-JUC-001')->firstOrFail();  // 4200 carton / 400 small / 12 upc
+        $galaxy = Product::query()->where('sku', 'JWS-CHC-001')->firstOrFail(); // 6000 carton / 550 small / 12 upc
+
+        VanStock::query()->updateOrCreate(
+            ['distributor_id' => $distributor->id, 'product_id' => $ulker->id],
+            ['quantity_base_units' => 240, 'updated_at' => now()]
+        );
+        VanStock::query()->updateOrCreate(
+            ['distributor_id' => $distributor->id, 'product_id' => $rani->id],
+            ['quantity_base_units' => 240, 'updated_at' => now()]
+        );
+        VanStock::query()->updateOrCreate(
+            ['distributor_id' => $distributor->id, 'product_id' => $galaxy->id],
+            ['quantity_base_units' => 240, 'updated_at' => now()]
+        );
+
+        $customer = Customer::query()->where('client_uuid', '22222222-2222-4222-8222-222222222201')->firstOrFail();
+
+        // 1. Seeded INV-104 (2 cartons Ulker + 8 small Rani)
+        $seededInv = Invoice::query()->where('invoice_number', 'INV-104')->firstOrFail();
+        $seededRes = $this->withToken($token)->getJson("/api/v1/distributor/invoices/{$seededInv->id}");
+        $seededRes->assertOk()
+            ->assertJsonPath('data.items.0.cartons_qty', 2)
+            ->assertJsonPath('data.items.0.small_units_qty', 0)
+            ->assertJsonPath('data.items.0.carton_price', 5800)
+            ->assertJsonPath('data.items.0.small_unit_name', 'باكت')
+            ->assertJsonPath('data.items.1.cartons_qty', 0)
+            ->assertJsonPath('data.items.1.small_units_qty', 8)
+            ->assertJsonPath('data.items.1.small_unit_price', 425)
+            ->assertJsonPath('data.items.1.small_unit_name', 'باكت');
+
+        // 2. Live mixed-unit, carton-only, and small-unit-only invoice via POS API
+        $liveRes = $this->withToken($token)->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'paid_amount' => 0,
+            'currency_code' => 'YER',
+            'items' => [
+                ['product_id' => $galaxy->id, 'cartons_qty' => 5, 'small_units_qty' => 4],
+                ['product_id' => $ulker->id, 'cartons_qty' => 2, 'small_units_qty' => 0],
+                ['product_id' => $rani->id, 'cartons_qty' => 0, 'small_units_qty' => 6],
+            ],
+        ]);
+        $liveRes->assertStatus(201);
+        $liveId = (int) $liveRes->json('data.id');
+
+        $liveShow = $this->withToken($token)->getJson("/api/v1/distributor/invoices/{$liveId}");
+        $liveShow->assertOk();
+        $liveItems = collect($liveShow->json('data.items'))->keyBy('product_id');
+
+        $this->assertSame(5, $liveItems[$galaxy->id]['cartons_qty']);
+        $this->assertSame(4, $liveItems[$galaxy->id]['small_units_qty']);
+        $this->assertSame(6000, $liveItems[$galaxy->id]['carton_price']);
+        $this->assertSame(550, $liveItems[$galaxy->id]['small_unit_price']);
+        $this->assertSame('باكت', $liveItems[$galaxy->id]['small_unit_name']);
+
+        $this->assertSame(2, $liveItems[$ulker->id]['cartons_qty']);
+        $this->assertSame(0, $liveItems[$ulker->id]['small_units_qty']);
+
+        $this->assertSame(0, $liveItems[$rani->id]['cartons_qty']);
+        $this->assertSame(6, $liveItems[$rani->id]['small_units_qty']);
+
+        // 3. Legacy/unmigrated DB rows with cartons_qty=0 & small_units_qty=0 MUST fall back cleanly
+        $cycle = SettlementCycle::query()->where('distributor_id', $distributor->id)->where('status', 'open')->firstOrFail();
+        $legacyInv = Invoice::query()->create([
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_number' => 'INV-LEGACY-001',
+            'distributor_id' => $distributor->id,
+            'customer_id' => $customer->id,
+            'settlement_cycle_id' => $cycle->id,
+            'payment_type' => 'credit',
+            'currency_code' => 'YER',
+            'exchange_rate' => '1.0000',
+            'subtotal_base' => '23200.00',
+            'discount_total_base' => '0.00',
+            'grand_total_original' => '23200.00',
+            'grand_total_base' => '23200.00',
+            'paid_amount_original' => '0.00',
+            'paid_amount_base' => '0.00',
+            'remaining_credit_base' => '23200.00',
+            'print_count' => 0,
+            'reprint_count' => 0,
+            'device_created_at' => now(),
+            'synced_at' => now(),
+        ]);
+
+        // Legacy row A: base_units_deducted = 29 (2 cartons + 5 small), snapshot prices 0 -> fallback to base_units & product prices
+        InvoiceItem::query()->create([
+            'invoice_id' => $legacyInv->id,
+            'product_id' => $ulker->id,
+            'unit_type' => 'mixed',
+            'quantity' => 0,
+            'cartons_qty' => 0,
+            'small_units_qty' => 0,
+            'base_units_deducted' => 29,
+            'unit_price_snapshot' => '0.00',
+            'carton_price_snapshot' => '0.00',
+            'small_unit_price_snapshot' => '0.00',
+            'is_clearance' => false,
+            'discount_amount_base' => '0.00',
+            'line_total_base' => '14100.00',
+        ]);
+
+        // Legacy row B: quantity=0, base_units=0, snapshot prices 0, ONLY line_total_base = 8,400.00 (2 cartons * 4,200)
+        InvoiceItem::query()->create([
+            'invoice_id' => $legacyInv->id,
+            'product_id' => $rani->id,
+            'unit_type' => 'carton',
+            'quantity' => 0,
+            'cartons_qty' => 0,
+            'small_units_qty' => 0,
+            'base_units_deducted' => 0,
+            'unit_price_snapshot' => '0.00',
+            'carton_price_snapshot' => '0.00',
+            'small_unit_price_snapshot' => '0.00',
+            'is_clearance' => false,
+            'discount_amount_base' => '0.00',
+            'line_total_base' => '8400.00',
+        ]);
+
+        $legacyShow = $this->withToken($token)->getJson("/api/v1/distributor/invoices/{$legacyInv->id}");
+        $legacyShow->assertOk();
+        $legacyItems = collect($legacyShow->json('data.items'))->keyBy('product_id');
+
+        $this->assertSame(2, $legacyItems[$ulker->id]['cartons_qty']);
+        $this->assertSame(5, $legacyItems[$ulker->id]['small_units_qty']);
+        $this->assertSame(5800, $legacyItems[$ulker->id]['carton_price']);
+        $this->assertSame(500, $legacyItems[$ulker->id]['small_unit_price']);
+        $this->assertSame('باكت', $legacyItems[$ulker->id]['small_unit_name']);
+
+        $this->assertSame(2, $legacyItems[$rani->id]['cartons_qty']);
+        $this->assertSame(0, $legacyItems[$rani->id]['small_units_qty']);
+        $this->assertSame(4200, $legacyItems[$rani->id]['carton_price']);
+        $this->assertSame(400, $legacyItems[$rani->id]['small_unit_price']);
     }
 }

@@ -542,7 +542,7 @@
             </template>
             <template x-if="!exceedsGrandTotal && isForeignCurrency">
                 <div class="w-full flex items-center justify-between gap-2">
-                    <span>سعر الصرف: 1 <span x-text="currencyCode"></span> = <span x-text="formatMoney(selectedCurrencyRate)"></span> ر.ي</span>
+                    <span>سعر الصرف: <span dir="ltr" class="jawas-bidi-ltr">1 <span x-text="currencyCode"></span> = <span x-text="formatMoney(selectedCurrencyRate)"></span> ر.ي</span></span>
                     <span>المعادل: <span x-text="formatMoney(paidBaseAmount)">0</span> ر.ي</span>
                 </div>
             </template>

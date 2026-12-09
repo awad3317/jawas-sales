@@ -3,11 +3,14 @@
 namespace App\Services\Admin;
 
 use App\Http\Resources\Admin\AdminAuditLogResource;
+use App\Http\Resources\Admin\AdminCurrencyResource;
 use App\Http\Resources\Admin\AdminDistributorResource;
+use App\Http\Resources\Admin\AdminProductResource;
 use App\Http\Resources\Admin\AdminProfileResource;
 use App\Http\Resources\Admin\AdminRegionResource;
 use App\Http\Resources\Distributor\InvoiceItemResource;
 use App\Models\AuditLog;
+use App\Models\Category;
 use App\Models\Custody;
 use App\Models\Customer;
 use App\Models\Invoice;
@@ -24,6 +27,9 @@ class AdminBootstrapService
     public function __construct(
         public AdminRegionService $regionService,
         public AdminDistributorService $distributorService,
+        public AdminProductService $productService,
+        public AdminCurrencyService $currencyService,
+        public AdminCycleService $cycleService,
     ) {}
 
     /**
@@ -99,6 +105,15 @@ class AdminBootstrapService
         $longestOpenCycles = $this->buildLongestOpenCycles($now, $regions);
         $recentInvoices = $this->buildRecentInvoices($now);
 
+        $categories = Category::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get(['id', 'name']);
+        $products = $this->productService->listProducts();
+        $currencies = $this->currencyService->listCurrencies();
+        $settlementCycles = $this->cycleService->listBootstrapCycles();
+
         return [
             'admin' => (new AdminProfileResource($admin))->resolve(),
             'synced_at' => $now->copy()->setTimezone('Asia/Aden')->toIso8601String(),
@@ -124,6 +139,13 @@ class AdminBootstrapService
             ],
             'longest_open_cycles' => $longestOpenCycles,
             'recent_invoices' => $recentInvoices,
+            'categories' => $categories->map(static fn (Category $cat): array => [
+                'id' => (int) $cat->id,
+                'name' => (string) $cat->name,
+            ])->values()->all(),
+            'products' => AdminProductResource::collection($products)->resolve(),
+            'currencies' => AdminCurrencyResource::collection($currencies)->resolve(),
+            'settlement_cycles' => $settlementCycles,
             'regions' => AdminRegionResource::collection($regions)->resolve(),
             'distributors' => AdminDistributorResource::collection($distributors)->resolve(),
             'recent_activity' => AdminAuditLogResource::collection($recentActivity)->resolve(),

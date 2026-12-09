@@ -468,13 +468,22 @@
                             <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_sales_yer) + ' ر.ي'"></td>
                             <td class="py-3.5 px-4 font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_collections_yer) + ' ر.ي'"></td>
                             <td class="py-3.5 px-4 text-left whitespace-nowrap">
-                                <button
-                                    type="button"
-                                    @click="openDistributorFromCycle(cycle)"
-                                    class="admin-tap px-3 py-1.5 rounded-lg bg-[#EFF4FB] hover:bg-[#E2E8F0] dark:bg-[#313D4A] dark:hover:bg-[#3D4B5A] text-[#1C2434] dark:text-white text-[11px] font-extrabold transition"
-                                >
-                                    ملف الموزع
-                                </button>
+                                <div class="flex items-center justify-end gap-1.5">
+                                    <button
+                                        type="button"
+                                        @click="openCycleAuditModalById(cycle.cycle_id)"
+                                        class="admin-tap px-2.5 py-1.5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-[11px] font-extrabold transition"
+                                    >
+                                        مراجعة الدورة
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="openDistributorFromCycle(cycle)"
+                                        class="admin-tap px-2.5 py-1.5 rounded-lg bg-[#EFF4FB] hover:bg-[#E2E8F0] dark:bg-[#313D4A] dark:hover:bg-[#3D4B5A] text-[#1C2434] dark:text-white text-[11px] font-extrabold transition"
+                                    >
+                                        ملف الموزع
+                                    </button>
+                                </div>
                             </td>
                         </tr>
                     </template>
@@ -529,13 +538,22 @@
                         </div>
                     </div>
 
-                    <button
-                        type="button"
-                        @click="openDistributorFromCycle(cycle)"
-                        class="admin-tap w-full py-2 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#1C2434] dark:text-white text-xs font-extrabold text-center"
-                    >
-                        عرض ملف الموزع
-                    </button>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button
+                            type="button"
+                            @click="openCycleAuditModalById(cycle.cycle_id)"
+                            class="admin-tap py-2 rounded-lg bg-[#059669] text-white text-xs font-extrabold text-center"
+                        >
+                            مراجعة الدورة
+                        </button>
+                        <button
+                            type="button"
+                            @click="openDistributorFromCycle(cycle)"
+                            class="admin-tap py-2 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#1C2434] dark:text-white text-xs font-extrabold text-center"
+                        >
+                            عرض ملف الموزع
+                        </button>
+                    </div>
                 </div>
             </template>
         </div>

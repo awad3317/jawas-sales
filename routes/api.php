@@ -2,7 +2,10 @@
 
 use App\Http\Controllers\Api\V1\Admin\AdminAuthController;
 use App\Http\Controllers\Api\V1\Admin\AdminBootstrapController;
+use App\Http\Controllers\Api\V1\Admin\AdminCurrencyController;
+use App\Http\Controllers\Api\V1\Admin\AdminCycleController;
 use App\Http\Controllers\Api\V1\Admin\AdminDistributorController;
+use App\Http\Controllers\Api\V1\Admin\AdminProductController;
 use App\Http\Controllers\Api\V1\Admin\AdminRegionController;
 use App\Http\Controllers\Api\V1\Admin\AdminSyncController;
 use App\Http\Controllers\Api\V1\Distributor\AuthController;
@@ -62,6 +65,20 @@ Route::prefix('v1/admin')->name('api.v1.admin.')->group(function (): void {
         Route::patch('/distributors/{distributor}/toggle', [AdminDistributorController::class, 'toggle'])->name('distributors.toggle');
         Route::put('/distributors/{distributor}/regions', [AdminDistributorController::class, 'assignRegions'])->name('distributors.regions');
         Route::post('/distributors/{distributor}/reset-device', [AdminDistributorController::class, 'resetDevice'])->name('distributors.reset-device');
+
+        Route::get('/products', [AdminProductController::class, 'index'])->name('products.index');
+        Route::post('/products', [AdminProductController::class, 'store'])->name('products.store');
+        Route::put('/products/{product}', [AdminProductController::class, 'update'])->name('products.update');
+        Route::patch('/products/{product}/toggle', [AdminProductController::class, 'toggle'])->name('products.toggle');
+
+        Route::get('/currencies', [AdminCurrencyController::class, 'index'])->name('currencies.index');
+        Route::put('/currencies/{currency}', [AdminCurrencyController::class, 'update'])->name('currencies.update');
+
+        Route::get('/cycles', [AdminCycleController::class, 'index'])->name('cycles.index');
+        Route::post('/cycles/open', [AdminCycleController::class, 'open'])->name('cycles.open');
+        Route::get('/cycles/{cycle}', [AdminCycleController::class, 'show'])->name('cycles.show');
+        Route::post('/cycles/{cycle}/close', [AdminCycleController::class, 'close'])->name('cycles.close');
+        Route::get('/custodies/{custody}/photo', [AdminCycleController::class, 'custodyPhoto'])->name('custodies.photo');
 
         Route::post('/sync', [AdminSyncController::class, 'store'])->name('sync.store');
     });

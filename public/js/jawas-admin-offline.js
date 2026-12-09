@@ -105,6 +105,10 @@
             },
             longest_open_cycles: Array.isArray(snapshot.longest_open_cycles) ? snapshot.longest_open_cycles : [],
             recent_invoices: Array.isArray(snapshot.recent_invoices) ? snapshot.recent_invoices : [],
+            categories: Array.isArray(snapshot.categories) ? snapshot.categories : [],
+            products: Array.isArray(snapshot.products) ? snapshot.products : [],
+            currencies: Array.isArray(snapshot.currencies) ? snapshot.currencies : [],
+            settlement_cycles: Array.isArray(snapshot.settlement_cycles) ? snapshot.settlement_cycles : [],
             regions: Array.isArray(snapshot.regions) ? snapshot.regions : [],
             distributors: Array.isArray(snapshot.distributors) ? snapshot.distributors : [],
             recent_activity: Array.isArray(snapshot.recent_activity) ? snapshot.recent_activity : []

@@ -125,7 +125,21 @@
                             </td>
 
                             <td class="py-3.5 px-4">
-                                <div class="flex items-center justify-end gap-1.5">
+                                <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                                    <button
+                                        type="button"
+                                        x-show="dist.active_cycle && String(dist.active_cycle.id).indexOf('offline_') !== 0"
+                                        @click="openCycleAuditModalById(dist.active_cycle.id)"
+                                        class="admin-tap px-2.5 h-8 rounded-lg bg-[#059669] hover:bg-[#047857] text-white font-bold"
+                                    >الدورة النشطة</button>
+
+                                    <button
+                                        type="button"
+                                        x-show="!dist.active_cycle && dist.is_active && String(dist.id).indexOf('offline_') !== 0"
+                                        @click="openNewCycleModal(dist.id)"
+                                        class="admin-tap px-2.5 h-8 rounded-lg border border-emerald-300 dark:border-emerald-500/40 text-[#059669] dark:text-[#10B981] hover:bg-emerald-50 dark:hover:bg-emerald-500/10 font-bold"
+                                    >فتح دورة</button>
+
                                     <button
                                         type="button"
                                         @click="openEditDistributorModal(dist)"
@@ -216,7 +230,21 @@
                     </template>
                 </div>
 
-                <div class="pt-2.5 border-t border-[#E2E8F0] dark:border-[#2E3A47] grid grid-cols-3 gap-2">
+                <div class="pt-2.5 border-t border-[#E2E8F0] dark:border-[#2E3A47] grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <button
+                        type="button"
+                        x-show="dist.active_cycle && String(dist.active_cycle.id).indexOf('offline_') !== 0"
+                        @click="openCycleAuditModalById(dist.active_cycle.id)"
+                        class="admin-tap h-9 rounded-lg bg-[#059669] text-white text-[11px] font-bold"
+                    >الدورة النشطة</button>
+
+                    <button
+                        type="button"
+                        x-show="!dist.active_cycle && dist.is_active && String(dist.id).indexOf('offline_') !== 0"
+                        @click="openNewCycleModal(dist.id)"
+                        class="admin-tap h-9 rounded-lg border border-emerald-300 dark:border-emerald-500/40 text-[#059669] dark:text-[#10B981] text-[11px] font-bold"
+                    >فتح دورة</button>
+
                     <button
                         type="button"
                         @click="openEditDistributorModal(dist)"

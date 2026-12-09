@@ -63,6 +63,17 @@ class Currency extends Model
         return $this->belongsTo(User::class, 'updated_by');
     }
 
+    /**
+     * Resolve currency codes case-insensitively during route model binding.
+     */
+    public function resolveRouteBinding($value, $field = null): ?self
+    {
+        $column = $field ?? $this->getRouteKeyName();
+        $lookup = $column === 'code' ? strtoupper(trim((string) $value)) : $value;
+
+        return $this->where($column, $lookup)->first();
+    }
+
     public function exchangeRateLogs(): HasMany
     {
         return $this->hasMany(ExchangeRateLog::class, 'currency_code', 'code');

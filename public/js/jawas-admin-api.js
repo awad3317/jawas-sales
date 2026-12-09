@@ -333,6 +333,77 @@
             });
         },
 
+        fetchProducts: function () {
+            return request('GET', '/products');
+        },
+
+        createProduct: function (payload) {
+            return request('POST', '/products', payload);
+        },
+
+        updateProduct: function (productId, payload) {
+            return request('PUT', '/products/' + encodeURIComponent(String(productId)), payload);
+        },
+
+        toggleProduct: function (productId) {
+            return request('PATCH', '/products/' + encodeURIComponent(String(productId)) + '/toggle', {
+                device_created_at: nowAdenIso()
+            });
+        },
+
+        fetchCurrencies: function () {
+            return request('GET', '/currencies');
+        },
+
+        updateCurrency: function (currencyCode, payload) {
+            return request('PUT', '/currencies/' + encodeURIComponent(String(currencyCode)), payload);
+        },
+
+        fetchCycles: function (params) {
+            var q = [];
+            if (params && params.status) {
+                q.push('status=' + encodeURIComponent(String(params.status)));
+            }
+            if (params && params.distributor_id) {
+                q.push('distributor_id=' + encodeURIComponent(String(params.distributor_id)));
+            }
+            var suffix = q.length > 0 ? '?' + q.join('&') : '';
+            return request('GET', '/cycles' + suffix);
+        },
+
+        fetchCycleDetail: function (cycleId) {
+            return request('GET', '/cycles/' + encodeURIComponent(String(cycleId)));
+        },
+
+        openCycle: function (payload) {
+            return request('POST', '/cycles/open', payload);
+        },
+
+        closeCycle: function (cycleId, payload) {
+            return request('POST', '/cycles/' + encodeURIComponent(String(cycleId)) + '/close', payload);
+        },
+
+        fetchCustodyPhotoBlobUrl: function (custodyId) {
+            var headers = { 'Accept': 'image/*, application/json' };
+            var token = getToken();
+            if (token) {
+                headers['Authorization'] = 'Bearer ' + token;
+            }
+            return fetch(API_BASE + '/custodies/' + encodeURIComponent(String(custodyId)) + '/photo', {
+                method: 'GET',
+                headers: headers
+            }).then(function (response) {
+                if (!response.ok) {
+                    return { ok: false, status: response.status, message: 'صورة الفاتورة غير متوفرة حالياً.' };
+                }
+                return response.blob().then(function (blob) {
+                    return { ok: true, objectUrl: URL.createObjectURL(blob) };
+                });
+            }).catch(function () {
+                return { ok: false, isNetworkError: true, message: 'تعذر تحميل الصورة في وضع عدم الاتصال.' };
+            });
+        },
+
         syncBatch: function (operations, includeBootstrap) {
             return request('POST', '/sync', {
                 include_bootstrap: includeBootstrap !== false,

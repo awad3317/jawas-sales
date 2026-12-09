@@ -4,7 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\AdminSyncLog;
 use App\Models\AuditLog;
+use App\Models\Custody;
+use App\Models\Customer;
+use App\Models\Invoice;
+use App\Models\Payment;
 use App\Models\Region;
+use App\Models\SettlementCycle;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -105,6 +110,11 @@ class AdminPhase1ApiAndPwaTest extends TestCase
                         'unreviewed_alerts_count',
                         'recent_audit_logs_count',
                     ],
+                    'charts' => [
+                        'sales_vs_collections_7d',
+                        'debt_by_region',
+                    ],
+                    'longest_open_cycles',
                     'regions' => [
                         '*' => ['id', 'name', 'is_active', 'customers_count', 'distributors_count'],
                     ],
@@ -131,6 +141,149 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         $this->assertNotNull($ahmed);
         $this->assertTrue($ahmed['has_device_lock']);
         $this->assertNotEmpty($ahmed['assigned_regions']);
+
+        $this->assertCount(7, $response->json('data.charts.sales_vs_collections_7d'));
+    }
+
+    public function test_admin_bootstrap_analytics_charts_and_longest_open_cycles_sorting(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+        $token = $admin->createToken('admin-analytics')->plainTextToken;
+
+        $distributor2 = User::query()->where('phone', '967770000003')->firstOrFail();
+        $region = Region::query()->where('is_active', true)->firstOrFail();
+        $customer = Customer::query()->where('is_active', true)->firstOrFail();
+
+        $nowAden = now('Asia/Aden');
+
+        // Seed an older open cycle (6 days old -> severity = 'danger') on distributor2
+        $olderCycle = SettlementCycle::query()->create([
+            'distributor_id' => $distributor2->id,
+            'status' => 'open',
+            'opened_at' => $nowAden->copy()->subDays(6)->subHours(3),
+            'expected_cash' => '25000.00',
+        ]);
+
+        // Seed a closed cycle that must be excluded from longest_open_cycles
+        SettlementCycle::query()->create([
+            'distributor_id' => $distributor2->id,
+            'status' => 'closed',
+            'opened_at' => $nowAden->copy()->subDays(10),
+            'closed_at' => $nowAden->copy()->subDays(8),
+            'closed_by' => $admin->id,
+            'expected_cash' => '10000.00',
+            'received_cash' => '10000.00',
+            'cash_variance' => '0.00',
+        ]);
+
+        // Attach a custody, an older invoice (3 days ago), and a payment to verify cycle aggregates & 7-day chart
+        Custody::query()->create([
+            'client_uuid' => (string) Str::uuid(),
+            'distributor_id' => $distributor2->id,
+            'settlement_cycle_id' => $olderCycle->id,
+            'paper_invoice_number' => 'CUS-991',
+            'paper_invoice_total' => '50000.00',
+            'calculated_total' => '50000.00',
+            'paper_photo_path' => 'custodies/2026/12/test-cus-991.jpg',
+            'is_matched' => true,
+            'is_locked' => true,
+            'device_created_at' => $nowAden->copy()->subDays(6),
+            'synced_at' => $nowAden->copy()->subDays(6),
+        ]);
+
+        $threeDaysAgo = $nowAden->copy()->subDays(3)->setTime(14, 0);
+        $oldInvoice = new Invoice([
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_number' => 'INV-HIST-3D',
+            'distributor_id' => $distributor2->id,
+            'customer_id' => $customer->id,
+            'settlement_cycle_id' => $olderCycle->id,
+            'payment_type' => 'partial',
+            'currency_code' => 'YER',
+            'exchange_rate' => '1.0000',
+            'subtotal_base' => '42000.00',
+            'discount_total_base' => '0.00',
+            'grand_total_original' => '42000.00',
+            'grand_total_base' => '42000.00',
+            'paid_amount_original' => '12000.00',
+            'paid_amount_base' => '12000.00',
+            'remaining_credit_base' => '30000.00',
+            'reprint_count' => 0,
+            'device_created_at' => $threeDaysAgo,
+            'synced_at' => $threeDaysAgo,
+        ]);
+        $oldInvoice->created_at = $threeDaysAgo;
+        $oldInvoice->save();
+
+        $oldPayment = new Payment([
+            'client_uuid' => (string) Str::uuid(),
+            'receipt_number' => 'RCP-HIST-3D',
+            'distributor_id' => $distributor2->id,
+            'customer_id' => $customer->id,
+            'settlement_cycle_id' => $olderCycle->id,
+            'invoice_id' => $oldInvoice->id,
+            'currency_code' => 'YER',
+            'exchange_rate' => '1.0000',
+            'amount_original' => '12000.00',
+            'amount_base' => '12000.00',
+            'note' => 'تحصيل سابق قبل 3 أيام',
+            'device_created_at' => $threeDaysAgo,
+            'synced_at' => $threeDaysAgo,
+        ]);
+        $oldPayment->created_at = $threeDaysAgo;
+        $oldPayment->save();
+
+        // Update seeded open cycle #1 opened_at to 2 days ago (severity = 'warning')
+        SettlementCycle::query()
+            ->where('id', '!=', $olderCycle->id)
+            ->where('status', 'open')
+            ->update(['opened_at' => $nowAden->copy()->subDays(2)->subHours(1)]);
+
+        $res = $this->withToken($token)
+            ->getJson('/api/v1/admin/bootstrap')
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        // 1. 7-Day chronological Sales vs. Collections chart
+        $sales7d = $res->json('data.charts.sales_vs_collections_7d');
+        $this->assertCount(7, $sales7d);
+        $this->assertSame($nowAden->copy()->subDays(6)->format('Y-m-d'), $sales7d[0]['date']);
+        $this->assertSame($nowAden->format('Y-m-d'), $sales7d[6]['date']);
+
+        $threeDaysAgoBucket = collect($sales7d)->firstWhere('date', $threeDaysAgo->format('Y-m-d'));
+        $this->assertNotNull($threeDaysAgoBucket);
+        $this->assertEquals(42000.0, (float) $threeDaysAgoBucket['sales_yer']);
+        $this->assertEquals(12000.0, (float) $threeDaysAgoBucket['collections_yer']);
+
+        // 2. Debt by region sorted descending with accurate percentages
+        $debtByRegion = $res->json('data.charts.debt_by_region');
+        $this->assertNotEmpty($debtByRegion);
+        $this->assertArrayHasKey('region_id', $debtByRegion[0]);
+        $this->assertArrayHasKey('region_name', $debtByRegion[0]);
+        $this->assertArrayHasKey('total_debt_yer', $debtByRegion[0]);
+        $this->assertArrayHasKey('customers_with_debt_count', $debtByRegion[0]);
+        $this->assertArrayHasKey('percentage', $debtByRegion[0]);
+        if (count($debtByRegion) > 1) {
+            $this->assertGreaterThanOrEqual($debtByRegion[1]['total_debt_yer'], $debtByRegion[0]['total_debt_yer']);
+        }
+        $pctSum = array_sum(array_column($debtByRegion, 'percentage'));
+        $this->assertEqualsWithDelta(100.0, $pctSum, 0.5);
+
+        // 3. Longest open cycles sorted oldest opened_at ASC (danger >= 5d first, warning >= 2d second)
+        $openCycles = $res->json('data.longest_open_cycles');
+        $this->assertCount(2, $openCycles);
+        $this->assertSame($olderCycle->id, $openCycles[0]['cycle_id']);
+        $this->assertSame('danger', $openCycles[0]['severity']);
+        $this->assertGreaterThanOrEqual(6, $openCycles[0]['days_open']);
+        $this->assertSame(1, $openCycles[0]['custodies_count']);
+        $this->assertSame(1, $openCycles[0]['invoices_count']);
+        $this->assertEquals(42000.0, (float) $openCycles[0]['total_sales_yer']);
+        $this->assertEquals(12000.0, (float) $openCycles[0]['total_collections_yer']);
+        $this->assertSame('warning', $openCycles[1]['severity']);
+        $this->assertNotEmpty($openCycles[0]['regions']);
+        $this->assertTrue($region->exists);
     }
 
     public function test_admin_regions_crud_toggle_and_client_uuid_idempotency(): void
@@ -339,18 +492,24 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         $this->assertFileExists(public_path('js/jawas-admin-api.js'));
         $this->assertFileExists(public_path('js/jawas-admin-offline.js'));
 
-        // 1. /admin HTML shell (TailAdmin executive layout + sticky top header controls)
-        $this->get('/admin')
+        // 1. /admin HTML shell (TailAdmin executive layout, 4-KPI row, offline SVG charts, longest open cycles, profile-only logout)
+        $shellRes = $this->get('/admin')
             ->assertOk()
             ->assertSee('/admin/manifest.json', false)
             ->assertSee('/admin/sw.js', false)
             ->assertSee('jawas-admin-offline.js', false)
             ->assertSee('jawas-admin-api.js', false)
             ->assertSee('assets/css/admin.css', false)
-            ->assertSee('assets/css/admin-overrides.css?v=2', false)
+            ->assertSee('assets/css/admin-overrides.css?v=3', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('ta-top-loader', false)
             ->assertSee('ta-sidebar', false)
+            ->assertSee('xl:grid-cols-4', false)
+            ->assertSee('دورات التصفية المفتوحة', false)
+            ->assertSee('حركة المبيعات مقابل التحصيلات (آخر 7 أيام)', false)
+            ->assertSee('توزيع مديونيات البقالات حسب المنطقة', false)
+            ->assertSee('أطول دورات التصفية المفتوحة (موزعون بانتظار التصفية)', false)
+            ->assertSee('ملف الموزع', false)
             ->assertSee('notificationsOpen', false)
             ->assertSee('bellAlertCount', false)
             ->assertSee('التنبيهات وسجل التدقيق', false)
@@ -360,7 +519,12 @@ class AdminPhase1ApiAndPwaTest extends TestCase
             ->assertSee('مدير النظام', false)
             ->assertSee('submitLogout()', false)
             ->assertSee('تسجيل الخروج', false)
+            ->assertDontSee('Direct 1-Click Logout Icon Button', false)
             ->assertDontSee('@vite', false);
+
+        // Ensure logout action lives ONLY inside the profile dropdown (no standalone duplicate button)
+        $shellHtml = (string) $shellRes->getContent();
+        $this->assertSame(1, substr_count($shellHtml, 'submitLogout()'));
 
         $overrideCss = (string) file_get_contents(public_path('assets/css/admin-overrides.css'));
         $this->assertStringContainsString('--ta-body-bg: #F1F5F9', $overrideCss);
@@ -395,12 +559,14 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         $this->assertStringContainsString('no-cache', (string) $swRes->headers->get('Cache-Control'));
 
         $swBody = (string) $swRes->getContent();
-        $this->assertStringContainsString('jawas-admin-pwa-v2', $swBody);
+        $this->assertStringContainsString('jawas-admin-pwa-v3', $swBody);
         $this->assertStringContainsString("key.startsWith('jawas-admin-pwa-')", $swBody);
         $this->assertStringNotContainsString('jawas-distributor-pwa-', $swBody);
 
-        // 4. Separate IndexedDB database for Admin vs Distributor
+        // 4. Separate IndexedDB database for Admin vs Distributor + offline charts/cycles normalization
         $adminOfflineJs = (string) file_get_contents(public_path('js/jawas-admin-offline.js'));
         $this->assertStringContainsString('jawas_admin_db_v1', $adminOfflineJs);
+        $this->assertStringContainsString('sales_vs_collections_7d', $adminOfflineJs);
+        $this->assertStringContainsString('longest_open_cycles', $adminOfflineJs);
     }
 }

@@ -85,7 +85,26 @@
         window.dispatchEvent(new CustomEvent('jawas-admin:snapshot-updated', { detail: snapshot }));
     }
 
+    function normalizeSnapshot(snapshot) {
+        if (!snapshot || typeof snapshot !== 'object') {
+            return null;
+        }
+        var charts = snapshot.charts && typeof snapshot.charts === 'object' ? snapshot.charts : {};
+        return Object.assign({}, snapshot, {
+            kpis: snapshot.kpis || {},
+            charts: {
+                sales_vs_collections_7d: Array.isArray(charts.sales_vs_collections_7d) ? charts.sales_vs_collections_7d : [],
+                debt_by_region: Array.isArray(charts.debt_by_region) ? charts.debt_by_region : []
+            },
+            longest_open_cycles: Array.isArray(snapshot.longest_open_cycles) ? snapshot.longest_open_cycles : [],
+            regions: Array.isArray(snapshot.regions) ? snapshot.regions : [],
+            distributors: Array.isArray(snapshot.distributors) ? snapshot.distributors : [],
+            recent_activity: Array.isArray(snapshot.recent_activity) ? snapshot.recent_activity : []
+        });
+    }
+
     function saveSnapshot(snapshot) {
+        snapshot = normalizeSnapshot(snapshot);
         if (!snapshot) {
             return Promise.resolve();
         }
@@ -123,7 +142,7 @@
     function getSnapshot() {
         return openDb().then(function (db) {
             if (!db) {
-                return lsRead(LS_SNAPSHOT_KEY, null);
+                return normalizeSnapshot(lsRead(LS_SNAPSHOT_KEY, null));
             }
             return new Promise(function (resolve) {
                 try {
@@ -131,13 +150,13 @@
                     var req = tx.objectStore(SNAPSHOT_STORE).get('latest');
                     req.onsuccess = function () {
                         var res = req.result;
-                        resolve(res && res.data ? res.data : lsRead(LS_SNAPSHOT_KEY, null));
+                        resolve(normalizeSnapshot(res && res.data ? res.data : lsRead(LS_SNAPSHOT_KEY, null)));
                     };
                     req.onerror = function () {
-                        resolve(lsRead(LS_SNAPSHOT_KEY, null));
+                        resolve(normalizeSnapshot(lsRead(LS_SNAPSHOT_KEY, null)));
                     };
                 } catch (err) {
-                    resolve(lsRead(LS_SNAPSHOT_KEY, null));
+                    resolve(normalizeSnapshot(lsRead(LS_SNAPSHOT_KEY, null)));
                 }
             });
         });

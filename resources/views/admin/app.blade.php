@@ -39,7 +39,7 @@
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=2">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=3">
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
@@ -444,8 +444,8 @@
                     {{-- Vertical Divider --}}
                     <span class="hidden sm:block h-7 w-px bg-[#E2E8F0] dark:bg-[#2E3A47]"></span>
 
-                    {{-- Logged-in Admin Profile Dropdown + Direct Logout Button --}}
-                    <div class="relative flex items-center gap-2" @click.outside="profileMenuOpen = false">
+                    {{-- Logged-in Admin Profile Dropdown (Logout lives cleanly inside menu) --}}
+                    <div class="relative flex items-center" @click.outside="profileMenuOpen = false">
                         <button
                             type="button"
                             @click="profileMenuOpen = !profileMenuOpen; notificationsOpen = false"
@@ -461,19 +461,6 @@
                             >م</span>
                             <svg class="w-4 h-4 text-[#64748B] dark:text-[#94A3B8] hidden sm:block shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
-                            </svg>
-                        </button>
-
-                        {{-- Direct 1-Click Logout Icon Button --}}
-                        <button
-                            type="button"
-                            @click="submitLogout()"
-                            title="تسجيل الخروج"
-                            aria-label="تسجيل الخروج"
-                            class="admin-tap w-[38px] h-[38px] rounded-full bg-rose-50/80 hover:bg-rose-100 text-[#E11D48] dark:bg-rose-500/10 dark:hover:bg-rose-500/20 dark:text-rose-400 border border-rose-200/70 dark:border-rose-500/20 flex items-center justify-center shrink-0"
-                        >
-                            <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
                             </svg>
                         </button>
 
@@ -885,6 +872,10 @@
                 loadingBootstrap: false,
                 syncedAt: '',
                 kpis: {},
+                charts: { sales_vs_collections_7d: [], debt_by_region: [] },
+                longestOpenCycles: [],
+                hoveredDayIndex: null,
+                hoveredRegionIndex: null,
                 regions: [],
                 distributors: [],
                 recentActivity: [],
@@ -1076,6 +1067,12 @@
                     }
                     this.syncedAt = snap.synced_at || '';
                     this.kpis = snap.kpis || {};
+                    var chartsObj = snap.charts && typeof snap.charts === 'object' ? snap.charts : {};
+                    this.charts = {
+                        sales_vs_collections_7d: Array.isArray(chartsObj.sales_vs_collections_7d) ? chartsObj.sales_vs_collections_7d : [],
+                        debt_by_region: Array.isArray(chartsObj.debt_by_region) ? chartsObj.debt_by_region : []
+                    };
+                    this.longestOpenCycles = Array.isArray(snap.longest_open_cycles) ? snap.longest_open_cycles : [];
                     this.regions = Array.isArray(snap.regions) ? snap.regions : [];
                     this.distributors = Array.isArray(snap.distributors) ? snap.distributors : [];
                     this.recentActivity = Array.isArray(snap.recent_activity) ? snap.recent_activity : [];
@@ -1086,6 +1083,8 @@
                         admin: this.adminProfile,
                         synced_at: this.syncedAt,
                         kpis: this.kpis,
+                        charts: this.charts,
+                        longest_open_cycles: this.longestOpenCycles,
                         regions: this.regions,
                         distributors: this.distributors,
                         recent_activity: this.recentActivity
@@ -1636,6 +1635,170 @@
                         self.notify('تم تصفير قفل الجهاز وسحب الجلسات بنجاح ✓', 'success');
                         self.refreshBootstrap(false);
                     });
+                },
+
+                get salesChartDays() {
+                    return (this.charts && Array.isArray(this.charts.sales_vs_collections_7d))
+                        ? this.charts.sales_vs_collections_7d
+                        : [];
+                },
+
+                get salesChartMaxY() {
+                    var maxVal = 0;
+                    var list = this.salesChartDays;
+                    for (var i = 0; i < list.length; i++) {
+                        var s = Number(list[i].sales_yer) || 0;
+                        var c = Number(list[i].collections_yer) || 0;
+                        if (s > maxVal) {
+                            maxVal = s;
+                        }
+                        if (c > maxVal) {
+                            maxVal = c;
+                        }
+                    }
+                    if (maxVal <= 0) {
+                        return 100000;
+                    }
+                    var magnitude = Math.pow(10, Math.floor(Math.log10(maxVal)));
+                    var normalized = maxVal / magnitude;
+                    var niceFactor = 10;
+                    if (normalized <= 1) {
+                        niceFactor = 1;
+                    } else if (normalized <= 2) {
+                        niceFactor = 2;
+                    } else if (normalized <= 2.5) {
+                        niceFactor = 2.5;
+                    } else if (normalized <= 4) {
+                        niceFactor = 4;
+                    } else if (normalized <= 5) {
+                        niceFactor = 5;
+                    } else if (normalized <= 8) {
+                        niceFactor = 8;
+                    }
+                    return niceFactor * magnitude;
+                },
+
+                get salesChartHasData() {
+                    var list = this.salesChartDays;
+                    for (var i = 0; i < list.length; i++) {
+                        if ((Number(list[i].sales_yer) || 0) > 0 || (Number(list[i].collections_yer) || 0) > 0) {
+                            return true;
+                        }
+                    }
+                    return false;
+                },
+
+                salesSlotCenterX: function (idx) {
+                    var count = Math.max(1, this.salesChartDays.length);
+                    return 62 + ((idx + 0.5) * (562 / count));
+                },
+
+                salesBarHeight: function (val) {
+                    var num = Number(val) || 0;
+                    if (num <= 0) {
+                        return 0;
+                    }
+                    var maxY = this.salesChartMaxY || 1;
+                    return Math.max(4, Math.round((num / maxY) * 174 * 10) / 10);
+                },
+
+                salesBarY: function (val) {
+                    return 196 - this.salesBarHeight(val);
+                },
+
+                get hoveredDayItem() {
+                    if (this.hoveredDayIndex === null || this.hoveredDayIndex === undefined) {
+                        return null;
+                    }
+                    return this.salesChartDays[this.hoveredDayIndex] || null;
+                },
+
+                get donutSegments() {
+                    var rawItems = (this.charts && Array.isArray(this.charts.debt_by_region))
+                        ? this.charts.debt_by_region
+                        : [];
+                    var items = rawItems.slice(0, 11);
+                    if (rawItems.length > 11) {
+                        var otherDebt = 0;
+                        var otherCustomers = 0;
+                        var otherPct = 0;
+                        for (var k = 11; k < rawItems.length; k++) {
+                            otherDebt += Number(rawItems[k].total_debt_yer) || 0;
+                            otherCustomers += Number(rawItems[k].customers_with_debt_count) || 0;
+                            otherPct += Number(rawItems[k].percentage) || 0;
+                        }
+                        items.push({
+                            region_id: 'others',
+                            region_name: 'مناطق أخرى',
+                            total_debt_yer: otherDebt,
+                            customers_with_debt_count: otherCustomers,
+                            percentage: Math.round(otherPct * 10) / 10
+                        });
+                    }
+                    var palette = ['#10B981', '#3C50E0', '#F59E0B', '#E11D48', '#8B5CF6', '#06B6D4', '#EC4899', '#64748B', '#14B8A6', '#F97316', '#6366F1', '#84CC16'];
+                    var circumference = 2 * Math.PI * 42;
+                    var offsetAccum = 0;
+                    var result = [];
+                    for (var i = 0; i < items.length; i++) {
+                        var item = items[i];
+                        var pct = Math.max(0, Number(item.percentage) || 0);
+                        var segLen = (pct / 100) * circumference;
+                        result.push({
+                            region_id: item.region_id,
+                            region_name: item.region_name,
+                            total_debt_yer: Number(item.total_debt_yer) || 0,
+                            customers_with_debt_count: Number(item.customers_with_debt_count) || 0,
+                            percentage: pct,
+                            color: palette[i % palette.length],
+                            dashArray: segLen.toFixed(2) + ' ' + circumference.toFixed(2),
+                            dashOffset: (-offsetAccum).toFixed(2)
+                        });
+                        offsetAccum += segLen;
+                    }
+                    return result;
+                },
+
+                get hoveredRegionSegment() {
+                    if (this.hoveredRegionIndex === null || this.hoveredRegionIndex === undefined) {
+                        return null;
+                    }
+                    return this.donutSegments[this.hoveredRegionIndex] || null;
+                },
+
+                formatCompactAmount: function (val) {
+                    var n = Number(val) || 0;
+                    if (n === 0) {
+                        return '0';
+                    }
+                    if (n >= 1000000) {
+                        return (n / 1000000).toFixed(n % 1000000 === 0 ? 0 : 1) + 'M';
+                    }
+                    if (n >= 1000) {
+                        return (n / 1000).toFixed(n >= 10000 || n % 1000 === 0 ? 0 : 1) + 'K';
+                    }
+                    return String(Math.round(n));
+                },
+
+                formatCycleDuration: function (cycle) {
+                    if (!cycle) {
+                        return '—';
+                    }
+                    var days = Number(cycle.days_open) || 0;
+                    var hours = Number(cycle.hours_open) || 0;
+                    var totalHours = Number(cycle.total_hours_open) || 0;
+                    if (totalHours === 0 && days === 0) {
+                        return 'أقل من ساعة';
+                    }
+                    if (days > 0) {
+                        return days + ' يوم' + (hours > 0 ? ' و ' + hours + ' س' : '');
+                    }
+                    return hours + ' ساعة';
+                },
+
+                openDistributorFromCycle: function (cycle) {
+                    this.distributorFilter = 'all';
+                    this.distributorSearch = (cycle && cycle.distributor_name) ? cycle.distributor_name : '';
+                    this.activeTab = 'distributors';
                 },
 
                 formatMoney: function (val) {

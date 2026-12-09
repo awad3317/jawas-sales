@@ -1,4 +1,4 @@
-<section x-show="activeTab === 'dashboard'" class="space-y-6">
+<section x-show="activeTab === 'dashboard'" class="space-y-5">
     {{-- Slim Sync Breadcrumb Line --}}
     <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
         <div class="flex items-center gap-2">
@@ -18,214 +18,518 @@
         </span>
     </div>
 
-    {{-- Skeleton Loaders (only before first snapshot) --}}
-    <div x-show="loadingBootstrap && !hasSnapshot" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
-        <template x-for="i in 6" :key="i">
-            <div class="h-32 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] admin-skeleton"></div>
+    {{-- Skeleton Loaders (4 cards while first snapshot loads) --}}
+    <div x-show="loadingBootstrap && !hasSnapshot" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <template x-for="i in 4" :key="i">
+            <div class="h-28 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] admin-skeleton"></div>
         </template>
     </div>
 
-    {{-- TailAdmin Metric Cards Grid --}}
-    <div x-show="hasSnapshot || !loadingBootstrap" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+    {{-- Row 1: Compact 4-Column Executive KPI Grid --}}
+    <div x-show="hasSnapshot || !loadingBootstrap" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {{-- Card 1: Today Sales --}}
-        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow">
-            <div class="flex items-center justify-between gap-3">
-                <div class="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981] flex items-center justify-center shrink-0">
-                    <svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow flex flex-col justify-between">
+            <div class="flex items-center justify-between gap-2">
+                <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981] flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8" />
                         <path stroke-linecap="round" stroke-linejoin="round" d="M17 7h4v4" />
                     </svg>
                 </div>
-                <span class="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981] text-[11px] font-bold">
+                <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981] text-[11px] font-bold">
                     اليوم
                 </span>
             </div>
 
-            <div class="mt-4 flex items-baseline gap-1.5 tabular-nums">
-                <span class="text-2xl sm:text-[28px] font-extrabold text-[#1C2434] dark:text-white leading-none" x-text="formatMoney(kpis.today_sales_yer)">0</span>
-                <span class="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.ي</span>
+            <div class="mt-3.5">
+                <div class="flex items-baseline gap-1.5 tabular-nums">
+                    <span class="text-xl sm:text-2xl font-extrabold text-[#1C2434] dark:text-white leading-none" x-text="formatMoney(kpis.today_sales_yer)">0</span>
+                    <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.ي</span>
+                </div>
+                <div class="mt-1.5 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">إجمالي مبيعات اليوم</div>
             </div>
-            <div class="mt-1.5 text-[13px] font-medium text-[#64748B] dark:text-[#94A3B8]">إجمالي مبيعات اليوم</div>
         </div>
 
         {{-- Card 2: Today Collections --}}
-        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow">
-            <div class="flex items-center justify-between gap-3">
-                <div class="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-[#3C50E0]/15 text-[#3C50E0] dark:text-indigo-400 flex items-center justify-center shrink-0">
-                    <svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow flex flex-col justify-between">
+            <div class="flex items-center justify-between gap-2">
+                <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-[#3C50E0]/15 text-[#3C50E0] dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
                         <rect x="2" y="6" width="20" height="12" rx="2" />
                         <circle cx="12" cy="12" r="2.5" />
                         <path stroke-linecap="round" d="M6 12h.01M18 12h.01" />
                     </svg>
                 </div>
-                <span class="px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-[#3C50E0]/15 text-[#3C50E0] dark:text-indigo-300 text-[11px] font-bold">
+                <span class="px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-[#3C50E0]/15 text-[#3C50E0] dark:text-indigo-300 text-[11px] font-bold">
                     تحصيل
                 </span>
             </div>
 
-            <div class="mt-4 flex items-baseline gap-1.5 tabular-nums">
-                <span class="text-2xl sm:text-[28px] font-extrabold text-[#1C2434] dark:text-white leading-none" x-text="formatMoney(kpis.today_collections_yer)">0</span>
-                <span class="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.ي</span>
+            <div class="mt-3.5">
+                <div class="flex items-baseline gap-1.5 tabular-nums">
+                    <span class="text-xl sm:text-2xl font-extrabold text-[#1C2434] dark:text-white leading-none" x-text="formatMoney(kpis.today_collections_yer)">0</span>
+                    <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.ي</span>
+                </div>
+                <div class="mt-1.5 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">تحصيلات اليوم النقدية</div>
             </div>
-            <div class="mt-1.5 text-[13px] font-medium text-[#64748B] dark:text-[#94A3B8]">تحصيلات اليوم النقدية</div>
         </div>
 
         {{-- Card 3: Customer Debts (عليه) --}}
-        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow">
-            <div class="flex items-center justify-between gap-3">
-                <div class="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-400 flex items-center justify-center shrink-0">
-                    <svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow flex flex-col justify-between">
+            <div class="flex items-center justify-between gap-2">
+                <div class="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-400 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9 14l2 2 4-4m-9 8h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
                     </svg>
                 </div>
-                <span class="px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300 text-[11px] font-bold">
+                <span class="px-2.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300 text-[11px] font-bold">
                     عليه
                 </span>
             </div>
 
-            <div class="mt-4 flex items-baseline gap-1.5 tabular-nums">
-                <span class="text-2xl sm:text-[28px] font-extrabold text-[#E11D48] dark:text-rose-400 leading-none" x-text="formatMoney(kpis.total_customer_debt_yer)">0</span>
-                <span class="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.ي</span>
+            <div class="mt-3.5">
+                <div class="flex items-baseline gap-1.5 tabular-nums">
+                    <span class="text-xl sm:text-2xl font-extrabold text-[#E11D48] dark:text-rose-400 leading-none" x-text="formatMoney(kpis.total_customer_debt_yer)">0</span>
+                    <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.ي</span>
+                </div>
+                <div class="mt-1.5 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">إجمالي مديونيات البقالات</div>
             </div>
-            <div class="mt-1.5 text-[13px] font-medium text-[#64748B] dark:text-[#94A3B8]">إجمالي مديونيات البقالات</div>
         </div>
 
-        {{-- Card 4: Open Settlement Cycles --}}
-        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow">
-            <div class="flex items-center justify-between gap-3">
-                <div class="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-400 flex items-center justify-center shrink-0">
-                    <svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+        {{-- Card 4: Open Settlement Cycles + Consolidated Micro-Meta --}}
+        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow flex flex-col justify-between">
+            <div class="flex items-center justify-between gap-2">
+                <div class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-400 flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                 </div>
-                <span class="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[11px] font-bold">
+                <span class="px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[11px] font-bold">
                     مفتوحة الآن
                 </span>
             </div>
 
-            <div class="mt-4 text-2xl sm:text-[28px] font-extrabold text-[#1C2434] dark:text-white leading-none tabular-nums" x-text="kpis.open_cycles_count || 0">0</div>
-            <div class="mt-1.5 text-[13px] font-medium text-[#64748B] dark:text-[#94A3B8]">دورات التصفية المفتوحة</div>
-        </div>
-
-        {{-- Card 5: Active Distributors --}}
-        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow">
-            <div class="flex items-center justify-between gap-3">
-                <div class="w-12 h-12 rounded-xl bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                    <svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
-                        <circle cx="9" cy="7" r="4" />
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
-                    </svg>
+            <div class="mt-3.5">
+                <div class="flex items-baseline justify-between gap-2">
+                    <span class="text-xl sm:text-2xl font-extrabold text-[#1C2434] dark:text-white leading-none tabular-nums" x-text="kpis.open_cycles_count || 0">0</span>
+                    <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">دورات التصفية المفتوحة</span>
                 </div>
-                <span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-[#313D4A] text-[#1C2434] dark:text-[#F1F5F9] text-[11px] font-bold tabular-nums">
-                    <span x-text="kpis.active_distributors_count || 0">0</span> / <span x-text="kpis.total_distributors_count || 0">0</span> نشط
-                </span>
-            </div>
-
-            <div class="mt-4 flex items-baseline gap-1.5 tabular-nums">
-                <span class="text-2xl sm:text-[28px] font-extrabold text-[#1C2434] dark:text-white leading-none" x-text="kpis.active_distributors_count || 0">0</span>
-                <span class="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">موزع نشط</span>
-            </div>
-            <div class="mt-1.5 text-[13px] font-medium text-[#64748B] dark:text-[#94A3B8]">الموزعون الميدانيون</div>
-        </div>
-
-        {{-- Card 6: Active Regions & Customers --}}
-        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow">
-            <div class="flex items-center justify-between gap-3">
-                <div class="w-12 h-12 rounded-xl bg-teal-50 dark:bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
-                    <svg class="w-[22px] h-[22px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
-                        <circle cx="12" cy="10" r="3" />
-                    </svg>
-                </div>
-                <span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-[#313D4A] text-[#1C2434] dark:text-[#F1F5F9] text-[11px] font-bold tabular-nums">
+                <div class="mt-2 pt-2 border-t border-[#E2E8F0]/80 dark:border-[#2E3A47] text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] tabular-nums truncate">
+                    <span x-text="kpis.active_distributors_count || 0">0</span> موزع نشط •
+                    <span x-text="kpis.active_regions_count || 0">0</span> مناطق •
                     <span x-text="kpis.total_customers_count || 0">0</span> بقالة
-                </span>
+                </div>
             </div>
-
-            <div class="mt-4 flex items-baseline gap-1.5 tabular-nums">
-                <span class="text-2xl sm:text-[28px] font-extrabold text-[#1C2434] dark:text-white leading-none" x-text="kpis.active_regions_count || 0">0</span>
-                <span class="text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">من أصل <span x-text="kpis.total_regions_count || 0">0</span></span>
-            </div>
-            <div class="mt-1.5 text-[13px] font-medium text-[#64748B] dark:text-[#94A3B8]">المناطق المفعّلة والبقالات</div>
         </div>
     </div>
 
-    {{-- Main Content Grid (4 cols Quick Actions + 8 cols Recent Audit Log) --}}
-    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 mt-6">
-        {{-- Right Column (xl:col-span-4): Quick Actions --}}
-        <div class="xl:col-span-4 rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
-            <div class="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-[#2E3A47]">
-                <h3 class="text-sm font-extrabold text-[#1C2434] dark:text-white">إجراءات سريعة</h3>
-                <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">وصول مباشر</span>
+    {{-- Row 2: 2 Offline-Ready TailAdmin Charts (Pure SVG + Alpine Interactive Hover/Tap) --}}
+    <div x-show="hasSnapshot || !loadingBootstrap" class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        {{-- Right Chart (8 cols): 7-Day Sales vs. Collections Grouped Bar Chart --}}
+        <div class="xl:col-span-8 rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h3 class="text-sm font-extrabold text-[#1C2434] dark:text-white">حركة المبيعات مقابل التحصيلات (آخر 7 أيام)</h3>
+                    <p class="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8] mt-0.5">مقارنة الفواتير اليومية مع إجمالي النقد المحصل (تعمل أوفلاين)</p>
+                </div>
+
+                <div class="flex items-center gap-3 text-[11px] font-bold">
+                    <span class="inline-flex items-center gap-1.5 text-[#1C2434] dark:text-slate-200">
+                        <span class="w-2.5 h-2.5 rounded-full bg-[#10B981] inline-block"></span>
+                        المبيعات
+                    </span>
+                    <span class="inline-flex items-center gap-1.5 text-[#1C2434] dark:text-slate-200">
+                        <span class="w-2.5 h-2.5 rounded-full bg-[#3C50E0] inline-block"></span>
+                        التحصيلات
+                    </span>
+                </div>
             </div>
 
-            <div class="space-y-2.5">
-                <button
-                    type="button"
-                    @click="activeTab = 'distributors'; openCreateDistributorModal()"
-                    class="admin-tap w-full p-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] hover:border-[#059669] dark:hover:border-[#10B981] bg-[#F8FAFC] dark:bg-[#1A222C] flex items-center gap-3 text-right transition"
-                >
-                    <span class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981] flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
-                            <circle cx="8.5" cy="7" r="4" />
-                            <line x1="20" y1="8" x2="20" y2="14" />
-                            <line x1="23" y1="11" x2="17" y2="11" />
-                        </svg>
-                    </span>
-                    <div class="flex-1 min-w-0">
-                        <div class="text-xs font-extrabold text-[#1C2434] dark:text-white">إضافة موزع ميداني</div>
-                        <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">إنشاء حساب وربطه بخط سير</div>
+            {{-- Interactive Hover/Tap Detail Strip --}}
+            <div class="min-h-[34px] flex items-center justify-between rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] border border-[#E2E8F0]/80 dark:border-[#2E3A47] px-3 py-1.5 text-[11px]">
+                <template x-if="hoveredDayItem !== null">
+                    <div class="w-full flex flex-wrap items-center justify-between gap-2 tabular-nums">
+                        <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="hoveredDayItem.day_label"></span>
+                        <div class="flex flex-wrap items-center gap-4">
+                            <span class="text-[#059669] dark:text-[#10B981] font-bold">
+                                المبيعات: <span x-text="formatMoney(hoveredDayItem.sales_yer)"></span> ر.ي
+                            </span>
+                            <span class="text-[#3C50E0] dark:text-indigo-400 font-bold">
+                                التحصيلات: <span x-text="formatMoney(hoveredDayItem.collections_yer)"></span> ر.ي
+                            </span>
+                        </div>
                     </div>
-                    <svg class="w-4 h-4 text-[#64748B] dark:text-[#94A3B8] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6" />
-                    </svg>
-                </button>
+                </template>
+                <template x-if="hoveredDayItem === null">
+                    <div class="w-full flex items-center justify-between text-[#64748B] dark:text-[#94A3B8]">
+                        <span>مرر أو المس أي عمود يومي لعرض تفاصيل المبيعات والتحصيل</span>
+                        <span x-show="!salesChartHasData" class="font-bold text-amber-600 dark:text-amber-400">خط أساس صفري</span>
+                    </div>
+                </template>
+            </div>
 
-                <button
-                    type="button"
-                    @click="activeTab = 'regions'; openCreateRegionModal()"
-                    class="admin-tap w-full p-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] hover:border-[#3C50E0] dark:hover:border-indigo-400 bg-[#F8FAFC] dark:bg-[#1A222C] flex items-center gap-3 text-right transition"
+            {{-- Pure SVG Dual Bar Chart --}}
+            <div class="w-full overflow-x-auto">
+                <svg
+                    viewBox="0 0 640 232"
+                    class="w-full min-w-[460px] h-56 sm:h-64 select-none"
+                    dir="ltr"
+                    role="img"
+                    aria-label="مخطط حركة المبيعات مقابل التحصيلات لآخر 7 أيام"
                 >
-                    <span class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-[#3C50E0]/15 text-[#3C50E0] dark:text-indigo-400 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
-                            <path stroke-linecap="round" d="M12 7v6m-3-3h6" />
-                        </svg>
-                    </span>
-                    <div class="flex-1 min-w-0">
-                        <div class="text-xs font-extrabold text-[#1C2434] dark:text-white">إضافة منطقة جديدة</div>
-                        <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">توسيع نطاق التوزيع الجغرافي</div>
-                    </div>
-                    <svg class="w-4 h-4 text-[#64748B] dark:text-[#94A3B8] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6" />
-                    </svg>
-                </button>
+                    {{-- Horizontal Gridlines & Y-Axis Ticks (0%, 25%, 50%, 75%, 100%) --}}
+                    @foreach ([0, 0.25, 0.5, 0.75, 1] as $tick)
+                        @php($yPos = 196 - ($tick * 174))
+                        <g>
+                            <line
+                                x1="60"
+                                x2="626"
+                                y1="{{ $yPos }}"
+                                y2="{{ $yPos }}"
+                                class="ta-chart-grid"
+                                stroke-width="1"
+                                stroke-dasharray="{{ $tick === 0 ? 'none' : '4 4' }}"
+                            />
+                            <text
+                                x="52"
+                                y="{{ $yPos + 4 }}"
+                                text-anchor="end"
+                                font-size="10.5"
+                                font-weight="600"
+                                class="ta-chart-axis-text tabular-nums"
+                                x-text="formatCompactAmount(salesChartMaxY * {{ $tick }})"
+                            ></text>
+                        </g>
+                    @endforeach
 
-                <button
-                    type="button"
-                    @click="activeTab = 'distributors'"
-                    class="admin-tap w-full p-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] hover:border-[#D97706] bg-[#F8FAFC] dark:bg-[#1A222C] flex items-center gap-3 text-right transition"
-                >
-                    <span class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-400 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-                            <rect x="5" y="2" width="14" height="20" rx="2" />
-                            <line x1="12" y1="18" x2="12.01" y2="18" />
-                        </svg>
-                    </span>
-                    <div class="flex-1 min-w-0">
-                        <div class="text-xs font-extrabold text-[#1C2434] dark:text-white">أجهزة الموزعين وخطوط السير</div>
-                        <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">تعديل المناطق وتصفير قفل الأجهزة</div>
-                    </div>
-                    <svg class="w-4 h-4 text-[#64748B] dark:text-[#94A3B8] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6" />
-                    </svg>
-                </button>
+                    {{-- 7 Daily Grouped Bar Slots (Static SVG <g> nodes avoiding HTML5 <template> inside <svg>) --}}
+                    @for ($idx = 0; $idx < 7; $idx++)
+                        @php($slotCenter = round(62 + (($idx + 0.5) * (562 / 7)), 2))
+                        <g x-show="salesChartDays.length > {{ $idx }}">
+                            <rect
+                                x-show="hoveredDayIndex === {{ $idx }}"
+                                x="{{ round($slotCenter - 34, 2) }}"
+                                y="14"
+                                width="68"
+                                height="182"
+                                rx="6"
+                                class="ta-chart-slot-highlight"
+                            />
+
+                            {{-- Sales Bar (#10B981) --}}
+                            <rect
+                                x="{{ round($slotCenter - 19, 2) }}"
+                                :y="salesChartDays[{{ $idx }}] ? salesBarY(salesChartDays[{{ $idx }}].sales_yer) : 196"
+                                width="17"
+                                :height="salesChartDays[{{ $idx }}] ? salesBarHeight(salesChartDays[{{ $idx }}].sales_yer) : 0"
+                                rx="4"
+                                fill="#10B981"
+                                class="ta-svg-bar"
+                                :opacity="hoveredDayIndex === null || hoveredDayIndex === {{ $idx }} ? '1' : '0.45'"
+                            />
+
+                            {{-- Collections Bar (#3C50E0) --}}
+                            <rect
+                                x="{{ round($slotCenter + 2, 2) }}"
+                                :y="salesChartDays[{{ $idx }}] ? salesBarY(salesChartDays[{{ $idx }}].collections_yer) : 196"
+                                width="17"
+                                :height="salesChartDays[{{ $idx }}] ? salesBarHeight(salesChartDays[{{ $idx }}].collections_yer) : 0"
+                                rx="4"
+                                fill="#3C50E0"
+                                class="ta-svg-bar"
+                                :opacity="hoveredDayIndex === null || hoveredDayIndex === {{ $idx }} ? '1' : '0.45'"
+                            />
+
+                            {{-- X-Axis Day Label + Short Date --}}
+                            <text
+                                x="{{ $slotCenter }}"
+                                y="212"
+                                text-anchor="middle"
+                                font-size="10.5"
+                                font-weight="700"
+                                class="ta-chart-axis-text"
+                                x-text="salesChartDays[{{ $idx }}] ? (salesChartDays[{{ $idx }}].weekday_short || salesChartDays[{{ $idx }}].day_label) : ''"
+                            ></text>
+                            <text
+                                x="{{ $slotCenter }}"
+                                y="226"
+                                text-anchor="middle"
+                                font-size="9.5"
+                                font-weight="600"
+                                class="ta-chart-axis-text tabular-nums"
+                                x-text="salesChartDays[{{ $idx }}] ? (salesChartDays[{{ $idx }}].short_date || '') : ''"
+                            ></text>
+
+                            {{-- Interactive Hitbox for Hover & Mobile Tap --}}
+                            <rect
+                                x="{{ round($slotCenter - 38, 2) }}"
+                                y="14"
+                                width="76"
+                                height="214"
+                                fill="transparent"
+                                class="cursor-pointer"
+                                @mouseenter="hoveredDayIndex = {{ $idx }}"
+                                @mouseleave="hoveredDayIndex = null"
+                                @click="hoveredDayIndex = (hoveredDayIndex === {{ $idx }} ? null : {{ $idx }})"
+                            />
+                        </g>
+                    @endfor
+                </svg>
             </div>
         </div>
 
-        {{-- Left Column (xl:col-span-8): Audit Log & Alerts Feed --}}
+        {{-- Left Chart (4 cols): Customer Debt Distribution by Region Donut Chart --}}
+        <div class="xl:col-span-4 rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between space-y-4">
+            <div class="flex items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0] dark:border-[#2E3A47]">
+                <div>
+                    <h3 class="text-sm font-extrabold text-[#1C2434] dark:text-white">توزيع مديونيات البقالات حسب المنطقة</h3>
+                    <p class="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8] mt-0.5">نسبة المديونية القائمة في كل منطقة</p>
+                </div>
+                <span class="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300 text-[10px] font-bold shrink-0">
+                    عليه
+                </span>
+            </div>
+
+            {{-- Pure SVG Donut Ring + Centered Total --}}
+            <div class="flex flex-col items-center justify-center py-1">
+                <div class="relative w-40 h-40 flex items-center justify-center">
+                    <svg viewBox="0 0 120 120" class="w-40 h-40 select-none" role="img" aria-label="توزيع مديونيات البقالات حسب المنطقة">
+                        <circle
+                            cx="60"
+                            cy="60"
+                            r="42"
+                            fill="none"
+                            stroke-width="14"
+                            class="ta-donut-track"
+                        />
+                        <g transform="rotate(-90 60 60)">
+                            @for ($segIdx = 0; $segIdx < 12; $segIdx++)
+                                <circle
+                                    x-show="donutSegments.length > {{ $segIdx }}"
+                                    cx="60"
+                                    cy="60"
+                                    r="42"
+                                    fill="none"
+                                    :stroke="donutSegments[{{ $segIdx }}] ? donutSegments[{{ $segIdx }}].color : 'transparent'"
+                                    :stroke-width="hoveredRegionIndex === {{ $segIdx }} ? 17 : 14"
+                                    stroke-linecap="butt"
+                                    :stroke-dasharray="donutSegments[{{ $segIdx }}] ? donutSegments[{{ $segIdx }}].dashArray : '0 264'"
+                                    :stroke-dashoffset="donutSegments[{{ $segIdx }}] ? donutSegments[{{ $segIdx }}].dashOffset : '0'"
+                                    :opacity="hoveredRegionIndex === null || hoveredRegionIndex === {{ $segIdx }} ? '1' : '0.4'"
+                                    class="ta-donut-segment cursor-pointer"
+                                    @mouseenter="hoveredRegionIndex = {{ $segIdx }}"
+                                    @mouseleave="hoveredRegionIndex = null"
+                                    @click="hoveredRegionIndex = (hoveredRegionIndex === {{ $segIdx }} ? null : {{ $segIdx }})"
+                                />
+                            @endfor
+                        </g>
+                    </svg>
+
+                    <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-5 pointer-events-none">
+                        <template x-if="hoveredRegionSegment !== null">
+                            <div class="space-y-0.5">
+                                <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8] truncate max-w-[92px]" x-text="hoveredRegionSegment.region_name"></div>
+                                <div class="text-sm font-extrabold text-[#1C2434] dark:text-white tabular-nums leading-tight" x-text="formatMoney(hoveredRegionSegment.total_debt_yer)"></div>
+                                <div class="text-[10px] font-bold text-[#10B981] tabular-nums" x-text="hoveredRegionSegment.percentage + '%'"></div>
+                            </div>
+                        </template>
+                        <template x-if="hoveredRegionSegment === null">
+                            <div class="space-y-0.5">
+                                <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي الديون</div>
+                                <div class="text-sm font-extrabold text-[#1C2434] dark:text-white tabular-nums leading-tight" x-text="formatMoney(kpis.total_customer_debt_yer)">0</div>
+                                <div class="text-[10px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.ي</div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Region Breakdown Legend --}}
+            <div x-show="donutSegments.length === 0" class="py-3 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
+                لا توجد مديونيات قائمة على البقالات حالياً
+            </div>
+
+            <div x-show="donutSegments.length > 0" class="space-y-2 max-h-44 overflow-y-auto pr-0.5">
+                <template x-for="(seg, idx) in donutSegments" :key="seg.region_id">
+                    <div
+                        class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs transition cursor-pointer"
+                        :class="hoveredRegionIndex === idx ? 'bg-[#EFF4FB] dark:bg-[#313D4A]' : 'hover:bg-[#F7F9FC] dark:hover:bg-[#1A222C]'"
+                        @mouseenter="hoveredRegionIndex = idx"
+                        @mouseleave="hoveredRegionIndex = null"
+                        @click="hoveredRegionIndex = (hoveredRegionIndex === idx ? null : idx)"
+                    >
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="'background-color:' + seg.color"></span>
+                            <span class="font-bold text-[#1C2434] dark:text-white truncate" x-text="seg.region_name"></span>
+                            <span class="text-[10px] text-[#64748B] dark:text-[#94A3B8] shrink-0 tabular-nums">(<span x-text="seg.customers_with_debt_count"></span>)</span>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0 tabular-nums">
+                            <span class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="seg.percentage + '%'"></span>
+                            <span class="font-extrabold text-[#1C2434] dark:text-slate-100" x-text="formatMoney(seg.total_debt_yer) + ' ر.ي'"></span>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </div>
+
+    {{-- Row 3: High-Priority Longest Unsettled Cycles Table --}}
+    <div x-show="hasSnapshot || !loadingBootstrap" class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
+        <div class="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#2E3A47] flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h3 class="text-sm font-extrabold text-[#1C2434] dark:text-white">أطول دورات التصفية المفتوحة (موزعون بانتظار التصفية)</h3>
+                <p class="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5">مرتبة تنازلياً حسب أقدم دورة مفتوحة لتسريع المتابعة والمراجعة المحاسبية</p>
+            </div>
+            <span
+                class="px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums"
+                :class="longestOpenCycles.length > 0
+                    ? 'bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 border border-amber-200 dark:border-amber-500/30'
+                    : 'bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981]'"
+            >
+                <span x-text="longestOpenCycles.length">0</span> دورات مفتوحة
+            </span>
+        </div>
+
+        {{-- Empty State when all cycles are settled --}}
+        <div x-show="longestOpenCycles.length === 0" class="py-10 px-4 flex flex-col items-center justify-center text-center space-y-2">
+            <div class="w-11 h-11 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981] flex items-center justify-center">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5" />
+                </svg>
+            </div>
+            <div class="text-sm font-extrabold text-[#1C2434] dark:text-white">لا توجد دورات مفتوحة حالياً — جميع الموزعين مصفّين بالكامل ✓</div>
+        </div>
+
+        {{-- Desktop Table --}}
+        <div x-show="longestOpenCycles.length > 0" class="hidden md:block overflow-x-auto">
+            <table class="w-full text-right text-xs">
+                <thead class="bg-[#F7F9FC] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] border-b border-[#E2E8F0] dark:border-[#2E3A47]">
+                    <tr>
+                        <th class="py-3 px-4 font-bold">الموزع</th>
+                        <th class="py-3 px-4 font-bold">خط السير / المناطق</th>
+                        <th class="py-3 px-4 font-bold">تاريخ الفتح</th>
+                        <th class="py-3 px-4 font-bold">المدة المنقضية</th>
+                        <th class="py-3 px-4 font-bold">العهد والفواتير</th>
+                        <th class="py-3 px-4 font-bold">المبيعات</th>
+                        <th class="py-3 px-4 font-bold">التحصيلات</th>
+                        <th class="py-3 px-4 font-bold text-left">ملف الموزع</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E2E8F0] dark:divide-[#2E3A47]">
+                    <template x-for="(cycle, idx) in longestOpenCycles" :key="cycle.cycle_id">
+                        <tr class="hover:bg-[#F7F9FC]/80 dark:hover:bg-[#1A222C]/60 transition-colors">
+                            <td class="py-3.5 px-4">
+                                <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="cycle.distributor_name"></div>
+                                <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums" dir="ltr" x-text="cycle.distributor_phone || ''"></div>
+                            </td>
+                            <td class="py-3.5 px-4">
+                                <div class="flex flex-wrap gap-1 max-w-[200px]">
+                                    <template x-for="rName in (cycle.regions || [])" :key="rName">
+                                        <span class="px-2 py-0.5 rounded bg-[#EFF4FB] dark:bg-[#313D4A] text-[#1C2434] dark:text-slate-200 text-[10.5px] font-bold" x-text="rName"></span>
+                                    </template>
+                                    <span x-show="!cycle.regions || cycle.regions.length === 0" class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">—</span>
+                                </div>
+                            </td>
+                            <td class="py-3.5 px-4 text-[#64748B] dark:text-[#94A3B8] tabular-nums whitespace-nowrap" x-text="formatDateTime(cycle.opened_at)"></td>
+                            <td class="py-3.5 px-4 whitespace-nowrap">
+                                <span
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums"
+                                    :class="cycle.severity === 'danger'
+                                        ? 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300 border border-rose-200 dark:border-rose-500/30'
+                                        : (cycle.severity === 'warning'
+                                            ? 'bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 border border-amber-200 dark:border-amber-500/30'
+                                            : 'bg-slate-100 dark:bg-[#313D4A] text-[#1C2434] dark:text-slate-200')"
+                                >
+                                    <span
+                                        class="w-1.5 h-1.5 rounded-full"
+                                        :class="cycle.severity === 'danger' ? 'bg-[#E11D48]' : (cycle.severity === 'warning' ? 'bg-[#D97706]' : 'bg-[#10B981]')"
+                                    ></span>
+                                    <span x-text="formatCycleDuration(cycle)"></span>
+                                </span>
+                            </td>
+                            <td class="py-3.5 px-4 tabular-nums whitespace-nowrap text-[#1C2434] dark:text-slate-200 font-semibold">
+                                <span x-text="cycle.custodies_count">0</span> عهدة •
+                                <span x-text="cycle.invoices_count">0</span> فاتورة
+                            </td>
+                            <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_sales_yer) + ' ر.ي'"></td>
+                            <td class="py-3.5 px-4 font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_collections_yer) + ' ر.ي'"></td>
+                            <td class="py-3.5 px-4 text-left whitespace-nowrap">
+                                <button
+                                    type="button"
+                                    @click="openDistributorFromCycle(cycle)"
+                                    class="admin-tap px-3 py-1.5 rounded-lg bg-[#EFF4FB] hover:bg-[#E2E8F0] dark:bg-[#313D4A] dark:hover:bg-[#3D4B5A] text-[#1C2434] dark:text-white text-[11px] font-extrabold transition"
+                                >
+                                    ملف الموزع
+                                </button>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+
+        {{-- Mobile Responsive Cards --}}
+        <div x-show="longestOpenCycles.length > 0" class="md:hidden divide-y divide-[#E2E8F0] dark:divide-[#2E3A47]">
+            <template x-for="cycle in longestOpenCycles" :key="'m-' + cycle.cycle_id">
+                <div class="p-4 space-y-2.5">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="text-sm font-extrabold text-[#1C2434] dark:text-white truncate" x-text="cycle.distributor_name"></div>
+                            <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums" dir="ltr" x-text="cycle.distributor_phone || ''"></div>
+                        </div>
+                        <span
+                            class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums shrink-0"
+                            :class="cycle.severity === 'danger'
+                                ? 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300'
+                                : (cycle.severity === 'warning'
+                                    ? 'bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300'
+                                    : 'bg-slate-100 dark:bg-[#313D4A] text-[#1C2434] dark:text-slate-200')"
+                            x-text="formatCycleDuration(cycle)"
+                        ></span>
+                    </div>
+
+                    <div class="flex flex-wrap gap-1" x-show="cycle.regions && cycle.regions.length > 0">
+                        <template x-for="rName in (cycle.regions || [])" :key="rName">
+                            <span class="px-2 py-0.5 rounded bg-[#EFF4FB] dark:bg-[#313D4A] text-[#1C2434] dark:text-slate-200 text-[10.5px] font-bold" x-text="rName"></span>
+                        </template>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] p-2.5 text-[11px] tabular-nums">
+                        <div>
+                            <div class="text-[#64748B] dark:text-[#94A3B8]">المبيعات</div>
+                            <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cycle.total_sales_yer) + ' ر.ي'"></div>
+                        </div>
+                        <div>
+                            <div class="text-[#64748B] dark:text-[#94A3B8]">التحصيلات</div>
+                            <div class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(cycle.total_collections_yer) + ' ر.ي'"></div>
+                        </div>
+                        <div>
+                            <div class="text-[#64748B] dark:text-[#94A3B8]">النشاط</div>
+                            <div class="font-bold text-[#1C2434] dark:text-slate-200">
+                                <span x-text="cycle.custodies_count">0</span> عهدة • <span x-text="cycle.invoices_count">0</span> فاتورة
+                            </div>
+                        </div>
+                        <div>
+                            <div class="text-[#64748B] dark:text-[#94A3B8]">تاريخ الفتح</div>
+                            <div class="font-semibold text-[#1C2434] dark:text-slate-200 truncate" x-text="formatDateTime(cycle.opened_at)"></div>
+                        </div>
+                    </div>
+
+                    <button
+                        type="button"
+                        @click="openDistributorFromCycle(cycle)"
+                        class="admin-tap w-full py-2 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#1C2434] dark:text-white text-xs font-extrabold text-center"
+                    >
+                        عرض ملف الموزع
+                    </button>
+                </div>
+            </template>
+        </div>
+    </div>
+
+    {{-- Row 4: Alerts / Audit Log (8 cols) + Quick Actions (4 cols) --}}
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        {{-- Audit Log & Alerts Feed --}}
         <div class="xl:col-span-8 rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0] dark:border-[#2E3A47]">
                 <div class="flex items-center gap-2.5">
@@ -300,6 +604,78 @@
                         </div>
                     </div>
                 </template>
+            </div>
+        </div>
+
+        {{-- Quick Actions --}}
+        <div class="xl:col-span-4 rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-[#2E3A47]">
+                <h3 class="text-sm font-extrabold text-[#1C2434] dark:text-white">إجراءات سريعة</h3>
+                <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">وصول مباشر</span>
+            </div>
+
+            <div class="space-y-2.5">
+                <button
+                    type="button"
+                    @click="activeTab = 'distributors'; openCreateDistributorModal()"
+                    class="admin-tap w-full p-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] hover:border-[#059669] dark:hover:border-[#10B981] bg-[#F8FAFC] dark:bg-[#1A222C] flex items-center gap-3 text-right transition"
+                >
+                    <span class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981] flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+                            <circle cx="8.5" cy="7" r="4" />
+                            <line x1="20" y1="8" x2="20" y2="14" />
+                            <line x1="23" y1="11" x2="17" y2="11" />
+                        </svg>
+                    </span>
+                    <div class="flex-1 min-w-0">
+                        <div class="text-xs font-extrabold text-[#1C2434] dark:text-white">إضافة موزع ميداني</div>
+                        <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">إنشاء حساب وربطه بخط سير</div>
+                    </div>
+                    <svg class="w-4 h-4 text-[#64748B] dark:text-[#94A3B8] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6" />
+                    </svg>
+                </button>
+
+                <button
+                    type="button"
+                    @click="activeTab = 'regions'; openCreateRegionModal()"
+                    class="admin-tap w-full p-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] hover:border-[#3C50E0] dark:hover:border-indigo-400 bg-[#F8FAFC] dark:bg-[#1A222C] flex items-center gap-3 text-right transition"
+                >
+                    <span class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-[#3C50E0]/15 text-[#3C50E0] dark:text-indigo-400 flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
+                            <path stroke-linecap="round" d="M12 7v6m-3-3h6" />
+                        </svg>
+                    </span>
+                    <div class="flex-1 min-w-0">
+                        <div class="text-xs font-extrabold text-[#1C2434] dark:text-white">إضافة منطقة جديدة</div>
+                        <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">توسيع نطاق التوزيع الجغرافي</div>
+                    </div>
+                    <svg class="w-4 h-4 text-[#64748B] dark:text-[#94A3B8] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6" />
+                    </svg>
+                </button>
+
+                <button
+                    type="button"
+                    @click="activeTab = 'distributors'"
+                    class="admin-tap w-full p-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] hover:border-[#D97706] bg-[#F8FAFC] dark:bg-[#1A222C] flex items-center gap-3 text-right transition"
+                >
+                    <span class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-400 flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                            <rect x="5" y="2" width="14" height="20" rx="2" />
+                            <line x1="12" y1="18" x2="12.01" y2="18" />
+                        </svg>
+                    </span>
+                    <div class="flex-1 min-w-0">
+                        <div class="text-xs font-extrabold text-[#1C2434] dark:text-white">أجهزة الموزعين وخطوط السير</div>
+                        <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate">تعديل المناطق وتصفير قفل الأجهزة</div>
+                    </div>
+                    <svg class="w-4 h-4 text-[#64748B] dark:text-[#94A3B8] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6" />
+                    </svg>
+                </button>
             </div>
         </div>
     </div>

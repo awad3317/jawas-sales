@@ -169,3 +169,48 @@ html.dark .admin-skeleton,
         transform: translateX(-100%);
     }
 }
+
+/* TailAdmin Offline SVG Charts (Light & Dark Mode) */
+.ta-chart-grid {
+    stroke: #E2E8F0;
+}
+
+.ta-chart-axis-text {
+    fill: #64748B;
+}
+
+.ta-chart-slot-highlight {
+    fill: rgba(241, 245, 249, 0.9);
+}
+
+.ta-donut-track {
+    stroke: #EFF4FB;
+}
+
+html.dark .ta-chart-grid,
+.dark .ta-chart-grid {
+    stroke: #2E3A47;
+}
+
+html.dark .ta-chart-axis-text,
+.dark .ta-chart-axis-text {
+    fill: #94A3B8;
+}
+
+html.dark .ta-chart-slot-highlight,
+.dark .ta-chart-slot-highlight {
+    fill: rgba(49, 61, 74, 0.55);
+}
+
+html.dark .ta-donut-track,
+.dark .ta-donut-track {
+    stroke: #313D4A;
+}
+
+.ta-svg-bar {
+    transition: opacity 150ms ease, height 250ms ease, y 250ms ease;
+}
+
+.ta-donut-segment {
+    transition: stroke-width 150ms ease, opacity 150ms ease;
+}

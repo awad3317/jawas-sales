@@ -7,12 +7,16 @@ use App\Http\Resources\Admin\AdminDistributorResource;
 use App\Http\Resources\Admin\AdminProfileResource;
 use App\Http\Resources\Admin\AdminRegionResource;
 use App\Models\AuditLog;
+use App\Models\Custody;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\Region;
 use App\Models\SettlementCycle;
 use App\Models\User;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
 
 class AdminBootstrapService
 {
@@ -20,6 +24,16 @@ class AdminBootstrapService
         public AdminRegionService $regionService,
         public AdminDistributorService $distributorService,
     ) {}
+
+    /**
+     * Alias for controller/service consumers requesting the Admin offline snapshot.
+     *
+     * @return array<string, mixed>
+     */
+    public function getSnapshot(User $admin): array
+    {
+        return $this->buildPayload($admin);
+    }
 
     /**
      * Build the complete offline-first snapshot for the Admin PWA with constant O(1) queries.
@@ -78,6 +92,10 @@ class AdminBootstrapService
             ->limit(15)
             ->get();
 
+        $salesVsCollections7d = $this->buildSevenDaySalesVsCollections($now);
+        $debtByRegion = $this->buildDebtByRegion($regions);
+        $longestOpenCycles = $this->buildLongestOpenCycles($now, $regions);
+
         return [
             'admin' => (new AdminProfileResource($admin))->resolve(),
             'synced_at' => $now->copy()->setTimezone('Asia/Aden')->toIso8601String(),
@@ -95,9 +113,234 @@ class AdminBootstrapService
                 'unreviewed_alerts_count' => $redFlagAlertsCount,
                 'recent_audit_logs_count' => $recentAuditLogsCount,
             ],
+            'charts' => [
+                'sales_vs_collections_7d' => $salesVsCollections7d,
+                'debt_by_region' => $debtByRegion,
+            ],
+            'longest_open_cycles' => $longestOpenCycles,
             'regions' => AdminRegionResource::collection($regions)->resolve(),
             'distributors' => AdminDistributorResource::collection($distributors)->resolve(),
             'recent_activity' => AdminAuditLogResource::collection($recentActivity)->resolve(),
         ];
+    }
+
+    /**
+     * Build a chronological 7-day Sales vs. Collections series in Asia/Aden calendar days.
+     *
+     * @return list<array<string, mixed>>
+     */
+    protected function buildSevenDaySalesVsCollections(CarbonInterface $now): array
+    {
+        $sevenDaysStart = $now->copy()->subDays(6)->startOfDay();
+        $todayEnd = $now->copy()->endOfDay();
+        $appTimezone = (string) config('app.timezone', 'Asia/Aden');
+        $queryStart = $sevenDaysStart->copy()->setTimezone($appTimezone);
+        $queryEnd = $todayEnd->copy()->setTimezone($appTimezone);
+
+        $invoicesWindow = Invoice::query()
+            ->select(['created_at', 'grand_total_base'])
+            ->whereBetween('created_at', [$queryStart, $queryEnd])
+            ->get();
+
+        $paymentsWindow = Payment::query()
+            ->select(['created_at', 'amount_base'])
+            ->whereBetween('created_at', [$queryStart, $queryEnd])
+            ->get();
+
+        $salesByDate = [];
+        foreach ($invoicesWindow as $invoice) {
+            if ($invoice->created_at === null) {
+                continue;
+            }
+            $dateKey = $invoice->created_at->copy()->setTimezone('Asia/Aden')->format('Y-m-d');
+            $salesByDate[$dateKey] = ($salesByDate[$dateKey] ?? 0.0) + (float) $invoice->grand_total_base;
+        }
+
+        $collectionsByDate = [];
+        foreach ($paymentsWindow as $payment) {
+            if ($payment->created_at === null) {
+                continue;
+            }
+            $dateKey = $payment->created_at->copy()->setTimezone('Asia/Aden')->format('Y-m-d');
+            $collectionsByDate[$dateKey] = ($collectionsByDate[$dateKey] ?? 0.0) + (float) $payment->amount_base;
+        }
+
+        $arabicWeekdays = [
+            0 => 'الأحد',
+            1 => 'الإثنين',
+            2 => 'الثلاثاء',
+            3 => 'الأربعاء',
+            4 => 'الخميس',
+            5 => 'الجمعة',
+            6 => 'السبت',
+        ];
+
+        $series = [];
+        for ($offset = 6; $offset >= 0; $offset--) {
+            $day = $now->copy()->subDays($offset);
+            $dateStr = $day->format('Y-m-d');
+            $weekday = $arabicWeekdays[$day->dayOfWeek] ?? $day->format('D');
+            $shortDate = $day->format('d/m');
+
+            $series[] = [
+                'date' => $dateStr,
+                'day_label' => $weekday.' '.$shortDate,
+                'weekday_short' => $weekday,
+                'short_date' => $shortDate,
+                'sales_yer' => round($salesByDate[$dateStr] ?? 0.0, 2),
+                'collections_yer' => round($collectionsByDate[$dateStr] ?? 0.0, 2),
+            ];
+        }
+
+        return $series;
+    }
+
+    /**
+     * Aggregate active customer positive debt across regions sorted highest-first.
+     *
+     * @param  Collection<int, Region>  $regions
+     * @return list<array<string, mixed>>
+     */
+    protected function buildDebtByRegion($regions): array
+    {
+        $regionMap = $regions->keyBy('id');
+
+        $rows = Customer::query()
+            ->selectRaw('region_id, SUM(current_balance) as total_debt, COUNT(*) as customers_count')
+            ->where('is_active', true)
+            ->where('current_balance', '>', 0)
+            ->groupBy('region_id')
+            ->get();
+
+        $totalDebt = 0.0;
+        $prepared = [];
+
+        foreach ($rows as $row) {
+            $debt = round((float) $row->total_debt, 2);
+            if ($debt <= 0) {
+                continue;
+            }
+
+            $regionId = (int) $row->region_id;
+            $regionModel = $regionMap->get($regionId);
+            if ($regionModel !== null && ! $regionModel->is_active) {
+                continue;
+            }
+
+            $totalDebt += $debt;
+            $prepared[] = [
+                'region_id' => $regionId,
+                'region_name' => $regionModel?->name ?? 'غير محددة',
+                'total_debt_yer' => $debt,
+                'customers_with_debt_count' => (int) $row->customers_count,
+            ];
+        }
+
+        usort($prepared, static fn (array $a, array $b): int => $b['total_debt_yer'] <=> $a['total_debt_yer']);
+
+        return array_map(static function (array $item) use ($totalDebt): array {
+            $item['percentage'] = $totalDebt > 0
+                ? round(($item['total_debt_yer'] / $totalDebt) * 100, 1)
+                : 0.0;
+
+            return $item;
+        }, $prepared);
+    }
+
+    /**
+     * Load all currently open settlement cycles sorted oldest opened_at first with zero N+1 queries.
+     *
+     * @param  Collection<int, Region>  $regions
+     * @return list<array<string, mixed>>
+     */
+    protected function buildLongestOpenCycles(CarbonInterface $now, $regions): array
+    {
+        $openCycles = SettlementCycle::query()
+            ->with([
+                'distributor:id,name,phone,region_id',
+                'distributor.assignedRegions:id,name',
+            ])
+            ->where('status', 'open')
+            ->orderBy('opened_at', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        if ($openCycles->isEmpty()) {
+            return [];
+        }
+
+        $openCycleIds = $openCycles->pluck('id')->all();
+        $regionMap = $regions->keyBy('id');
+
+        $custodyCounts = Custody::query()
+            ->selectRaw('settlement_cycle_id, COUNT(*) as cnt')
+            ->whereIn('settlement_cycle_id', $openCycleIds)
+            ->groupBy('settlement_cycle_id')
+            ->pluck('cnt', 'settlement_cycle_id');
+
+        $invoiceAggregates = Invoice::query()
+            ->selectRaw('settlement_cycle_id, COUNT(*) as cnt, SUM(grand_total_base) as total_sales')
+            ->whereIn('settlement_cycle_id', $openCycleIds)
+            ->groupBy('settlement_cycle_id')
+            ->get()
+            ->keyBy('settlement_cycle_id');
+
+        $paymentTotals = Payment::query()
+            ->selectRaw('settlement_cycle_id, SUM(amount_base) as total_collections')
+            ->whereIn('settlement_cycle_id', $openCycleIds)
+            ->groupBy('settlement_cycle_id')
+            ->pluck('total_collections', 'settlement_cycle_id');
+
+        return $openCycles->map(function (SettlementCycle $cycle) use (
+            $now,
+            $regionMap,
+            $custodyCounts,
+            $invoiceAggregates,
+            $paymentTotals,
+        ): array {
+            $distributor = $cycle->distributor;
+
+            $assignedRegionNames = [];
+            if ($distributor !== null && $distributor->relationLoaded('assignedRegions')) {
+                $assignedRegionNames = $distributor->assignedRegions
+                    ->sortBy('name')
+                    ->pluck('name')
+                    ->values()
+                    ->all();
+            }
+            if ($assignedRegionNames === [] && $distributor?->region_id !== null) {
+                $fallbackRegion = $regionMap->get((int) $distributor->region_id);
+                if ($fallbackRegion !== null) {
+                    $assignedRegionNames = [$fallbackRegion->name];
+                }
+            }
+
+            $openedAtAden = ($cycle->opened_at ?? $now)->copy()->setTimezone('Asia/Aden');
+            $totalHoursOpen = $openedAtAden->lessThanOrEqualTo($now)
+                ? max(0, (int) floor($openedAtAden->diffInHours($now, true)))
+                : 0;
+            $daysOpen = intdiv($totalHoursOpen, 24);
+            $hoursOpen = $totalHoursOpen % 24;
+            $severity = $daysOpen >= 5 ? 'danger' : ($daysOpen >= 2 ? 'warning' : 'normal');
+
+            $invoiceStats = $invoiceAggregates->get($cycle->id);
+
+            return [
+                'cycle_id' => (int) $cycle->id,
+                'distributor_id' => (int) $cycle->distributor_id,
+                'distributor_name' => $distributor?->name ?? 'موزع غير معروف',
+                'distributor_phone' => Customer::formatLocalPhone($distributor?->phone),
+                'regions' => $assignedRegionNames,
+                'opened_at' => $openedAtAden->toIso8601String(),
+                'days_open' => $daysOpen,
+                'hours_open' => $hoursOpen,
+                'total_hours_open' => $totalHoursOpen,
+                'severity' => $severity,
+                'custodies_count' => (int) ($custodyCounts->get($cycle->id) ?? 0),
+                'invoices_count' => (int) ($invoiceStats?->cnt ?? 0),
+                'total_sales_yer' => round((float) ($invoiceStats?->total_sales ?? 0.0), 2),
+                'total_collections_yer' => round((float) ($paymentTotals->get($cycle->id) ?? 0.0), 2),
+            ];
+        })->values()->all();
     }
 }

@@ -63,6 +63,15 @@
             </button>
         </div>
 
+        {{-- Closed / Missing Settlement Cycle Guard Banner --}}
+        <div
+            x-cloak
+            x-show="$store.ui.bootstrapLoaded && !$store.ui.hasOpenCycle"
+            class="mb-3 rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger px-3.5 py-2.5 text-xs font-extrabold text-light-danger-text dark:text-dark-danger-text"
+        >
+            تنبيه: لا توجد دورة تصفية مفتوحة للموزع حالياً — لا يمكن تحصيل سندات قبض حتى فتح دورة جديدة.
+        </div>
+
         {{-- Inline Validation Error Banner (Single Error Display) --}}
         <div
             x-cloak
@@ -194,7 +203,7 @@
             <div class="jawas-modal-actions">
                 <button
                     type="submit"
-                    :disabled="$store.ui.paymentForm.submitting"
+                    :disabled="$store.ui.paymentForm.submitting || ($store.ui.bootstrapLoaded && !$store.ui.hasOpenCycle)"
                     class="jawas-modal-btn-primary bg-primary text-on-primary text-sm shadow-sm hover:opacity-95 active:scale-[0.99] transition disabled:opacity-60"
                 >
                     <svg x-show="!$store.ui.paymentForm.submitting" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

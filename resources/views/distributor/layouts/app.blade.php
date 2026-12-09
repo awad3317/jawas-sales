@@ -46,7 +46,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=12">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=13">
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
@@ -1490,6 +1490,11 @@
                         var self = this;
                         this.paymentForm.errorMessage = '';
 
+                        if (!this.hasOpenCycle) {
+                            this.paymentForm.errorMessage = 'لا توجد دورة تصفية مفتوحة للموزع حالياً — لا يمكن تسجيل سند قبض.';
+                            return;
+                        }
+
                         var targetCustomer = this.selectedPaymentCustomer;
                         if (!targetCustomer) {
                             this.paymentForm.errorMessage = 'يرجى اختيار البقالة / العميل.';
@@ -1540,6 +1545,12 @@
                         }
 
                         function queuePaymentOffline(triggerImmediateBatchSync) {
+                            if (!self.hasOpenCycle) {
+                                self.paymentForm.submitting = false;
+                                self.paymentForm.errorMessage = 'لا توجد دورة تصفية مفتوحة للموزع حالياً — لا يمكن تسجيل سند قبض.';
+                                return Promise.resolve();
+                            }
+
                             var offlineReceipt = {
                                 id: 'offline_' + syncPayload.client_uuid,
                                 client_uuid: syncPayload.client_uuid,
@@ -1614,6 +1625,11 @@
                             self.paymentForm.submitting = false;
 
                             if (!res.ok) {
+                                if (res.status === 422 && String(res.message || '').indexOf('دورة تصفية') !== -1) {
+                                    self.settlementCycle = null;
+                                    self.persistOptimisticSnapshot();
+                                    self.refreshData(true);
+                                }
                                 self.paymentForm.errorMessage = res.message;
                                 return;
                             }
@@ -2407,6 +2423,12 @@
                             this.errorMessage = '';
                             this.lastSubmittedCustody = null;
 
+                            if (!this.$store.ui.hasOpenCycle) {
+                                this.errorMessage = 'لا توجد دورة تصفية مفتوحة للموزع حالياً — لا يمكن استلام بضاعة جديدة.';
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                                return;
+                            }
+
                             if (!String(this.invoiceNumber || '').trim()) {
                                 this.errorMessage = 'رقم الفاتورة الورقية مطلوب.';
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2474,6 +2496,13 @@
                             };
 
                             function queueCustodyOffline() {
+                                if (!self.$store.ui.hasOpenCycle) {
+                                    self.submitting = false;
+                                    self.errorMessage = 'لا توجد دورة تصفية مفتوحة للموزع حالياً — لا يمكن استلام بضاعة جديدة.';
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                    return;
+                                }
+
                                 if (!window.JawasOffline) {
                                     self.submitting = false;
                                     self.errorMessage = 'تعذر حفظ العهدة محلياً.';
@@ -2538,6 +2567,11 @@
                                 self.submitting = false;
 
                                 if (!res.ok) {
+                                    if (res.status === 422 && String(res.message || '').indexOf('دورة تصفية') !== -1) {
+                                        self.$store.ui.settlementCycle = null;
+                                        self.$store.ui.persistOptimisticSnapshot();
+                                        self.$store.ui.refreshData(true);
+                                    }
                                     self.errorMessage = res.message;
                                     window.scrollTo({ top: 0, behavior: 'smooth' });
                                     return;
@@ -3921,6 +3955,11 @@
                                 return;
                             }
 
+                            if (!this.$store.ui.hasOpenCycle) {
+                                this.$store.ui.notify('لا توجد دورة تصفية مفتوحة للموزع حالياً — لا يمكن إصدار فاتورة بيع.', 'danger');
+                                return;
+                            }
+
                             var targetStore = this.selectedStore;
                             if (!targetStore) {
                                 this.$store.ui.notify('يرجى اختيار البقالة / العميل أولاً.', 'warning');
@@ -4002,6 +4041,12 @@
                             }
 
                             function queueInvoiceOffline(triggerImmediateBatchSync) {
+                                if (!self.$store.ui.hasOpenCycle) {
+                                    self.submitting = false;
+                                    self.$store.ui.notify('لا توجد دورة تصفية مفتوحة للموزع حالياً — لا يمكن إصدار فاتورة بيع.', 'danger');
+                                    return Promise.resolve();
+                                }
+
                                 var projectedBalance = Math.round(((Number(targetStore.current_balance || targetStore.balance || 0)) + remainingBase) * 100) / 100;
                                 var offlineReceipt = {
                                     id: 'offline_' + currentUuid,
@@ -4084,6 +4129,11 @@
                                 self.submitting = false;
 
                                 if (!res.ok) {
+                                    if (res.status === 422 && String(res.message || '').indexOf('دورة تصفية') !== -1) {
+                                        self.$store.ui.settlementCycle = null;
+                                        self.$store.ui.persistOptimisticSnapshot();
+                                        self.$store.ui.refreshData(true);
+                                    }
                                     self.$store.ui.notify(res.message || 'تعذر إصدار الفاتورة.', 'danger');
                                     return;
                                 }

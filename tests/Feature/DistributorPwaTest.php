@@ -37,7 +37,7 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=12', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=13', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('apple-touch-icon.png', false)
             ->assertSee('jawasHaptic', false)
@@ -182,7 +182,7 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v12', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v13', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-192.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-512.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-maskable-512.png', $swContents);
@@ -225,6 +225,8 @@ class DistributorPwaTest extends TestCase
         $offlineJs = (string) file_get_contents(public_path('js/jawas-offline.js'));
         $this->assertStringContainsString('syncBatch', $offlineJs);
         $this->assertStringContainsString('enqueuePrint', $offlineJs);
+        $this->assertStringContainsString('hasOpenSettlementCycle', $offlineJs);
+        $this->assertStringContainsString('NO_OPEN_SETTLEMENT_CYCLE', $offlineJs);
         $this->assertStringContainsString('getPendingCustomerEntries', $offlineJs);
         $this->assertStringContainsString('customer_client_uuid', $offlineJs);
         $this->assertStringContainsString('customer_updates', $offlineJs);
@@ -261,13 +263,17 @@ class DistributorPwaTest extends TestCase
         $this->assertStringContainsString('.dark .jawas-ledger-payment', $overrideCss);
         $this->assertStringContainsString('.jawas-ledger-opening', $overrideCss);
         $this->assertStringContainsString('border-right-width: 4px !important', $overrideCss);
+        $this->assertStringContainsString('margin-bottom: 8px !important', $overrideCss);
+        $this->assertStringContainsString('.jawas-ledger-list > .jawas-ledger-card:last-child', $overrideCss);
         $this->assertStringContainsString('border-right-color: #f43f5e !important', $overrideCss);
         $this->assertStringContainsString('border-right-color: #10b981 !important', $overrideCss);
         $this->assertStringNotContainsString('border-left-width: 4px', $overrideCss);
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
-        $this->assertStringContainsString('?v=12', $layoutContents);
+        $this->assertStringContainsString('?v=13', $layoutContents);
+        $this->assertStringContainsString('this.$store.ui.hasOpenCycle', $layoutContents);
+        $this->assertStringContainsString('!this.hasOpenCycle', $layoutContents);
         $this->assertStringContainsString('getCachedCustomerStatement', $layoutContents);
         $this->assertStringContainsString('fetchCustomerStatement', $layoutContents);
         $this->assertStringContainsString('getPendingCustomerEntries', $layoutContents);
@@ -282,6 +288,7 @@ class DistributorPwaTest extends TestCase
         $this->assertStringNotContainsString('اضغط على أي حركة لعرض وطباعة الإيصال', $statementView);
         $this->assertStringContainsString('isEntryPrintable', $statementView);
         $this->assertStringContainsString('jawas-ledger-card', $statementView);
+        $this->assertStringContainsString('jawas-ledger-list', $statementView);
         $this->assertStringContainsString('jawas-ledger-invoice', $statementView);
         $this->assertStringContainsString('jawas-ledger-payment', $statementView);
         $this->assertStringContainsString('jawas-ledger-opening', $statementView);
@@ -304,10 +311,15 @@ class DistributorPwaTest extends TestCase
         $this->assertStringContainsString('inputmode="decimal"', $paymentModal);
         $this->assertStringContainsString('jawas-bidi-ltr', $paymentModal);
         $this->assertStringContainsString('dir="ltr"', $paymentModal);
+        $this->assertStringContainsString('!$store.ui.hasOpenCycle', $paymentModal);
 
         $posScreen = (string) file_get_contents(resource_path('views/distributor/screens/pos.blade.php'));
         $this->assertStringContainsString('inputmode="search"', $posScreen);
         $this->assertStringContainsString('inputmode="numeric"', $posScreen);
         $this->assertStringContainsString('inputmode="decimal"', $posScreen);
+        $this->assertStringContainsString('!$store.ui.hasOpenCycle', $posScreen);
+
+        $custodyScreen = (string) file_get_contents(resource_path('views/distributor/screens/custody.blade.php'));
+        $this->assertStringContainsString('!$store.ui.hasOpenCycle', $custodyScreen);
     }
 }

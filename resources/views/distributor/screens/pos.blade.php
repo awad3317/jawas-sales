@@ -181,6 +181,15 @@
 
     {{-- High-Speed Compact Accordion Product List --}}
     <main class="flex-1 px-3.5 pt-2.5 pb-60 space-y-2">
+        {{-- Closed / Missing Settlement Cycle Guard Banner --}}
+        <div
+            x-cloak
+            x-show="$store.ui.bootstrapLoaded && !$store.ui.hasOpenCycle"
+            class="rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger px-3.5 py-2.5 text-xs font-extrabold text-light-danger-text dark:text-dark-danger-text"
+        >
+            تنبيه: لا توجد دورة تصفية مفتوحة حالياً — تم إيقاف إصدار الفواتير حتى فتح دورة جديدة مع الإدارة.
+        </div>
+
         {{-- Empty State --}}
         <div
             x-cloak
@@ -554,7 +563,7 @@
         <button
             type="button"
             @click="submitInvoice()"
-            :disabled="submitting || selectedItemsCount === 0 || hasAnyStockOverflow || exceedsGrandTotal"
+            :disabled="submitting || selectedItemsCount === 0 || hasAnyStockOverflow || exceedsGrandTotal || ($store.ui.bootstrapLoaded && !$store.ui.hasOpenCycle)"
             class="jawas-tap w-full h-10 rounded-xl bg-primary text-on-primary text-sm font-extrabold shadow-sm hover:opacity-95 transition flex items-center justify-center gap-2 disabled:opacity-55"
         >
             <svg x-show="!submitting" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">

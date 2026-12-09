@@ -145,6 +145,9 @@ class CustodyService
                 'success' => false,
                 'status' => 422,
                 'message' => 'لا توجد دورة تصفية مفتوحة للموزع حالياً.',
+                'validation_errors' => [
+                    'settlement_cycle_id' => ['لا توجد دورة تصفية مفتوحة للموزع حالياً.'],
+                ],
             ];
         }
 

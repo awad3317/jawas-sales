@@ -665,6 +665,12 @@ html.dark .jawas-install-card {
 .jawas-ledger-card {
     border-right-width: 4px !important;
     border-right-style: solid !important;
+    margin-bottom: 8px !important;
+}
+
+.jawas-ledger-list > .jawas-ledger-card:last-child,
+.jawas-ledger-list > .contents:last-of-type .jawas-ledger-card {
+    margin-bottom: 0 !important;
 }
 
 .jawas-ledger-invoice,

@@ -172,7 +172,7 @@
         </div>
 
         {{-- Immutable Chronological Ledger List --}}
-        <section class="space-y-2.5">
+        <section class="jawas-ledger-list">
             {{-- Pending Offline Entries for This Customer --}}
             <template x-for="pendingEntry in pendingCustomerEntries" :key="pendingEntry.id">
                 <button

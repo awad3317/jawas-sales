@@ -67,6 +67,15 @@
 
     {{-- TAB 1: Receive New Custody --}}
     <main x-show="activeTab === 'receive'" class="flex-1 px-4 pt-4 pb-44 space-y-4">
+        {{-- Closed / Missing Settlement Cycle Guard Banner --}}
+        <div
+            x-cloak
+            x-show="$store.ui.bootstrapLoaded && !$store.ui.hasOpenCycle"
+            class="rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger px-3.5 py-3 text-xs font-extrabold text-light-danger-text dark:text-dark-danger-text"
+        >
+            تنبيه: لا توجد دورة تصفية مفتوحة للموزع حالياً — لا يمكن استلام عهدة جديدة (متصل أو أوفلاين) قبل فتح دورة من الإدارة.
+        </div>
+
         {{-- API / Validation Error Alert --}}
         <div
             x-cloak
@@ -421,7 +430,7 @@
         <button
             type="button"
             @click="submitCustody()"
-            :disabled="submitting"
+            :disabled="submitting || ($store.ui.bootstrapLoaded && !$store.ui.hasOpenCycle)"
             class="jawas-tap w-full h-11 rounded-xl bg-primary text-on-primary text-sm font-extrabold shadow-sm hover:opacity-95 transition disabled:opacity-60"
         >
             <span x-show="!submitting">اعتماد وقفل العهدة</span>

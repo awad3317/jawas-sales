@@ -179,7 +179,23 @@
         });
     }
 
+    function hasOpenSettlementCycle() {
+        if (!window.JawasApi || typeof window.JawasApi.getBootstrap !== 'function') {
+            return false;
+        }
+        var snap = window.JawasApi.getBootstrap();
+        return Boolean(snap && snap.settlement_cycle && snap.settlement_cycle.status === 'open');
+    }
+
     function enqueue(entityType, clientUuid, payload, meta) {
+        if (entityType === 'custody' || entityType === 'invoice' || entityType === 'payment') {
+            if (!hasOpenSettlementCycle()) {
+                var cycleErr = new Error('لا توجد دورة تصفية مفتوحة للموزع حالياً.');
+                cycleErr.code = 'NO_OPEN_SETTLEMENT_CYCLE';
+                return Promise.reject(cycleErr);
+            }
+        }
+
         var record = {
             client_uuid: clientUuid,
             entity_type: entityType,
@@ -777,6 +793,7 @@
     window.JawasOffline = {
         openDb: openDb,
         getAll: getAll,
+        hasOpenSettlementCycle: hasOpenSettlementCycle,
         getPendingCustomerEntries: getPendingCustomerEntries,
         enqueue: enqueue,
         enqueuePrint: enqueuePrint,

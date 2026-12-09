@@ -807,12 +807,15 @@ class DistributorFieldFeedbackFixesTest extends TestCase
             'customer_id' => $rayan->id,
         ]);
 
-        // 5. Verify RTL right accent border CSS and clean sw.js v12 cache version
+        // 5. Verify RTL right accent border CSS, 8px spacing, offline cycle guards, and sw.js v13 cache version
         $overrideCss = (string) file_get_contents(public_path('assets/css/distributor-overrides.css'));
         $this->assertStringContainsString('border-right-width: 4px !important', $overrideCss);
+        $this->assertStringContainsString('margin-bottom: 8px !important', $overrideCss);
+        $this->assertStringContainsString('.jawas-ledger-list > .jawas-ledger-card:last-child', $overrideCss);
         $this->assertStringContainsString('border-right-color: #f43f5e !important', $overrideCss);
         $this->assertStringContainsString('border-right-color: #10b981 !important', $overrideCss);
         $this->assertStringNotContainsString('border-left-width: 4px', $overrideCss);
-        $this->assertStringContainsString('jawas-distributor-pwa-v12', (string) file_get_contents(public_path('sw.js')));
+        $this->assertStringContainsString('jawas-distributor-pwa-v13', (string) file_get_contents(public_path('sw.js')));
+        $this->assertStringContainsString('NO_OPEN_SETTLEMENT_CYCLE', (string) file_get_contents(public_path('js/jawas-offline.js')));
     }
 }

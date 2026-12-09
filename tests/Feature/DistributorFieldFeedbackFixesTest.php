@@ -815,7 +815,9 @@ class DistributorFieldFeedbackFixesTest extends TestCase
         $this->assertStringContainsString('border-right-color: #f43f5e !important', $overrideCss);
         $this->assertStringContainsString('border-right-color: #10b981 !important', $overrideCss);
         $this->assertStringNotContainsString('border-left-width: 4px', $overrideCss);
-        $this->assertStringContainsString('jawas-distributor-pwa-v13', (string) file_get_contents(public_path('sw.js')));
+        $this->assertStringContainsString('.jawas-custody-toolbar', $overrideCss);
+        $this->assertStringContainsString('.jawas-custody-row-active', $overrideCss);
+        $this->assertStringContainsString('jawas-distributor-pwa-v14', (string) file_get_contents(public_path('sw.js')));
         $this->assertStringContainsString('NO_OPEN_SETTLEMENT_CYCLE', (string) file_get_contents(public_path('js/jawas-offline.js')));
     }
 }

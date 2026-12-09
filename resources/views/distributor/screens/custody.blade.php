@@ -205,7 +205,7 @@
         </section>
 
         {{-- Mixed-Unit Quantity List (Cartons + Small Units without auto-conversion) --}}
-        <section class="space-y-2.5">
+        <section class="space-y-2">
             <div class="flex items-center justify-between px-1">
                 <h2 class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface">
                     كميات الأصناف المستلمة
@@ -215,60 +215,206 @@
                 </span>
             </div>
 
-            <template x-for="line in lines" :key="line.product_id">
-                <div class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-3.5 shadow-2xs space-y-3">
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                            <div class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="line.name"></div>
-                            <div class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5 tabular-nums">
-                                <span x-text="formatMoney(line.carton_price)"></span> ر.ي / <span x-text="line.large_unit_name"></span>
-                                •
-                                <span x-text="formatMoney(line.small_unit_price)"></span> ر.ي / <span x-text="line.small_unit_name"></span>
-                            </div>
-                        </div>
-
-                        <span
-                            x-show="lineTotal(line) > 0"
-                            class="px-2.5 py-0.5 rounded-lg bg-light-success-bg dark:bg-dark-success-bg text-light-success-text dark:text-dark-success-text text-xs font-extrabold tabular-nums shrink-0"
-                        >
-                            <span x-text="formatMoney(lineTotal(line))"></span> ر.ي
-                        </span>
-                    </div>
-
-                    {{-- Two Distinct Inputs: Large Unit (cartons_qty) + Small Unit (small_units_qty) --}}
-                    <div class="grid grid-cols-2 gap-2.5">
-                        <div class="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-3 py-1.5 flex items-center justify-between gap-2">
-                            <label class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant" x-text="line.large_unit_name">
-                                كرتون
-                            </label>
-                            <input
-                                type="number"
-                                inputmode="numeric"
-                                min="0"
-                                step="1"
-                                x-model="line.cartons_qty"
-                                :disabled="submitting"
-                                class="w-16 h-8 bg-transparent text-center text-base font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface focus:outline-none"
-                            >
-                        </div>
-
-                        <div class="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-3 py-1.5 flex items-center justify-between gap-2">
-                            <label class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant" x-text="line.small_unit_name">
-                                باكت
-                            </label>
-                            <input
-                                type="number"
-                                inputmode="numeric"
-                                min="0"
-                                step="1"
-                                x-model="line.small_units_qty"
-                                :disabled="submitting"
-                                class="w-16 h-8 bg-transparent text-center text-base font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface focus:outline-none"
-                            >
-                        </div>
-                    </div>
+            {{-- Sticky Search + Quick Filter Toolbar --}}
+            <div
+                x-ref="custodyToolbar"
+                :style="'top: ' + toolbarStickyTop + 'px'"
+                class="jawas-custody-toolbar sticky z-20 -mx-4 px-4 py-2.5 bg-light-surface dark:bg-dark-surface border-y border-light-outline-variant dark:border-dark-outline shadow-xs space-y-2"
+            >
+                <div class="relative">
+                    <svg
+                        class="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.2"
+                    >
+                        <circle cx="11" cy="11" r="7" />
+                        <path stroke-linecap="round" d="m20 20-3.5-3.5" />
+                    </svg>
+                    <input
+                        x-ref="custodySearchInput"
+                        type="search"
+                        inputmode="search"
+                        enterkeyhint="search"
+                        x-model="productSearch"
+                        placeholder="ابحث باسم الصنف أو الرمز..."
+                        class="jawas-custody-search-input w-full h-10 rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline pr-9 pl-9 text-xs font-bold text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 focus:outline-none focus:border-primary"
+                    >
+                    <button
+                        type="button"
+                        x-cloak
+                        x-show="String(productSearch || '').trim().length > 0"
+                        @click="clearSearch()"
+                        aria-label="مسح البحث"
+                        class="jawas-custody-clear-btn absolute left-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg bg-light-surface-variant dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface flex items-center justify-center text-sm font-extrabold"
+                    >
+                        ×
+                    </button>
                 </div>
-            </template>
+
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button
+                        type="button"
+                        @click="qtyFilter = 'all'"
+                        class="jawas-tap px-3 py-1 rounded-full text-xs font-extrabold border transition tabular-nums"
+                        :class="qtyFilter === 'all'
+                            ? 'bg-primary text-on-primary border-primary shadow-2xs'
+                            : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border-light-outline dark:border-dark-outline'"
+                    >
+                        الكل (<span x-text="lines.length">0</span>)
+                    </button>
+                    <button
+                        type="button"
+                        @click="qtyFilter = 'entered'"
+                        class="jawas-tap px-3 py-1 rounded-full text-xs font-extrabold border transition tabular-nums"
+                        :class="qtyFilter === 'entered'
+                            ? 'bg-primary text-on-primary border-primary shadow-2xs'
+                            : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border-light-outline dark:border-dark-outline'"
+                    >
+                        المُدخَلة فقط (<span x-text="enteredCount">0</span>)
+                    </button>
+                </div>
+
+                {{-- Optional Category Chips (shown only when 2+ distinct categories exist) --}}
+                <div
+                    x-cloak
+                    x-show="custodyCategories.length >= 2"
+                    class="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar"
+                >
+                    <button
+                        type="button"
+                        @click="selectedCategoryId = 'all'"
+                        class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition"
+                        :class="selectedCategoryId === 'all'
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline dark:border-dark-outline'"
+                    >
+                        جميع التصنيفات
+                    </button>
+                    <template x-for="cat in custodyCategories" :key="cat.id">
+                        <button
+                            type="button"
+                            @click="selectedCategoryId = cat.id"
+                            class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition"
+                            :class="selectedCategoryId === cat.id
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline dark:border-dark-outline'"
+                            x-text="cat.name"
+                        ></button>
+                    </template>
+                </div>
+            </div>
+
+            {{-- Empty State: No Entered Items Yet --}}
+            <div
+                x-cloak
+                x-show="qtyFilter === 'entered' && enteredCount === 0"
+                class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-5 text-center space-y-2.5"
+            >
+                <div class="text-xs font-extrabold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    لم يتم إدخال كميات بعد
+                </div>
+                <button
+                    type="button"
+                    @click="qtyFilter = 'all'; selectedCategoryId = 'all'"
+                    class="jawas-tap px-3.5 py-1.5 rounded-xl bg-primary text-on-primary text-xs font-extrabold shadow-2xs"
+                >
+                    عرض جميع الأصناف
+                </button>
+            </div>
+
+            {{-- Empty State: No Search Matches --}}
+            <div
+                x-cloak
+                x-show="!(qtyFilter === 'entered' && enteredCount === 0) && filteredLines.length === 0"
+                class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-5 text-center space-y-2.5"
+            >
+                <div class="text-xs font-extrabold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    لا توجد أصناف مطابقة
+                </div>
+                <button
+                    type="button"
+                    @click="clearSearch(); selectedCategoryId = 'all'"
+                    class="jawas-tap px-3.5 py-1.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface"
+                >
+                    مسح البحث
+                </button>
+            </div>
+
+            {{-- Compact High-Density Mixed-Unit Product Rows --}}
+            <div class="space-y-2">
+                <template x-for="line in filteredLines" :key="line.product_id">
+                    <div
+                        class="jawas-custody-row rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline px-3 py-2.5 shadow-2xs space-y-1.5"
+                        :class="{ 'jawas-custody-row-active': isLineActive(line) }"
+                    >
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="text-[13px] font-extrabold text-light-on-surface dark:text-dark-on-surface leading-snug truncate min-w-0" x-text="line.name"></div>
+                            <span
+                                class="px-2 py-0.5 rounded-lg text-[11px] font-extrabold tabular-nums shrink-0 transition"
+                                :class="lineTotal(line) > 0
+                                    ? 'bg-light-success-bg dark:bg-dark-success-bg text-light-success-text dark:text-dark-success-text'
+                                    : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant'"
+                            >
+                                <span x-text="formatMoney(lineTotal(line))">0</span> ر.ي
+                            </span>
+                        </div>
+
+                        <div class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums leading-tight truncate">
+                            <span x-text="formatMoney(line.carton_price)"></span> ر.ي/<span x-text="line.large_unit_name"></span>
+                            •
+                            <span x-text="formatMoney(line.small_unit_price)"></span> ر.ي/<span x-text="line.small_unit_name"></span>
+                        </div>
+
+                        {{-- Two Distinct Tight Inputs: Large Unit (cartons_qty) + Small Unit (small_units_qty) --}}
+                        <div class="grid grid-cols-2 gap-2 pt-0.5">
+                            <label class="jawas-custody-qty-box h-10 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2.5 flex items-center justify-between gap-1.5">
+                                <span class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" x-text="line.large_unit_name">
+                                    كرتون
+                                </span>
+                                <input
+                                    type="number"
+                                    inputmode="numeric"
+                                    pattern="[0-9]*"
+                                    min="0"
+                                    step="1"
+                                    enterkeyhint="next"
+                                    x-model="line.cartons_qty"
+                                    @focus="$event.target.select()"
+                                    @input="sanitizeLineQty(line, 'cartons_qty', false)"
+                                    @blur="sanitizeLineQty(line, 'cartons_qty', true)"
+                                    @keydown.enter.prevent="focusSmallUnitInput(line.product_id)"
+                                    :disabled="submitting"
+                                    class="w-16 h-8 bg-transparent text-center text-sm font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface focus:outline-none"
+                                >
+                            </label>
+
+                            <label class="jawas-custody-qty-box h-10 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2.5 flex items-center justify-between gap-1.5">
+                                <span class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" x-text="line.small_unit_name">
+                                    باكت
+                                </span>
+                                <input
+                                    :id="'custody-small-unit-' + line.product_id"
+                                    type="number"
+                                    inputmode="numeric"
+                                    pattern="[0-9]*"
+                                    min="0"
+                                    step="1"
+                                    enterkeyhint="done"
+                                    x-model="line.small_units_qty"
+                                    @focus="$event.target.select()"
+                                    @input="sanitizeLineQty(line, 'small_units_qty', false)"
+                                    @blur="sanitizeLineQty(line, 'small_units_qty', true)"
+                                    @keydown.enter.prevent="handleSmallUnitEnter($event)"
+                                    :disabled="submitting"
+                                    class="w-16 h-8 bg-transparent text-center text-sm font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface focus:outline-none"
+                                >
+                            </label>
+                        </div>
+                    </div>
+                </template>
+            </div>
         </section>
 
         {{-- Live Real-Time Comparison Box --}}
@@ -399,7 +545,14 @@
         class="jawas-safe-footer fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline dark:border-dark-outline px-4 py-3 shadow-2xl space-y-2.5"
     >
         <div class="flex items-center justify-between gap-2 tabular-nums">
-            <div class="text-xs space-y-0.5">
+            <button
+                type="button"
+                @click="toggleEnteredReview()"
+                :disabled="enteredCount === 0"
+                title="اضغط لمراجعة الأصناف المُدخَلة فقط"
+                class="text-right text-xs space-y-0.5 transition disabled:opacity-90"
+                :class="enteredCount > 0 ? 'cursor-pointer active:opacity-80' : 'cursor-default'"
+            >
                 <div class="text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     مجموع الأصناف:
                     <strong class="text-light-on-surface dark:text-dark-on-surface font-extrabold" x-text="formatMoney(itemsTotal) + ' ر.ي'">0 ر.ي</strong>
@@ -408,12 +561,20 @@
                     الفاتورة الورقية:
                     <strong class="text-light-on-surface dark:text-dark-on-surface font-extrabold" x-text="formatMoney(paperTotalNumber) + ' ر.ي'">0 ر.ي</strong>
                 </div>
-            </div>
+            </button>
 
-            <div>
+            <button
+                type="button"
+                @click="toggleEnteredReview()"
+                :disabled="enteredCount === 0"
+                title="اضغط لمراجعة الأصناف المُدخَلة فقط"
+                class="shrink-0 transition disabled:opacity-90"
+                :class="enteredCount > 0 ? 'cursor-pointer active:scale-95' : 'cursor-default'"
+            >
                 <span
                     x-show="isMatched"
                     class="inline-flex items-center px-3 py-1.5 rounded-xl bg-light-success-bg dark:bg-dark-success-bg border border-success text-light-success-text dark:text-dark-success-text text-xs font-extrabold"
+                    :class="qtyFilter === 'entered' ? 'ring-2 ring-emerald-500/40' : ''"
                 >
                     مطابق للفاتورة الورقية
                 </span>
@@ -421,10 +582,11 @@
                     x-cloak
                     x-show="!isMatched"
                     class="inline-flex items-center px-3 py-1.5 rounded-xl bg-light-warning-bg dark:bg-dark-warning-bg border border-warning text-light-warning-text dark:text-dark-warning-text text-xs font-extrabold"
+                    :class="qtyFilter === 'entered' ? 'ring-2 ring-amber-500/40' : ''"
                 >
                     فارق: <span class="mx-1" dir="ltr" x-text="formatMoney(absDifference)"></span> ر.ي
                 </span>
-            </div>
+            </button>
         </div>
 
         <button

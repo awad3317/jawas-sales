@@ -46,7 +46,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=13">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=14">
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
@@ -2215,18 +2215,47 @@
                 });
 
                 Alpine.data('custodyScreen', function (config) {
-                    function mapProductsToLines(productsList, fallbackItems) {
+                    function mapProductsToLines(productsList, fallbackItems, categoriesList) {
+                        var catById = {};
+                        (categoriesList || []).forEach(function (c) {
+                            if (c && c.id !== undefined && c.id !== null) {
+                                catById[Number(c.id)] = c;
+                            }
+                        });
+
                         if (Array.isArray(productsList) && productsList.length > 0) {
                             return productsList.map(function (p) {
+                                var catObj = (p.category && typeof p.category === 'object')
+                                    ? p.category
+                                    : (catById[Number(p.category_id)] || null);
+                                var categoryId = (p.category_id !== undefined && p.category_id !== null && String(p.category_id).trim() !== '')
+                                    ? String(p.category_id)
+                                    : (catObj && catObj.id !== undefined ? String(catObj.id) : '');
+                                var categoryName = String(
+                                    p.category_name
+                                    || (catObj && catObj.name)
+                                    || (typeof p.category === 'string' ? p.category : '')
+                                    || ''
+                                ).trim();
+                                if (categoryId === '' && categoryName !== '') {
+                                    categoryId = categoryName;
+                                }
+                                var skuVal = String(p.sku || p.code || '').trim();
+                                var smallName = p.small_unit_name || 'باكت';
+
                                 return {
                                     product_id: p.id,
                                     name: p.name,
-                                    sku: p.sku || '',
+                                    sku: skuVal,
+                                    code: String(p.code || p.sku || '').trim(),
+                                    category_id: categoryId,
+                                    category_name: categoryName,
                                     large_unit_name: p.large_unit_name || 'كرتون',
-                                    small_unit_name: p.small_unit_name || 'باكت',
+                                    small_unit_name: smallName,
                                     units_per_carton: Number(p.units_per_carton) || 12,
                                     carton_price: Number(p.carton_price) || 0,
                                     small_unit_price: Number(p.small_unit_price) || 0,
+                                    norm_search: normalizeArabicText((p.name || '') + ' ' + skuVal + ' ' + smallName),
                                     cartons_qty: 0,
                                     small_units_qty: 0
                                 };
@@ -2234,15 +2263,25 @@
                         }
 
                         return (fallbackItems || []).map(function (item) {
+                            var skuVal = String(item.sku || item.code || '').trim();
+                            var categoryName = String(item.category_name || item.category || '').trim();
+                            var categoryId = item.category_id !== undefined && item.category_id !== null
+                                ? String(item.category_id)
+                                : categoryName;
+
                             return {
                                 product_id: item.id,
                                 name: item.name,
-                                sku: '',
+                                sku: skuVal,
+                                code: String(item.code || item.sku || '').trim(),
+                                category_id: categoryId,
+                                category_name: categoryName,
                                 large_unit_name: 'كرتون',
                                 small_unit_name: 'باكت',
                                 units_per_carton: 12,
                                 carton_price: Number(item.carton_price) || 0,
                                 small_unit_price: Number(item.small_unit_price) || 500,
+                                norm_search: normalizeArabicText((item.name || '') + ' ' + skuVal + ' باكت'),
                                 cartons_qty: 0,
                                 small_units_qty: 0
                             };
@@ -2256,7 +2295,15 @@
                         clientUuid: window.JawasApi ? window.JawasApi.generateUuid() : '',
                         invoiceNumber: '',
                         paperTotal: '',
-                        lines: mapProductsToLines(snap ? snap.products : [], config ? config.items : []),
+                        productSearch: '',
+                        qtyFilter: 'all',
+                        selectedCategoryId: 'all',
+                        toolbarStickyTop: 108,
+                        lines: mapProductsToLines(
+                            snap ? snap.products : [],
+                            config ? config.items : [],
+                            snap ? snap.categories : []
+                        ),
                         photoFile: null,
                         photoPreview: null,
                         photoName: '',
@@ -2269,13 +2316,26 @@
                         init: function () {
                             var self = this;
 
+                            var updateToolbarTop = function () {
+                                var headerEl = self.$root ? self.$root.querySelector('header') : null;
+                                if (headerEl && headerEl.offsetHeight > 0) {
+                                    self.toolbarStickyTop = headerEl.offsetHeight;
+                                }
+                            };
+                            this.$nextTick(updateToolbarTop);
+                            window.addEventListener('resize', updateToolbarTop);
+
                             window.addEventListener('jawas:bootstrap-updated', function (e) {
                                 if (e.detail && Array.isArray(e.detail.products)) {
                                     var hasTypedQty = self.lines.some(function (l) {
                                         return (Number(l.cartons_qty) || 0) > 0 || (Number(l.small_units_qty) || 0) > 0;
                                     });
                                     if (!hasTypedQty) {
-                                        self.lines = mapProductsToLines(e.detail.products, []);
+                                        self.lines = mapProductsToLines(
+                                            e.detail.products,
+                                            [],
+                                            e.detail.categories || []
+                                        );
                                     }
                                 }
                             });
@@ -2359,6 +2419,130 @@
                             this.$store.ui.notify('تم إرفاق صورة الفاتورة الورقية بنجاح ✓', 'success');
                         },
 
+                        normalizeArabic: function (text) {
+                            return normalizeArabicText(text);
+                        },
+
+                        isLineActive: function (line) {
+                            if (!line) {
+                                return false;
+                            }
+                            var cartons = Math.max(0, parseInt(line.cartons_qty, 10) || 0);
+                            var smallUnits = Math.max(0, parseInt(line.small_units_qty, 10) || 0);
+                            return (cartons + smallUnits) > 0;
+                        },
+
+                        get enteredCount() {
+                            var count = 0;
+                            for (var i = 0; i < this.lines.length; i++) {
+                                if (this.isLineActive(this.lines[i])) {
+                                    count++;
+                                }
+                            }
+                            return count;
+                        },
+
+                        get custodyCategories() {
+                            var seen = {};
+                            var cats = [];
+                            for (var i = 0; i < this.lines.length; i++) {
+                                var l = this.lines[i];
+                                var catId = String(l.category_id || '').trim();
+                                var catName = String(l.category_name || '').trim();
+                                if (catId !== '' && catName !== '' && !seen[catId]) {
+                                    seen[catId] = true;
+                                    cats.push({ id: catId, name: catName });
+                                }
+                            }
+                            return cats;
+                        },
+
+                        get filteredLines() {
+                            var self = this;
+                            var q = this.normalizeArabic(this.productSearch || '');
+                            var hasMultiCat = this.custodyCategories.length >= 2;
+
+                            return this.lines.filter(function (line) {
+                                if (self.qtyFilter === 'entered' && !self.isLineActive(line)) {
+                                    return false;
+                                }
+                                if (hasMultiCat && self.selectedCategoryId !== 'all' && String(line.category_id) !== String(self.selectedCategoryId)) {
+                                    return false;
+                                }
+                                if (q !== '') {
+                                    var haystack = line.norm_search || self.normalizeArabic(
+                                        (line.name || '') + ' ' + (line.sku || line.code || '') + ' ' + (line.small_unit_name || '')
+                                    );
+                                    if (haystack.indexOf(q) === -1) {
+                                        return false;
+                                    }
+                                }
+                                return true;
+                            });
+                        },
+
+                        clearSearch: function () {
+                            this.productSearch = '';
+                            var self = this;
+                            this.$nextTick(function () {
+                                if (self.$refs && self.$refs.custodySearchInput) {
+                                    self.$refs.custodySearchInput.focus();
+                                }
+                            });
+                        },
+
+                        toggleEnteredReview: function () {
+                            if (this.enteredCount <= 0) {
+                                return;
+                            }
+                            if (this.qtyFilter === 'entered' && String(this.productSearch || '').trim() === '') {
+                                this.qtyFilter = 'all';
+                                return;
+                            }
+                            this.qtyFilter = 'entered';
+                            this.productSearch = '';
+                            this.selectedCategoryId = 'all';
+                            var self = this;
+                            this.$nextTick(function () {
+                                if (self.$refs && self.$refs.custodyToolbar) {
+                                    self.$refs.custodyToolbar.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                                }
+                            });
+                        },
+
+                        sanitizeLineQty: function (line, field, finalize) {
+                            if (!line) {
+                                return;
+                            }
+                            var raw = toWesternDigits(line[field]);
+                            var digitsOnly = String(raw).replace(/[^0-9]/g, '');
+                            if (digitsOnly === '') {
+                                line[field] = finalize ? 0 : '';
+                                return;
+                            }
+                            var parsed = parseInt(digitsOnly, 10);
+                            line[field] = isNaN(parsed) || parsed < 0 ? 0 : parsed;
+                        },
+
+                        focusSmallUnitInput: function (productId) {
+                            var el = document.getElementById('custody-small-unit-' + productId);
+                            if (el) {
+                                el.focus();
+                                if (typeof el.select === 'function') {
+                                    el.select();
+                                }
+                            }
+                        },
+
+                        handleSmallUnitEnter: function (event) {
+                            if (event && event.target && typeof event.target.blur === 'function') {
+                                event.target.blur();
+                            }
+                            if (String(this.productSearch || '').trim() !== '') {
+                                this.clearSearch();
+                            }
+                        },
+
                         lineTotal: function (line) {
                             var cartons = Math.max(0, parseInt(line.cartons_qty, 10) || 0);
                             var smallUnits = Math.max(0, parseInt(line.small_units_qty, 10) || 0);
@@ -2404,6 +2588,9 @@
                             this.clientUuid = window.JawasApi.generateUuid();
                             this.invoiceNumber = '';
                             this.paperTotal = '';
+                            this.productSearch = '';
+                            this.qtyFilter = 'all';
+                            this.selectedCategoryId = 'all';
                             this.lines.forEach(function (l) {
                                 l.cartons_qty = 0;
                                 l.small_units_qty = 0;

@@ -37,7 +37,7 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=13', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=14', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('apple-touch-icon.png', false)
             ->assertSee('jawasHaptic', false)
@@ -148,7 +148,13 @@ class DistributorPwaTest extends TestCase
             ->assertSee('تصوير الفاتورة الورقية (إجباري)')
             ->assertSee('capture="environment"', false)
             ->assertSee('مطابق للفاتورة الورقية')
-            ->assertSee('اعتماد وقفل العهدة');
+            ->assertSee('اعتماد وقفل العهدة')
+            ->assertSee('jawas-custody-toolbar', false)
+            ->assertSee('ابحث باسم الصنف أو الرمز...')
+            ->assertSee('المُدخَلة فقط')
+            ->assertSee('مسح البحث')
+            ->assertSee('jawas-custody-row', false)
+            ->assertSee('toggleEnteredReview', false);
     }
 
     public function test_inventory_screen_renders_live_stock_quick_links_and_invoices_tab_without_placeholders(): void
@@ -182,7 +188,7 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v13', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v14', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-192.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-512.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-maskable-512.png', $swContents);
@@ -268,10 +274,20 @@ class DistributorPwaTest extends TestCase
         $this->assertStringContainsString('border-right-color: #f43f5e !important', $overrideCss);
         $this->assertStringContainsString('border-right-color: #10b981 !important', $overrideCss);
         $this->assertStringNotContainsString('border-left-width: 4px', $overrideCss);
+        $this->assertStringContainsString('.jawas-custody-toolbar', $overrideCss);
+        $this->assertStringContainsString('.jawas-custody-row', $overrideCss);
+        $this->assertStringContainsString('.jawas-custody-row-active', $overrideCss);
+        $this->assertStringContainsString('html.dark .jawas-custody-row-active', $overrideCss);
+        $this->assertStringContainsString('.dark .jawas-custody-row-active', $overrideCss);
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
-        $this->assertStringContainsString('?v=13', $layoutContents);
+        $this->assertStringContainsString('?v=14', $layoutContents);
+        $this->assertStringContainsString('filteredLines', $layoutContents);
+        $this->assertStringContainsString('enteredCount', $layoutContents);
+        $this->assertStringContainsString('sanitizeLineQty', $layoutContents);
+        $this->assertStringContainsString('focusSmallUnitInput', $layoutContents);
+        $this->assertStringContainsString('handleSmallUnitEnter', $layoutContents);
         $this->assertStringContainsString('this.$store.ui.hasOpenCycle', $layoutContents);
         $this->assertStringContainsString('!this.hasOpenCycle', $layoutContents);
         $this->assertStringContainsString('getCachedCustomerStatement', $layoutContents);
@@ -321,5 +337,16 @@ class DistributorPwaTest extends TestCase
 
         $custodyScreen = (string) file_get_contents(resource_path('views/distributor/screens/custody.blade.php'));
         $this->assertStringContainsString('!$store.ui.hasOpenCycle', $custodyScreen);
+        $this->assertStringContainsString('x-ref="custodySearchInput"', $custodyScreen);
+        $this->assertStringContainsString('inputmode="search"', $custodyScreen);
+        $this->assertStringContainsString('enterkeyhint="search"', $custodyScreen);
+        $this->assertStringContainsString('inputmode="numeric"', $custodyScreen);
+        $this->assertStringContainsString('enterkeyhint="next"', $custodyScreen);
+        $this->assertStringContainsString('enterkeyhint="done"', $custodyScreen);
+        $this->assertStringContainsString('$event.target.select()', $custodyScreen);
+        $this->assertStringContainsString('clearSearch()', $custodyScreen);
+        $this->assertStringContainsString('toggleEnteredReview()', $custodyScreen);
+        $this->assertStringContainsString('لم يتم إدخال كميات بعد', $custodyScreen);
+        $this->assertStringContainsString('لا توجد أصناف مطابقة', $custodyScreen);
     }
 }

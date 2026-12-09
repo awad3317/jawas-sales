@@ -3,30 +3,33 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Executive Admin Palette (Slate/Navy + Emerald + Amber) */
-  --color-admin-header: #0F172A;
-  --color-on-admin-header: #FFFFFF;
+  /* Authentic TailAdmin + Jawas Emerald Palette */
+  --color-ta-navy: #1C2434;
+  --color-ta-navy-active: #333A48;
+  --color-ta-navy-stroke: #2E3A47;
+  --color-ta-muted: #8A99AF;
+  --color-ta-light-text: #DEE4EE;
+
   --color-admin-primary: #059669;
-  --color-on-admin-primary: #FFFFFF;
-  --color-admin-accent: #F59E0B;
-  --color-admin-danger: #EF4444;
+  --color-admin-emerald: #10B981;
+  --color-admin-info: #3C50E0;
+  --color-admin-danger: #E11D48;
+  --color-admin-warning: #D97706;
 
   /* Light Mode Surfaces */
-  --color-light-surface: #F8FAFC;
-  --color-light-on-surface: #0F172A;
+  --color-light-surface: #F1F5F9;
+  --color-light-on-surface: #1C2434;
   --color-light-surface-container: #FFFFFF;
-  --color-light-on-surface-variant: #475569;
-  --color-light-outline: #CBD5E1;
-  --color-light-outline-variant: #E2E8F0;
+  --color-light-on-surface-variant: #64748B;
+  --color-light-outline: #E2E8F0;
 
   /* Dark Mode Surfaces */
-  --color-dark-surface: #0B1120;
-  --color-dark-on-surface: #F8FAFC;
-  --color-dark-surface-container: #111827;
-  --color-dark-surface-high: #1E293B;
+  --color-dark-surface: #1A222C;
+  --color-dark-on-surface: #F1F5F9;
+  --color-dark-surface-container: #24303F;
+  --color-dark-surface-high: #313D4A;
   --color-dark-on-surface-variant: #94A3B8;
-  --color-dark-outline: #334155;
-  --color-dark-outline-variant: #1E293B;
+  --color-dark-outline: #2E3A47;
 
   /* Typography */
   --font-sans: "Cairo", "Segoe UI", Tahoma, system-ui, sans-serif;

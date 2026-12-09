@@ -339,7 +339,7 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         $this->assertFileExists(public_path('js/jawas-admin-api.js'));
         $this->assertFileExists(public_path('js/jawas-admin-offline.js'));
 
-        // 1. /admin HTML shell
+        // 1. /admin HTML shell (TailAdmin executive layout + sticky top header controls)
         $this->get('/admin')
             ->assertOk()
             ->assertSee('/admin/manifest.json', false)
@@ -347,9 +347,29 @@ class AdminPhase1ApiAndPwaTest extends TestCase
             ->assertSee('jawas-admin-offline.js', false)
             ->assertSee('jawas-admin-api.js', false)
             ->assertSee('assets/css/admin.css', false)
-            ->assertSee('assets/css/admin-overrides.css', false)
+            ->assertSee('assets/css/admin-overrides.css?v=2', false)
             ->assertSee('assets/js/alpine.min.js', false)
+            ->assertSee('ta-top-loader', false)
+            ->assertSee('ta-sidebar', false)
+            ->assertSee('notificationsOpen', false)
+            ->assertSee('bellAlertCount', false)
+            ->assertSee('التنبيهات وسجل التدقيق', false)
+            ->assertSee('toggleDarkMode()', false)
+            ->assertSee('تبديل المظهر', false)
+            ->assertSee('profileMenuOpen', false)
+            ->assertSee('مدير النظام', false)
+            ->assertSee('submitLogout()', false)
+            ->assertSee('تسجيل الخروج', false)
             ->assertDontSee('@vite', false);
+
+        $overrideCss = (string) file_get_contents(public_path('assets/css/admin-overrides.css'));
+        $this->assertStringContainsString('--ta-body-bg: #F1F5F9', $overrideCss);
+        $this->assertStringContainsString('--ta-surface: #FFFFFF', $overrideCss);
+        $this->assertStringContainsString('--ta-body-bg: #1A222C', $overrideCss);
+        $this->assertStringContainsString('--ta-surface: #24303F', $overrideCss);
+        $this->assertStringContainsString('.ta-sidebar', $overrideCss);
+        $this->assertStringContainsString('.ta-nav-active', $overrideCss);
+        $this->assertStringContainsString('tabular-nums', $overrideCss);
 
         // 2. /admin/manifest.json + valid icon PNGs on disk
         $manifestRes = $this->get('/admin/manifest.json')->assertOk();
@@ -375,7 +395,7 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         $this->assertStringContainsString('no-cache', (string) $swRes->headers->get('Cache-Control'));
 
         $swBody = (string) $swRes->getContent();
-        $this->assertStringContainsString('jawas-admin-pwa-v1', $swBody);
+        $this->assertStringContainsString('jawas-admin-pwa-v2', $swBody);
         $this->assertStringContainsString("key.startsWith('jawas-admin-pwa-')", $swBody);
         $this->assertStringNotContainsString('jawas-distributor-pwa-', $swBody);
 

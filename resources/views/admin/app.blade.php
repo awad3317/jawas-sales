@@ -32,228 +32,562 @@
 
     @php
         $adminCssPath = public_path('assets/css/admin.css');
-        $adminOverridesPath = public_path('assets/css/admin-overrides.css');
         $adminApiJsPath = public_path('js/jawas-admin-api.js');
         $adminOfflineJsPath = public_path('js/jawas-admin-offline.js');
         $adminCssVersion = is_file($adminCssPath) ? filemtime($adminCssPath) : time();
-        $adminOverridesVersion = is_file($adminOverridesPath) ? filemtime($adminOverridesPath) : 1;
         $adminApiVersion = is_file($adminApiJsPath) ? filemtime($adminApiJsPath) : time();
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v={{ $adminOverridesVersion }}">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=2">
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
 </head>
-<body class="bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-dark-on-surface antialiased selection:bg-emerald-600 selection:text-white">
-<div x-data="adminApp()" class="min-h-screen flex flex-col">
+<body class="bg-[#F1F5F9] dark:bg-[#1A222C] text-[#1C2434] dark:text-[#F1F5F9] antialiased selection:bg-[#059669] selection:text-white">
+<div
+    x-data="adminApp()"
+    @keydown.escape.window="notificationsOpen = false; profileMenuOpen = false; sidebarOpen = false; regionModalOpen = false; distributorModalOpen = false; resetDeviceModalOpen = false; outboxModalOpen = false;"
+    class="min-h-screen flex flex-col"
+>
+    {{-- Sleek 2px Top Sync/Bootstrap Progress Bar --}}
+    <div x-cloak x-show="loadingBootstrap || syncing" class="ta-top-loader" aria-hidden="true"></div>
 
     {{-- Toast Notification --}}
     <div
         x-cloak
         x-show="toast.visible"
         x-transition.opacity.duration.200ms
-        class="fixed top-4 left-4 right-4 sm:left-6 sm:right-auto sm:w-96 z-50 rounded-xl px-4 py-3 text-xs font-extrabold shadow-xl border"
+        class="fixed top-5 left-5 right-5 sm:left-6 sm:right-auto sm:w-96 z-50 rounded-xl px-4 py-3 text-xs font-extrabold shadow-xl border"
         :class="{
-            'bg-emerald-600 text-white border-emerald-500': toast.type === 'success',
-            'bg-amber-500 text-slate-950 border-amber-400': toast.type === 'warning',
-            'bg-rose-600 text-white border-rose-500': toast.type === 'error'
+            'bg-[#059669] text-white border-emerald-400': toast.type === 'success',
+            'bg-[#D97706] text-white border-amber-400': toast.type === 'warning',
+            'bg-[#E11D48] text-white border-rose-400': toast.type === 'error'
         }"
         x-text="toast.message"
     ></div>
 
-    {{-- Login Gate --}}
+    {{-- Login Screen --}}
     @include('admin.partials.login')
 
-    {{-- Authenticated Admin Shell --}}
-    <div x-cloak x-show="authenticated" class="min-h-screen flex flex-col lg:flex-row">
+    {{-- Authenticated TailAdmin Shell --}}
+    <div x-cloak x-show="authenticated" class="min-h-screen flex flex-col">
 
-        {{-- Desktop Fixed RTL Right Sidebar (lg+) --}}
-        <aside class="hidden lg:flex lg:flex-col lg:w-72 lg:fixed lg:inset-y-0 lg:right-0 bg-[#0F172A] text-white border-l border-slate-800 z-30">
-            <div class="px-5 py-5 border-b border-slate-800 flex items-center gap-3">
-                <img
-                    src="{{ asset('assets/admin-icons/icon-192.png') }}"
-                    alt="جواس الإدارة"
-                    class="w-11 h-11 rounded-xl border border-emerald-500/40 shrink-0"
-                >
-                <div class="min-w-0">
-                    <div class="text-base font-extrabold leading-tight">جواس الإدارة</div>
-                    <div class="text-[11px] text-slate-400 truncate mt-0.5" x-text="adminProfile ? adminProfile.name : 'مدير النظام'"></div>
+        {{-- Mobile / Tablet Slide-Over Backdrop --}}
+        <div
+            x-cloak
+            x-show="sidebarOpen"
+            x-transition.opacity
+            @click="sidebarOpen = false"
+            class="fixed inset-0 bg-slate-950/60 backdrop-blur-[2px] z-30 lg:hidden"
+        ></div>
+
+        {{-- TailAdmin Deep Navy Right Sidebar (#1C2434) --}}
+        <aside
+            class="ta-sidebar fixed inset-y-0 right-0 z-40 flex flex-col text-white transition-all duration-200 lg:translate-x-0"
+            :class="[
+                sidebarOpen ? 'translate-x-0' : 'translate-x-full',
+                sidebarCollapsed ? 'lg:w-[78px] w-[272px]' : 'w-[272px]'
+            ]"
+        >
+            {{-- Sidebar Top Brand Header (h-[72px] matching Top Header) --}}
+            <div class="h-[72px] px-4 border-b border-[#2E3A47] flex items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-3 min-w-0">
+                    <img
+                        src="{{ asset('assets/admin-icons/icon-192.png') }}"
+                        alt="شعار جواس الإدارة"
+                        class="w-10 h-10 rounded-xl border border-emerald-500/40 shadow-sm shrink-0"
+                    >
+                    <div class="min-w-0" x-show="!sidebarCollapsed">
+                        <div class="flex items-center gap-2">
+                            <span class="text-[15px] font-extrabold tracking-tight text-white truncate">جواس الإدارة</span>
+                            <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[9px] font-bold">PWA</span>
+                        </div>
+                        <div class="text-[11px] text-[#8A99AF] truncate">إدارة التوزيع والمراقبة</div>
+                    </div>
                 </div>
+
+                <button
+                    type="button"
+                    @click="sidebarOpen = false"
+                    class="lg:hidden w-8 h-8 rounded-lg text-[#DEE4EE] hover:bg-[#2E3A47] flex items-center justify-center"
+                    aria-label="إغلاق القائمة"
+                >
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
             </div>
 
-            <nav class="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto">
-                <button
-                    type="button"
-                    @click="activeTab = 'dashboard'"
-                    class="w-full px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-between transition"
-                    :class="activeTab === 'dashboard' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800/80'"
-                >
-                    <span>الرئيسية والمؤشرات</span>
-                </button>
+            {{-- Grouped Navigation --}}
+            <nav class="flex-1 px-3 py-5 overflow-y-auto no-scrollbar">
+                <div
+                    x-show="!sidebarCollapsed"
+                    class="text-[11px] font-semibold text-[#8A99AF] px-3 mb-2"
+                >القائمة الرئيسية</div>
 
-                <button
-                    type="button"
-                    @click="activeTab = 'regions'"
-                    class="w-full px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-between transition"
-                    :class="activeTab === 'regions' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800/80'"
-                >
-                    <span>المناطق وخطوط السير</span>
-                    <span class="px-2 py-0.5 rounded-md bg-white/10 text-[10px] tabular-nums" x-text="regions.length">0</span>
-                </button>
+                <div class="space-y-1">
+                    <button
+                        type="button"
+                        @click="activeTab = 'dashboard'; sidebarOpen = false"
+                        title="الرئيسية والمؤشرات"
+                        class="ta-nav-item w-full px-3.5 py-2.5 rounded-lg text-[13px] font-bold flex items-center justify-between gap-2.5"
+                        :class="activeTab === 'dashboard' ? 'ta-nav-active' : ''"
+                    >
+                        <span class="flex items-center gap-3 min-w-0">
+                            <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                                <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                                <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                                <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                                <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                            </svg>
+                            <span x-show="!sidebarCollapsed" class="truncate">الرئيسية والمؤشرات</span>
+                        </span>
+                    </button>
 
-                <button
-                    type="button"
-                    @click="activeTab = 'distributors'"
-                    class="w-full px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-between transition"
-                    :class="activeTab === 'distributors' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-300 hover:bg-slate-800/80'"
-                >
-                    <span>الموزعون الميدانيون</span>
-                    <span class="px-2 py-0.5 rounded-md bg-white/10 text-[10px] tabular-nums" x-text="distributors.length">0</span>
-                </button>
+                    <button
+                        type="button"
+                        @click="activeTab = 'regions'; sidebarOpen = false"
+                        title="المناطق وخطوط السير"
+                        class="ta-nav-item w-full px-3.5 py-2.5 rounded-lg text-[13px] font-bold flex items-center justify-between gap-2.5"
+                        :class="activeTab === 'regions' ? 'ta-nav-active' : ''"
+                    >
+                        <span class="flex items-center gap-3 min-w-0">
+                            <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
+                                <circle cx="12" cy="10" r="3" />
+                            </svg>
+                            <span x-show="!sidebarCollapsed" class="truncate">المناطق وخطوط السير</span>
+                        </span>
+                        <span
+                            x-show="!sidebarCollapsed"
+                            class="px-2 py-0.5 rounded-md bg-white/10 text-[#DEE4EE] text-[10px] font-bold tabular-nums"
+                            x-text="regions.length"
+                        >0</span>
+                    </button>
 
-                <div class="pt-4 mt-4 border-t border-slate-800/90 space-y-1">
-                    <div class="px-3 text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">قريباً — الدفعة 2 / 3</div>
-                    <div class="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-500 flex items-center justify-between cursor-not-allowed">
-                        <span>المنتجات والعُهد</span>
-                        <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px]">قريباً</span>
+                    <button
+                        type="button"
+                        @click="activeTab = 'distributors'; sidebarOpen = false"
+                        title="الموزعون الميدانيون"
+                        class="ta-nav-item w-full px-3.5 py-2.5 rounded-lg text-[13px] font-bold flex items-center justify-between gap-2.5"
+                        :class="activeTab === 'distributors' ? 'ta-nav-active' : ''"
+                    >
+                        <span class="flex items-center gap-3 min-w-0">
+                            <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+                                <circle cx="9" cy="7" r="4" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
+                            </svg>
+                            <span x-show="!sidebarCollapsed" class="truncate">الموزعون الميدانيون</span>
+                        </span>
+                        <span
+                            x-show="!sidebarCollapsed"
+                            class="px-2 py-0.5 rounded-md bg-white/10 text-[#DEE4EE] text-[10px] font-bold tabular-nums"
+                            x-text="distributors.length"
+                        >0</span>
+                    </button>
+                </div>
+
+                {{-- Upcoming Batches --}}
+                <div
+                    x-show="!sidebarCollapsed"
+                    class="text-[11px] font-semibold text-[#8A99AF] px-3 mt-7 mb-2"
+                >الدفعات القادمة</div>
+
+                <div class="space-y-1">
+                    <div
+                        title="المنتجات والعُهد (قريباً)"
+                        class="px-3.5 py-2 rounded-lg text-[12.5px] font-semibold text-[#8A99AF] flex items-center justify-between gap-2 cursor-not-allowed opacity-75"
+                    >
+                        <span class="flex items-center gap-3 min-w-0">
+                            <svg class="w-[19px] h-[19px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12" />
+                            </svg>
+                            <span x-show="!sidebarCollapsed" class="truncate">المنتجات والعُهد</span>
+                        </span>
+                        <span x-show="!sidebarCollapsed" class="px-1.5 py-0.5 rounded bg-[#2E3A47] text-[10px] font-bold">قريباً</span>
                     </div>
-                    <div class="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-500 flex items-center justify-between cursor-not-allowed">
-                        <span>المديونيات والتسويات</span>
-                        <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px]">قريباً</span>
+
+                    <div
+                        title="المديونيات والتسويات (قريباً)"
+                        class="px-3.5 py-2 rounded-lg text-[12.5px] font-semibold text-[#8A99AF] flex items-center justify-between gap-2 cursor-not-allowed opacity-75"
+                    >
+                        <span class="flex items-center gap-3 min-w-0">
+                            <svg class="w-[19px] h-[19px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                                <rect x="2" y="5" width="20" height="14" rx="2" />
+                                <line x1="2" y1="10" x2="22" y2="10" />
+                            </svg>
+                            <span x-show="!sidebarCollapsed" class="truncate">المديونيات والتسويات</span>
+                        </span>
+                        <span x-show="!sidebarCollapsed" class="px-1.5 py-0.5 rounded bg-[#2E3A47] text-[10px] font-bold">قريباً</span>
                     </div>
                 </div>
             </nav>
 
-            <div class="p-3.5 border-t border-slate-800 space-y-2">
-                <button
-                    type="button"
-                    @click="openOutboxModal()"
-                    class="w-full px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-between border transition"
-                    :class="outboxItems.length > 0
-                        ? 'bg-amber-500/15 border-amber-500/50 text-amber-300'
-                        : 'bg-slate-800/70 border-slate-700 text-slate-300'"
+            {{-- Clean Sidebar Footer (Install Card + Tiny Status Only — NO Theme/Logout Clutter) --}}
+            <div class="p-3.5 border-t border-[#2E3A47] space-y-2.5 shrink-0">
+                <div
+                    x-cloak
+                    x-show="canInstallPwa && !sidebarCollapsed"
+                    class="rounded-xl bg-[#24303F] border border-[#2E3A47] p-3 space-y-2"
                 >
-                    <span>مزامنة الأوفلاين</span>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] tabular-nums" :class="outboxItems.length > 0 ? 'bg-amber-500 text-slate-950' : 'bg-slate-700 text-slate-200'" x-text="outboxItems.length">0</span>
-                </button>
-
-                <div class="grid grid-cols-2 gap-2">
+                    <div class="flex items-center gap-2 text-xs font-extrabold text-white">
+                        <span class="w-7 h-7 rounded-lg bg-emerald-500/20 text-[#10B981] flex items-center justify-center shrink-0">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" />
+                            </svg>
+                        </span>
+                        <span>تثبيت تطبيق الإدارة</span>
+                    </div>
                     <button
                         type="button"
-                        @click="toggleDarkMode()"
-                        class="h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200"
-                        x-text="darkMode ? 'الوضع الفاتح' : 'الوضع الداكن'"
-                    ></button>
-                    <button
-                        type="button"
-                        @click="submitLogout()"
-                        class="h-9 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 text-rose-300 text-xs font-extrabold border border-rose-500/30"
-                    >خروج</button>
+                        @click="promptInstallPwa()"
+                        class="admin-tap w-full h-8 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-[11px] font-extrabold"
+                    >تثبيت الآن</button>
                 </div>
 
-                <button
-                    type="button"
-                    x-cloak
-                    x-show="canInstallPwa"
-                    @click="promptInstallPwa()"
-                    class="w-full h-9 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-extrabold"
-                >تثبيت جواس الإدارة كتطبيق</button>
+                <div x-show="!sidebarCollapsed" class="px-1 text-[11px] text-[#8A99AF] flex items-center justify-between">
+                    <span>جواس الإدارة • يعمل أوفلاين</span>
+                    <span class="w-2 h-2 rounded-full" :class="isOnline ? 'bg-[#10B981]' : 'bg-[#D97706]'"></span>
+                </div>
             </div>
         </aside>
 
-        {{-- Main Responsive Workspace --}}
-        <div class="flex-1 lg:pr-72 flex flex-col min-h-screen">
-            {{-- Mobile / Tablet Top Sticky Header --}}
-            <header class="lg:hidden admin-safe-header sticky top-0 z-20 bg-[#0F172A] text-white px-4 pb-3 shadow-md flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2.5 min-w-0">
-                    <img
-                        src="{{ asset('assets/admin-icons/icon-192.png') }}"
-                        alt="جواس الإدارة"
-                        class="w-9 h-9 rounded-xl border border-emerald-500/40 shrink-0"
+        {{-- Main Content Column --}}
+        <div
+            class="flex-1 flex flex-col min-h-screen transition-all duration-200"
+            :class="sidebarCollapsed ? 'lg:pr-[78px]' : 'lg:pr-[272px]'"
+        >
+            {{-- Authentic TailAdmin Sticky Top Header (h-[72px]) --}}
+            <header class="admin-safe-header sticky top-0 z-30 h-[72px] bg-white dark:bg-[#24303F] border-b border-[#E2E8F0] dark:border-[#2E3A47] shadow-[0_1px_2px_rgba(0,0,0,0.03)] px-4 sm:px-6 flex items-center justify-between gap-3">
+                {{-- Right Side (RTL Start): Hamburger / Collapse + Page Title + Quick Search --}}
+                <div class="flex items-center gap-3 min-w-0">
+                    <button
+                        type="button"
+                        @click="sidebarOpen = !sidebarOpen"
+                        title="فتح القائمة"
+                        aria-label="فتح القائمة"
+                        class="lg:hidden admin-tap w-[38px] h-[38px] rounded-xl bg-[#EFF4FB] dark:bg-[#313D4A] border border-[#E2E8F0] dark:border-[#2E3A47] text-[#1C2434] dark:text-[#F1F5F9] flex items-center justify-center shrink-0"
                     >
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16" />
+                        </svg>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="sidebarCollapsed = !sidebarCollapsed"
+                        title="طي أو توسيع القائمة"
+                        aria-label="طي أو توسيع القائمة"
+                        class="hidden lg:inline-flex admin-tap w-[38px] h-[38px] rounded-xl bg-[#EFF4FB] dark:bg-[#313D4A] border border-[#E2E8F0] dark:border-[#2E3A47] text-[#64748B] dark:text-[#94A3B8] hover:text-[#1C2434] dark:hover:text-white items-center justify-center shrink-0"
+                    >
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" d="M4 6h16M4 12h10M4 18h16" />
+                        </svg>
+                    </button>
+
                     <div class="min-w-0">
-                        <div class="text-sm font-extrabold truncate">جواس الإدارة</div>
-                        <div class="text-[10px] text-slate-300 truncate" x-text="isOnline ? 'متصل • مزامنة حية' : 'أوفلاين • IndexedDB'"></div>
+                        <h1 class="text-sm sm:text-base font-extrabold text-[#1C2434] dark:text-white truncate" x-text="activePageTitle">لوحة التحكم</h1>
+                        <p class="hidden sm:block text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate" x-text="activePageSubtitle"></p>
+                    </div>
+
+                    <div class="hidden xl:flex items-center relative mr-4 w-64">
+                        <span class="absolute inset-y-0 right-3 flex items-center pointer-events-none text-[#64748B] dark:text-[#94A3B8]">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="11" cy="11" r="7" />
+                                <path stroke-linecap="round" d="m20 20-3.5-3.5" />
+                            </svg>
+                        </span>
+                        <input
+                            type="search"
+                            x-model="headerQuickSearch"
+                            @input="syncHeaderQuickSearch()"
+                            @keydown.enter.prevent="jumpFromHeaderSearch()"
+                            placeholder="بحث سريع في الموزعين أو المناطق..."
+                            class="w-full h-9 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F1F5F9] dark:bg-[#1A222C] pr-9 pl-3 text-xs font-semibold text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                        >
                     </div>
                 </div>
 
-                <div class="flex items-center gap-1.5 shrink-0">
-                    <button
-                        type="button"
-                        x-cloak
-                        x-show="canInstallPwa"
-                        @click="promptInstallPwa()"
-                        class="px-2.5 h-8 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold"
-                    >تثبيت</button>
-
+                {{-- Left Side (RTL End): Sync Pill + Refresh + Theme Toggle + Notification Bell + Profile + Logout --}}
+                <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+                    {{-- Connection & Outbox Sync Pill --}}
                     <button
                         type="button"
                         @click="openOutboxModal()"
-                        class="px-2.5 h-8 rounded-lg text-[11px] font-extrabold tabular-nums border"
+                        title="صندوق مزامنة الأوفلاين"
+                        class="admin-tap h-[38px] px-2.5 sm:px-3 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 transition tabular-nums"
                         :class="outboxItems.length > 0
-                            ? 'bg-amber-500 text-slate-950 border-amber-400'
-                            : 'bg-slate-800 text-slate-200 border-slate-700'"
+                            ? 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 text-[#D97706] dark:text-amber-300'
+                            : 'bg-[#EFF4FB] dark:bg-[#313D4A] border-[#E2E8F0] dark:border-[#2E3A47] text-[#1C2434] dark:text-[#F1F5F9]'"
                     >
-                        <span x-text="outboxItems.length > 0 ? ('معلق: ' + outboxItems.length) : 'متزامن'"></span>
+                        <span class="w-2 h-2 rounded-full shrink-0" :class="isOnline ? 'bg-[#10B981]' : 'bg-[#D97706]'"></span>
+                        <span class="hidden sm:inline" x-text="isOnline ? 'متصل' : 'أوفلاين'"></span>
+                        <span
+                            x-cloak
+                            x-show="outboxItems.length > 0"
+                            class="px-1.5 py-0.5 rounded-full bg-[#D97706] text-white text-[10px] font-extrabold leading-none"
+                            x-text="outboxItems.length"
+                        >0</span>
                     </button>
 
+                    {{-- Circular Refresh / Sync Icon Button --}}
+                    <button
+                        type="button"
+                        @click="refreshBootstrap(true)"
+                        :disabled="loadingBootstrap || !isOnline"
+                        title="تحديث البيانات"
+                        aria-label="تحديث البيانات"
+                        class="admin-tap w-[38px] h-[38px] rounded-full bg-[#EFF4FB] dark:bg-[#313D4A] border border-[#E2E8F0] dark:border-[#2E3A47] text-[#64748B] dark:text-[#F1F5F9] hover:text-[#059669] dark:hover:text-[#10B981] flex items-center justify-center disabled:opacity-45 shrink-0"
+                    >
+                        <svg class="w-[18px] h-[18px]" :class="{ 'animate-spin': loadingBootstrap || syncing }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M23 4v6h-6M1 20v-6h6" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+                        </svg>
+                    </button>
+
+                    {{-- Circular Dark / Light Mode Toggle --}}
                     <button
                         type="button"
                         @click="toggleDarkMode()"
-                        class="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 flex items-center justify-center text-xs font-extrabold"
+                        title="تبديل المظهر"
                         aria-label="تبديل المظهر"
+                        class="admin-tap w-[38px] h-[38px] rounded-full bg-[#EFF4FB] dark:bg-[#313D4A] border border-[#E2E8F0] dark:border-[#2E3A47] text-[#64748B] dark:text-[#F1F5F9] flex items-center justify-center shrink-0"
                     >
-                        <span x-text="darkMode ? '☀' : '☾'"></span>
+                        <svg x-cloak x-show="darkMode" class="w-[18px] h-[18px] text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                            <circle cx="12" cy="12" r="4" />
+                            <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
+                        </svg>
+                        <svg x-show="!darkMode" class="w-[18px] h-[18px] text-[#64748B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3a7 7 0 009.79 9.79z" />
+                        </svg>
                     </button>
 
-                    <button
-                        type="button"
-                        @click="submitLogout()"
-                        class="px-2 h-8 rounded-lg bg-rose-600/25 border border-rose-500/40 text-rose-200 text-[11px] font-extrabold"
-                    >خروج</button>
+                    {{-- TailAdmin Notification Bell Dropdown --}}
+                    <div class="relative" @click.outside="notificationsOpen = false">
+                        <button
+                            type="button"
+                            @click="notificationsOpen = !notificationsOpen; profileMenuOpen = false"
+                            title="التنبيهات وسجل التدقيق"
+                            aria-label="التنبيهات وسجل التدقيق"
+                            class="admin-tap relative w-[38px] h-[38px] rounded-full bg-[#EFF4FB] dark:bg-[#313D4A] border border-[#E2E8F0] dark:border-[#2E3A47] text-[#64748B] dark:text-[#F1F5F9] hover:text-[#1C2434] dark:hover:text-white flex items-center justify-center shrink-0"
+                        >
+                            <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0" />
+                            </svg>
+                            <span
+                                x-cloak
+                                x-show="bellAlertCount > 0"
+                                class="absolute -top-0.5 -left-0.5 flex h-3.5 w-3.5"
+                            >
+                                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#E11D48] opacity-75"></span>
+                                <span class="relative inline-flex rounded-full h-3.5 w-3.5 bg-[#E11D48] border-2 border-white dark:border-[#24303F]"></span>
+                            </span>
+                        </button>
+
+                        {{-- Notifications Dropdown Panel --}}
+                        <div
+                            x-cloak
+                            x-show="notificationsOpen"
+                            x-transition.opacity.duration.150ms
+                            class="absolute left-0 mt-2.5 w-80 sm:w-96 rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl overflow-hidden z-50"
+                        >
+                            <div class="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#2E3A47] flex items-center justify-between">
+                                <span class="text-xs font-extrabold text-[#1C2434] dark:text-white">التنبيهات وسجل التدقيق</span>
+                                <span
+                                    x-show="bellAlertCount > 0"
+                                    class="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300 text-[10px] font-extrabold tabular-nums"
+                                    x-text="bellAlertCount"
+                                >0</span>
+                            </div>
+
+                            <div class="max-h-72 overflow-y-auto divide-y divide-[#E2E8F0] dark:divide-[#2E3A47]">
+                                <div x-show="recentActivity.length === 0 && outboxItems.length === 0" class="py-8 px-4 text-center space-y-2">
+                                    <div class="w-10 h-10 mx-auto rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981] flex items-center justify-center">
+                                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5" />
+                                        </svg>
+                                    </div>
+                                    <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">لا توجد تنبيهات جديدة حالياً</div>
+                                </div>
+
+                                <template x-for="log in recentActivity.slice(0, 8)" :key="log.id">
+                                    <div class="px-4 py-3 hover:bg-[#F8FAFC] dark:hover:bg-[#313D4A]/40 transition-colors flex items-start gap-2.5">
+                                        <span class="w-2 h-2 rounded-full mt-1.5 shrink-0" :class="log.is_red_flag ? 'bg-[#E11D48]' : 'bg-[#10B981]'"></span>
+                                        <div class="min-w-0 flex-1">
+                                            <div class="text-xs font-extrabold text-[#1C2434] dark:text-white truncate" x-text="log.action_label"></div>
+                                            <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] line-clamp-2 mt-0.5" x-text="log.summary"></div>
+                                            <div class="text-[10px] text-[#64748B] dark:text-slate-500 mt-1 tabular-nums" x-text="formatDateTime(log.created_at)"></div>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <div class="px-4 py-2.5 bg-[#F7F9FC] dark:bg-[#1A222C] border-t border-[#E2E8F0] dark:border-[#2E3A47] flex items-center justify-between text-[11px] font-bold">
+                                <button
+                                    type="button"
+                                    @click="activeTab = 'dashboard'; notificationsOpen = false"
+                                    class="text-[#059669] dark:text-[#10B981] hover:underline"
+                                >عرض كل السجل</button>
+                                <button
+                                    type="button"
+                                    @click="refreshBootstrap(true)"
+                                    :disabled="loadingBootstrap || !isOnline"
+                                    class="text-[#64748B] dark:text-[#94A3B8] hover:text-[#1C2434] dark:hover:text-white disabled:opacity-50"
+                                >تحديث الآن</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- Vertical Divider --}}
+                    <span class="hidden sm:block h-7 w-px bg-[#E2E8F0] dark:bg-[#2E3A47]"></span>
+
+                    {{-- Logged-in Admin Profile Dropdown + Direct Logout Button --}}
+                    <div class="relative flex items-center gap-2" @click.outside="profileMenuOpen = false">
+                        <button
+                            type="button"
+                            @click="profileMenuOpen = !profileMenuOpen; notificationsOpen = false"
+                            class="flex items-center gap-2.5 text-right rounded-xl px-1.5 py-1 hover:bg-[#F1F5F9] dark:hover:bg-[#313D4A] transition"
+                        >
+                            <div class="hidden sm:block min-w-0">
+                                <div class="text-[13.5px] font-extrabold text-[#1C2434] dark:text-white leading-tight truncate max-w-[140px]" x-text="adminProfile ? adminProfile.name : 'مدير النظام'">مدير النظام</div>
+                                <div class="text-[11.5px] font-medium text-[#64748B] dark:text-[#94A3B8] leading-tight">مدير النظام</div>
+                            </div>
+                            <span
+                                class="w-9 h-9 rounded-full bg-gradient-to-br from-[#059669] to-[#1C2434] text-white text-xs font-extrabold flex items-center justify-center shadow-xs shrink-0"
+                                x-text="adminInitials"
+                            >م</span>
+                            <svg class="w-4 h-4 text-[#64748B] dark:text-[#94A3B8] hidden sm:block shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
+                            </svg>
+                        </button>
+
+                        {{-- Direct 1-Click Logout Icon Button --}}
+                        <button
+                            type="button"
+                            @click="submitLogout()"
+                            title="تسجيل الخروج"
+                            aria-label="تسجيل الخروج"
+                            class="admin-tap w-[38px] h-[38px] rounded-full bg-rose-50/80 hover:bg-rose-100 text-[#E11D48] dark:bg-rose-500/10 dark:hover:bg-rose-500/20 dark:text-rose-400 border border-rose-200/70 dark:border-rose-500/20 flex items-center justify-center shrink-0"
+                        >
+                            <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
+                            </svg>
+                        </button>
+
+                        {{-- Profile Dropdown Menu --}}
+                        <div
+                            x-cloak
+                            x-show="profileMenuOpen"
+                            x-transition.opacity.duration.150ms
+                            class="absolute left-0 top-full mt-2.5 w-64 rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl overflow-hidden z-50"
+                        >
+                            <div class="px-4 py-3.5 border-b border-[#E2E8F0] dark:border-[#2E3A47] space-y-1">
+                                <div class="text-sm font-extrabold text-[#1C2434] dark:text-white truncate" x-text="adminProfile ? adminProfile.name : 'مدير النظام'">مدير النظام</div>
+                                <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] truncate tabular-nums" dir="ltr" x-text="adminProfile ? (adminProfile.email || adminProfile.phone || '') : ''"></div>
+                            </div>
+
+                            <div class="p-2.5 space-y-1">
+                                <div class="px-2.5 py-1.5 rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                                    آخر مزامنة: <strong class="text-[#1C2434] dark:text-slate-200" x-text="formattedSyncTime"></strong>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    x-cloak
+                                    x-show="canInstallPwa"
+                                    @click="promptInstallPwa(); profileMenuOpen = false"
+                                    class="w-full px-2.5 py-2 rounded-lg text-xs font-bold text-[#059669] dark:text-[#10B981] hover:bg-emerald-50 dark:hover:bg-emerald-500/10 flex items-center gap-2 text-right"
+                                >
+                                    <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" />
+                                    </svg>
+                                    <span>تثبيت جواس الإدارة كتطبيق</span>
+                                </button>
+                            </div>
+
+                            <div class="p-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
+                                <button
+                                    type="button"
+                                    @click="profileMenuOpen = false; submitLogout()"
+                                    class="w-full px-3 py-2 rounded-lg text-xs font-extrabold text-[#E11D48] dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 flex items-center gap-2 text-right"
+                                >
+                                    <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
+                                    </svg>
+                                    <span>تسجيل الخروج</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </header>
 
-            <main class="flex-1 p-4 sm:p-6 pb-24 lg:pb-8 max-w-6xl w-full mx-auto">
+            {{-- Workspace Content --}}
+            <main class="flex-1 p-4 sm:p-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
                 @include('admin.partials.dashboard')
                 @include('admin.partials.regions')
                 @include('admin.partials.distributors')
             </main>
 
-            {{-- Mobile Bottom Navigation Bar (<lg) --}}
-            <nav class="lg:hidden admin-safe-bottom-nav fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-dark-surface-container border-t border-slate-200 dark:border-dark-outline grid grid-cols-4 shadow-2xl">
+            {{-- Refined Mobile Bottom Navigation Bar (<lg) --}}
+            <nav class="lg:hidden admin-safe-bottom-nav fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-[#24303F] border-t border-[#E2E8F0] dark:border-[#2E3A47] grid grid-cols-4 shadow-2xl">
                 <button
                     type="button"
                     @click="activeTab = 'dashboard'"
-                    class="py-2 flex flex-col items-center justify-center gap-0.5 text-[11px] font-extrabold transition"
-                    :class="activeTab === 'dashboard' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'"
+                    class="relative py-2 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition"
+                    :class="activeTab === 'dashboard' ? 'text-[#059669] dark:text-[#10B981]' : 'text-[#64748B] dark:text-[#94A3B8]'"
                 >
+                    <span x-show="activeTab === 'dashboard'" class="absolute top-0 inset-x-4 h-0.5 rounded-b bg-[#10B981]"></span>
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                    </svg>
                     <span>الرئيسية</span>
                 </button>
+
                 <button
                     type="button"
                     @click="activeTab = 'regions'"
-                    class="py-2 flex flex-col items-center justify-center gap-0.5 text-[11px] font-extrabold transition"
-                    :class="activeTab === 'regions' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'"
+                    class="relative py-2 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition"
+                    :class="activeTab === 'regions' ? 'text-[#059669] dark:text-[#10B981]' : 'text-[#64748B] dark:text-[#94A3B8]'"
                 >
+                    <span x-show="activeTab === 'regions'" class="absolute top-0 inset-x-4 h-0.5 rounded-b bg-[#10B981]"></span>
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
+                        <circle cx="12" cy="10" r="3" />
+                    </svg>
                     <span>المناطق</span>
                 </button>
+
                 <button
                     type="button"
                     @click="activeTab = 'distributors'"
-                    class="py-2 flex flex-col items-center justify-center gap-0.5 text-[11px] font-extrabold transition"
-                    :class="activeTab === 'distributors' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'"
+                    class="relative py-2 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition"
+                    :class="activeTab === 'distributors' ? 'text-[#059669] dark:text-[#10B981]' : 'text-[#64748B] dark:text-[#94A3B8]'"
                 >
+                    <span x-show="activeTab === 'distributors'" class="absolute top-0 inset-x-4 h-0.5 rounded-b bg-[#10B981]"></span>
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+                        <circle cx="9" cy="7" r="4" />
+                    </svg>
                     <span>الموزعون</span>
                 </button>
+
                 <button
                     type="button"
                     @click="openOutboxModal()"
-                    class="py-2 flex flex-col items-center justify-center gap-0.5 text-[11px] font-extrabold transition"
-                    :class="outboxItems.length > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'"
+                    class="relative py-2 flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition"
+                    :class="outboxItems.length > 0 ? 'text-[#D97706] dark:text-amber-400' : 'text-[#64748B] dark:text-[#94A3B8]'"
                 >
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M23 4v6h-6M1 20v-6h6" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+                    </svg>
                     <span>المزامنة (<span class="tabular-nums" x-text="outboxItems.length">0</span>)</span>
                 </button>
             </nav>
@@ -262,43 +596,47 @@
 
     {{-- Modal: Create / Edit Region --}}
     <div x-cloak x-show="regionModalOpen" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
-        <div @click="regionModalOpen = false" class="fixed inset-0 bg-black/55 admin-modal-backdrop"></div>
-        <div class="relative z-10 w-full sm:max-w-md bg-white dark:bg-dark-surface-container rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-dark-outline shadow-2xl p-5 space-y-4">
-            <div class="flex items-center justify-between">
-                <h3 class="text-base font-extrabold text-slate-900 dark:text-white" x-text="regionForm.id ? 'تعديل بيانات المنطقة' : 'إضافة منطقة جديدة'"></h3>
-                <button type="button" @click="regionModalOpen = false" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-dark-surface-high text-slate-500 font-extrabold">×</button>
+        <div @click="regionModalOpen = false" class="fixed inset-0 bg-slate-950/60 admin-modal-backdrop"></div>
+        <div class="relative z-10 w-full sm:max-w-md bg-white dark:bg-[#24303F] rounded-t-2xl sm:rounded-2xl border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-[#2E3A47]">
+                <h3 class="text-base font-extrabold text-[#1C2434] dark:text-white" x-text="regionForm.id ? 'تعديل بيانات المنطقة' : 'إضافة منطقة جديدة'"></h3>
+                <button type="button" @click="regionModalOpen = false" class="w-8 h-8 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] flex items-center justify-center">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
             </div>
 
-            <div x-show="regionFormError !== ''" class="rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-3 py-2 text-xs font-extrabold text-rose-700 dark:text-rose-300" x-text="regionFormError"></div>
+            <div x-show="regionFormError !== ''" class="rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 px-3 py-2 text-xs font-extrabold text-[#E11D48] dark:text-rose-300" x-text="regionFormError"></div>
 
             <form @submit.prevent="submitSaveRegion()" class="space-y-4">
                 <div class="space-y-1.5">
-                    <label class="block text-xs font-extrabold text-slate-700 dark:text-slate-200">اسم المنطقة</label>
+                    <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">اسم المنطقة</label>
                     <input
                         type="text"
                         x-model="regionForm.name"
                         required
                         placeholder="مثال: المكلا، فوه، غيل باوزير"
-                        class="w-full h-11 rounded-xl border border-slate-300 dark:border-dark-outline bg-slate-50 dark:bg-slate-900 px-3.5 text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-600"
+                        class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-bold text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
                     >
                 </div>
 
                 <label class="flex items-center gap-2.5 cursor-pointer select-none">
-                    <input type="checkbox" x-model="regionForm.is_active" class="w-4 h-4 rounded text-emerald-600">
-                    <span class="text-xs font-extrabold text-slate-700 dark:text-slate-200">المنطقة مفعّلة ونشطة في التطبيق</span>
+                    <input type="checkbox" x-model="regionForm.is_active" class="w-4 h-4 rounded text-[#059669]">
+                    <span class="text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">المنطقة مفعّلة ونشطة في التطبيق</span>
                 </label>
 
-                <div class="flex items-center gap-2 pt-1">
+                <div class="flex items-center gap-2.5 pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
                     <button
                         type="submit"
                         :disabled="regionSubmitting"
-                        class="admin-tap flex-1 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold disabled:opacity-60"
+                        class="admin-tap flex-1 h-11 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold disabled:opacity-60"
                         x-text="regionSubmitting ? 'جاري الحفظ...' : (regionForm.id ? 'حفظ التعديلات' : 'إضافة المنطقة')"
                     ></button>
                     <button
                         type="button"
                         @click="regionModalOpen = false"
-                        class="h-11 px-4 rounded-xl bg-slate-100 dark:bg-dark-surface-high text-slate-700 dark:text-slate-200 text-xs font-extrabold"
+                        class="h-11 px-4 rounded-xl bg-[#EFF4FB] dark:bg-[#313D4A] text-[#1C2434] dark:text-white text-xs font-extrabold"
                     >إلغاء</button>
                 </div>
             </form>
@@ -307,30 +645,34 @@
 
     {{-- Modal: Create / Edit Distributor & Assign Regions (distributor_region) --}}
     <div x-cloak x-show="distributorModalOpen" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
-        <div @click="distributorModalOpen = false" class="fixed inset-0 bg-black/55 admin-modal-backdrop"></div>
-        <div class="relative z-10 w-full sm:max-w-lg max-h-[88vh] flex flex-col bg-white dark:bg-dark-surface-container rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-dark-outline shadow-2xl p-5">
-            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-dark-outline shrink-0">
-                <h3 class="text-base font-extrabold text-slate-900 dark:text-white" x-text="distributorForm.id ? 'تعديل الموزع وتعيين خط السير' : 'إضافة موزع ميداني جديد'"></h3>
-                <button type="button" @click="distributorModalOpen = false" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-dark-surface-high text-slate-500 font-extrabold">×</button>
+        <div @click="distributorModalOpen = false" class="fixed inset-0 bg-slate-950/60 admin-modal-backdrop"></div>
+        <div class="relative z-10 w-full sm:max-w-lg max-h-[88vh] flex flex-col bg-white dark:bg-[#24303F] rounded-t-2xl sm:rounded-2xl border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl p-6">
+            <div class="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-[#2E3A47] shrink-0">
+                <h3 class="text-base font-extrabold text-[#1C2434] dark:text-white" x-text="distributorForm.id ? 'تعديل الموزع وتعيين خط السير' : 'إضافة موزع ميداني جديد'"></h3>
+                <button type="button" @click="distributorModalOpen = false" class="w-8 h-8 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] flex items-center justify-center">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
             </div>
 
-            <div x-show="distributorFormError !== ''" class="mt-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-3 py-2 text-xs font-extrabold text-rose-700 dark:text-rose-300 shrink-0" x-text="distributorFormError"></div>
+            <div x-show="distributorFormError !== ''" class="mt-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 px-3 py-2 text-xs font-extrabold text-[#E11D48] dark:text-rose-300 shrink-0" x-text="distributorFormError"></div>
 
-            <form @submit.prevent="submitSaveDistributor()" class="flex-1 overflow-y-auto py-3 space-y-3.5">
-                <div class="space-y-1">
-                    <label class="block text-xs font-extrabold text-slate-700 dark:text-slate-200">اسم الموزع الكامل</label>
+            <form @submit.prevent="submitSaveDistributor()" class="flex-1 overflow-y-auto py-4 space-y-4">
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">اسم الموزع الكامل</label>
                     <input
                         type="text"
                         x-model="distributorForm.name"
                         required
                         placeholder="مثال: سالمين باعشن"
-                        class="w-full h-10 rounded-xl border border-slate-300 dark:border-dark-outline bg-slate-50 dark:bg-slate-900 px-3 text-sm font-bold"
+                        class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-bold"
                     >
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div class="space-y-1">
-                        <label class="block text-xs font-extrabold text-slate-700 dark:text-slate-200">رقم الهاتف (9 أرقام يمنية)</label>
+                    <div class="space-y-1.5">
+                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">رقم الهاتف (9 أرقام يمنية)</label>
                         <input
                             type="tel"
                             inputmode="numeric"
@@ -340,46 +682,46 @@
                             @input="distributorForm.phone_local = window.JawasAdminApi.sanitizeLocalPhoneInput(distributorForm.phone_local)"
                             required
                             placeholder="77XXXXXXX"
-                            class="w-full h-10 rounded-xl border border-slate-300 dark:border-dark-outline bg-slate-50 dark:bg-slate-900 px-3 text-sm font-bold tabular-nums text-left"
+                            class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-bold tabular-nums text-left"
                         >
                     </div>
 
-                    <div class="space-y-1">
-                        <label class="block text-xs font-extrabold text-slate-700 dark:text-slate-200" x-text="distributorForm.id ? 'كلمة مرور جديدة (اختياري)' : 'كلمة المرور'"></label>
+                    <div class="space-y-1.5">
+                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]" x-text="distributorForm.id ? 'كلمة مرور جديدة (اختياري)' : 'كلمة المرور'"></label>
                         <input
                             type="password"
                             dir="ltr"
                             x-model="distributorForm.password"
                             :required="!distributorForm.id"
                             placeholder="••••••"
-                            class="w-full h-10 rounded-xl border border-slate-300 dark:border-dark-outline bg-slate-50 dark:bg-slate-900 px-3 text-sm font-bold"
+                            class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-bold"
                         >
                     </div>
                 </div>
 
-                <div class="space-y-1">
-                    <label class="block text-xs font-extrabold text-slate-700 dark:text-slate-200">البريد الإلكتروني (اختياري)</label>
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">البريد الإلكتروني (اختياري)</label>
                     <input
                         type="email"
                         dir="ltr"
                         x-model="distributorForm.email"
                         placeholder="distributor@jawas-sales.local"
-                        class="w-full h-10 rounded-xl border border-slate-300 dark:border-dark-outline bg-slate-50 dark:bg-slate-900 px-3 text-sm font-bold text-left"
+                        class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-bold text-left"
                     >
                 </div>
 
                 <div class="space-y-2">
-                    <label class="block text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                    <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">
                         مناطق خط السير المعيّنة (distributor_region)
                     </label>
-                    <div class="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto p-2 rounded-xl border border-slate-200 dark:border-dark-outline bg-slate-50 dark:bg-dark-surface">
+                    <div class="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto p-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C]">
                         <template x-for="reg in regions" :key="reg.id">
-                            <label class="flex items-center gap-2 p-2 rounded-lg bg-white dark:bg-dark-surface-container border border-slate-200 dark:border-dark-outline cursor-pointer text-xs font-bold">
+                            <label class="flex items-center gap-2 p-2 rounded-lg bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] cursor-pointer text-xs font-bold">
                                 <input
                                     type="checkbox"
                                     :checked="isRegionSelectedForDistributor(reg.id)"
                                     @change="toggleDistributorRegionSelection(reg.id)"
-                                    class="w-4 h-4 rounded text-emerald-600"
+                                    class="w-4 h-4 rounded text-[#059669]"
                                 >
                                 <span class="truncate" x-text="reg.name"></span>
                             </label>
@@ -388,21 +730,21 @@
                 </div>
 
                 <label class="flex items-center gap-2.5 cursor-pointer select-none pt-1">
-                    <input type="checkbox" x-model="distributorForm.is_active" class="w-4 h-4 rounded text-emerald-600">
-                    <span class="text-xs font-extrabold text-slate-700 dark:text-slate-200">الحساب نشط ويسمح له بالمزامنة</span>
+                    <input type="checkbox" x-model="distributorForm.is_active" class="w-4 h-4 rounded text-[#059669]">
+                    <span class="text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">الحساب نشط ويسمح له بالمزامنة</span>
                 </label>
 
-                <div class="flex items-center gap-2 pt-3 border-t border-slate-100 dark:border-dark-outline">
+                <div class="flex items-center gap-2.5 pt-3 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
                     <button
                         type="submit"
                         :disabled="distributorSubmitting"
-                        class="admin-tap flex-1 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold disabled:opacity-60"
+                        class="admin-tap flex-1 h-11 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold disabled:opacity-60"
                         x-text="distributorSubmitting ? 'جاري الحفظ...' : (distributorForm.id ? 'حفظ التعديلات وخط السير' : 'إنشاء حساب الموزع')"
                     ></button>
                     <button
                         type="button"
                         @click="distributorModalOpen = false"
-                        class="h-11 px-4 rounded-xl bg-slate-100 dark:bg-dark-surface-high text-slate-700 dark:text-slate-200 text-xs font-extrabold"
+                        class="h-11 px-4 rounded-xl bg-[#EFF4FB] dark:bg-[#313D4A] text-[#1C2434] dark:text-white text-xs font-extrabold"
                     >إلغاء</button>
                 </div>
             </form>
@@ -411,25 +753,25 @@
 
     {{-- Modal: Confirm Device Lock Reset --}}
     <div x-cloak x-show="resetDeviceModalOpen" class="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
-        <div @click="resetDeviceModalOpen = false" class="fixed inset-0 bg-black/55 admin-modal-backdrop"></div>
-        <div class="relative z-10 w-full max-w-sm bg-white dark:bg-dark-surface-container rounded-2xl border border-slate-200 dark:border-dark-outline shadow-2xl p-5 space-y-4">
-            <h3 class="text-base font-extrabold text-slate-900 dark:text-white">تأكيد تصفير قفل الجهاز</h3>
-            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+        <div @click="resetDeviceModalOpen = false" class="fixed inset-0 bg-slate-950/60 admin-modal-backdrop"></div>
+        <div class="relative z-10 w-full max-w-sm bg-white dark:bg-[#24303F] rounded-2xl border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl p-6 space-y-4">
+            <h3 class="text-base font-extrabold text-[#1C2434] dark:text-white">تأكيد تصفير قفل الجهاز</h3>
+            <p class="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
                 هل تريد تصفير قفل الجهاز للموزع
-                <strong class="text-slate-900 dark:text-white" x-text="resetTargetDistributor ? resetTargetDistributor.name : ''"></strong>؟
+                <strong class="text-[#1C2434] dark:text-white" x-text="resetTargetDistributor ? resetTargetDistributor.name : ''"></strong>؟
                 سيؤدي هذا إلى إلغاء جميع جلسات الدخول السابقة ليتمكن من تسجيل الدخول بهاتفه الجديد فوراً.
             </p>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2.5 pt-1">
                 <button
                     type="button"
                     @click="confirmResetDevice()"
                     :disabled="resetSubmitting"
-                    class="admin-tap flex-1 h-10 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold"
+                    class="admin-tap flex-1 h-10 rounded-xl bg-[#D97706] hover:bg-amber-700 text-white text-xs font-extrabold"
                 >تأكيد التصفير</button>
                 <button
                     type="button"
                     @click="resetDeviceModalOpen = false"
-                    class="h-10 px-4 rounded-xl bg-slate-100 dark:bg-dark-surface-high text-slate-700 dark:text-slate-200 text-xs font-extrabold"
+                    class="h-10 px-4 rounded-xl bg-[#EFF4FB] dark:bg-[#313D4A] text-[#1C2434] dark:text-white text-xs font-extrabold"
                 >إلغاء</button>
             </div>
         </div>
@@ -437,55 +779,64 @@
 
     {{-- Modal: Offline Outbox Drawer --}}
     <div x-cloak x-show="outboxModalOpen" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
-        <div @click="outboxModalOpen = false" class="fixed inset-0 bg-black/55 admin-modal-backdrop"></div>
-        <div class="relative z-10 w-full sm:max-w-lg max-h-[82vh] flex flex-col bg-white dark:bg-dark-surface-container rounded-t-2xl sm:rounded-2xl border border-slate-200 dark:border-dark-outline shadow-2xl p-5">
-            <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-dark-outline">
+        <div @click="outboxModalOpen = false" class="fixed inset-0 bg-slate-950/60 admin-modal-backdrop"></div>
+        <div class="relative z-10 w-full sm:max-w-lg max-h-[82vh] flex flex-col bg-white dark:bg-[#24303F] rounded-t-2xl sm:rounded-2xl border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl p-6">
+            <div class="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-[#2E3A47]">
                 <div>
-                    <h3 class="text-base font-extrabold text-slate-900 dark:text-white">صندوق مزامنة الإدارة (الأوفلاين)</h3>
-                    <p class="text-[11px] text-slate-500 dark:text-slate-400">عمليات الإدارة المحفوظة محلياً في IndexedDB بانتظار الاتصال</p>
+                    <h3 class="text-base font-extrabold text-[#1C2434] dark:text-white">صندوق مزامنة الإدارة (الأوفلاين)</h3>
+                    <p class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">عمليات الإدارة المحفوظة محلياً في IndexedDB بانتظار الاتصال</p>
                 </div>
-                <button type="button" @click="outboxModalOpen = false" class="w-8 h-8 rounded-lg bg-slate-100 dark:bg-dark-surface-high text-slate-500 font-extrabold">×</button>
+                <button type="button" @click="outboxModalOpen = false" class="w-8 h-8 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] flex items-center justify-center">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
             </div>
 
-            <div class="flex-1 overflow-y-auto py-3 space-y-2">
-                <div x-show="outboxItems.length === 0" class="py-8 text-center text-xs font-bold text-slate-400">
-                    ✓ لا توجد عمليات معلقة — كل التغييرات متزامنة مع السيرفر.
+            <div class="flex-1 overflow-y-auto py-4 space-y-2.5">
+                <div x-show="outboxItems.length === 0" class="py-10 text-center space-y-2">
+                    <div class="w-10 h-10 mx-auto rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981] flex items-center justify-center">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5" />
+                        </svg>
+                    </div>
+                    <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">لا توجد عمليات معلقة — كل التغييرات متزامنة مع السيرفر.</div>
                 </div>
 
                 <template x-for="item in outboxItems" :key="item.client_uuid">
-                    <div class="rounded-xl border border-slate-200 dark:border-dark-outline bg-slate-50 dark:bg-dark-surface p-3 space-y-2">
+                    <div class="rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] p-3.5 space-y-2">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-extrabold text-slate-900 dark:text-white" x-text="item.summary_label"></span>
+                            <span class="text-xs font-extrabold text-[#1C2434] dark:text-white" x-text="item.summary_label"></span>
                             <span
-                                class="px-2 py-0.5 rounded-full text-[10px] font-extrabold"
-                                :class="item.status === 'failed' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'"
+                                class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                                :class="item.status === 'failed' ? 'bg-rose-100 dark:bg-rose-500/20 text-[#E11D48] dark:text-rose-300' : 'bg-amber-100 dark:bg-amber-500/20 text-[#D97706] dark:text-amber-300'"
                                 x-text="item.status === 'failed' ? 'فشل' : 'بانتظار المزامنة'"
                             ></span>
                         </div>
-                        <div x-show="item.error_message" class="text-[11px] font-bold text-rose-600" x-text="item.error_message"></div>
+                        <div x-show="item.error_message" class="text-[11px] font-bold text-[#E11D48] dark:text-rose-300" x-text="item.error_message"></div>
                         <div class="flex items-center gap-2">
                             <button
                                 type="button"
                                 x-show="item.status === 'failed'"
                                 @click="retryOutboxItem(item.client_uuid)"
-                                class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold"
+                                class="px-2.5 py-1 rounded-lg bg-[#059669] text-white text-[11px] font-bold"
                             >إعادة المحاولة</button>
                             <button
                                 type="button"
                                 @click="removeOutboxItem(item.client_uuid)"
-                                class="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-[11px] font-extrabold"
+                                class="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300 text-[11px] font-bold"
                             >حذف</button>
                         </div>
                     </div>
                 </template>
             </div>
 
-            <div class="pt-3 border-t border-slate-100 dark:border-dark-outline flex items-center gap-2">
+            <div class="pt-3 border-t border-[#E2E8F0] dark:border-[#2E3A47] flex items-center gap-2.5">
                 <button
                     type="button"
                     @click="syncNow(true)"
                     :disabled="syncing || !isOnline || outboxItems.length === 0"
-                    class="admin-tap flex-1 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold disabled:opacity-50"
+                    class="admin-tap flex-1 h-10 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold disabled:opacity-50"
                 >
                     <span x-show="!syncing">مزامنة الكل الآن</span>
                     <span x-cloak x-show="syncing">جاري المزامنة...</span>
@@ -493,7 +844,7 @@
                 <button
                     type="button"
                     @click="outboxModalOpen = false"
-                    class="h-10 px-4 rounded-xl bg-slate-100 dark:bg-dark-surface-high text-slate-700 dark:text-slate-200 text-xs font-extrabold"
+                    class="h-10 px-4 rounded-xl bg-[#EFF4FB] dark:bg-[#313D4A] text-[#1C2434] dark:text-white text-xs font-extrabold"
                 >إغلاق</button>
             </div>
         </div>
@@ -517,10 +868,16 @@
                 isOnline: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
                 darkMode: document.documentElement.classList.contains('dark'),
                 activeTab: 'dashboard',
+                sidebarOpen: false,
+                sidebarCollapsed: false,
+                notificationsOpen: false,
+                profileMenuOpen: false,
+                headerQuickSearch: '',
                 canInstallPwa: false,
                 deferredInstallPrompt: null,
 
                 loginForm: { identifier: '', password: '' },
+                showLoginPassword: false,
                 loginSubmitting: false,
                 loginError: '',
 
@@ -531,6 +888,7 @@
                 regions: [],
                 distributors: [],
                 recentActivity: [],
+                activityFilter: 'all',
 
                 outboxItems: [],
                 syncing: false,
@@ -602,6 +960,69 @@
                                 });
                             }
                         });
+                    }
+                },
+
+                get activePageTitle() {
+                    if (this.activeTab === 'regions') {
+                        return 'المناطق وخطوط السير';
+                    }
+                    if (this.activeTab === 'distributors') {
+                        return 'الموزعون الميدانيون';
+                    }
+                    return 'لوحة التحكم';
+                },
+
+                get activePageSubtitle() {
+                    if (this.activeTab === 'regions') {
+                        return 'إدارة النطاق الجغرافي وتوزيع البقالات';
+                    }
+                    if (this.activeTab === 'distributors') {
+                        return 'إدارة الحسابات، خطوط السير، وأجهزة الدخول';
+                    }
+                    return 'المؤشرات المباشرة، المديونيات، والتنبيهات';
+                },
+
+                get adminInitials() {
+                    var name = this.adminProfile && this.adminProfile.name ? String(this.adminProfile.name).trim() : 'مدير';
+                    return name.charAt(0) || 'م';
+                },
+
+                get bellAlertCount() {
+                    var critical = Number(this.kpis && this.kpis.unreviewed_alerts_count) || 0;
+                    var pending = Array.isArray(this.outboxItems) ? this.outboxItems.length : 0;
+                    if (critical > 0 || pending > 0) {
+                        return critical + pending;
+                    }
+                    return Array.isArray(this.recentActivity) ? this.recentActivity.length : 0;
+                },
+
+                get filteredActivity() {
+                    var list = Array.isArray(this.recentActivity) ? this.recentActivity : [];
+                    if (this.activityFilter === 'alerts') {
+                        return list.filter(function (item) {
+                            return Boolean(item.is_red_flag);
+                        });
+                    }
+                    return list;
+                },
+
+                syncHeaderQuickSearch: function () {
+                    if (this.activeTab === 'regions') {
+                        this.regionSearch = this.headerQuickSearch;
+                    } else if (this.activeTab === 'distributors') {
+                        this.distributorSearch = this.headerQuickSearch;
+                    }
+                },
+
+                jumpFromHeaderSearch: function () {
+                    var q = String(this.headerQuickSearch || '').trim();
+                    if (!q) {
+                        return;
+                    }
+                    if (this.activeTab === 'dashboard') {
+                        this.distributorSearch = q;
+                        this.activeTab = 'distributors';
                     }
                 },
 
@@ -712,6 +1133,8 @@
 
                 submitLogout: function () {
                     var self = this;
+                    this.notificationsOpen = false;
+                    this.profileMenuOpen = false;
                     window.JawasAdminApi.logout().finally(function () {
                         self.authenticated = false;
                         self.adminProfile = null;
@@ -756,6 +1179,8 @@
                 },
 
                 openOutboxModal: function () {
+                    this.notificationsOpen = false;
+                    this.profileMenuOpen = false;
                     this.loadOutbox();
                     this.outboxModalOpen = true;
                 },

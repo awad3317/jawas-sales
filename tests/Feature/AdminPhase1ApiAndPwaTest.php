@@ -7,7 +7,9 @@ use App\Models\AuditLog;
 use App\Models\Custody;
 use App\Models\Customer;
 use App\Models\Invoice;
+use App\Models\InvoiceItem;
 use App\Models\Payment;
+use App\Models\Product;
 use App\Models\Region;
 use App\Models\SettlementCycle;
 use App\Models\User;
@@ -117,6 +119,7 @@ class AdminPhase1ApiAndPwaTest extends TestCase
                         'other_debt_summary' => ['customers_count', 'total_debt_yer', 'percentage'],
                     ],
                     'longest_open_cycles',
+                    'recent_invoices',
                     'regions' => [
                         '*' => ['id', 'name', 'is_active', 'customers_count', 'distributors_count'],
                     ],
@@ -218,6 +221,23 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         ]);
         $oldInvoice->created_at = $threeDaysAgo;
         $oldInvoice->save();
+
+        $sampleProduct = Product::query()->where('is_active', true)->firstOrFail();
+        InvoiceItem::query()->create([
+            'invoice_id' => $oldInvoice->id,
+            'product_id' => $sampleProduct->id,
+            'unit_type' => 'mixed',
+            'quantity' => 0,
+            'cartons_qty' => 3,
+            'small_units_qty' => 2,
+            'base_units_deducted' => ($sampleProduct->units_per_carton * 3) + 2,
+            'unit_price_snapshot' => '0.00',
+            'carton_price_snapshot' => $sampleProduct->carton_price,
+            'small_unit_price_snapshot' => $sampleProduct->small_unit_price,
+            'is_clearance' => false,
+            'discount_amount_base' => '0.00',
+            'line_total_base' => '42000.00',
+        ]);
 
         $oldPayment = new Payment([
             'client_uuid' => (string) Str::uuid(),
@@ -328,6 +348,27 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         $this->assertSame('warning', $openCycles[1]['severity']);
         $this->assertNotEmpty($openCycles[0]['regions']);
         $this->assertTrue($region->exists);
+
+        // 4. Recent distributor invoices ordered newest-first (id DESC) with line items
+        $recentInvoices = $res->json('data.recent_invoices');
+        $this->assertNotEmpty($recentInvoices);
+        $this->assertSame('INV-HIST-3D', $recentInvoices[0]['invoice_number']);
+        $this->assertSame($distributor2->name, $recentInvoices[0]['distributor_name']);
+        $this->assertSame($customer->name, $recentInvoices[0]['customer_name']);
+        $this->assertSame($customer->region->name, $recentInvoices[0]['region_name']);
+        $this->assertEquals(42000.0, (float) $recentInvoices[0]['total_amount']);
+        $this->assertEquals(12000.0, (float) $recentInvoices[0]['paid_amount']);
+        $this->assertEquals(30000.0, (float) $recentInvoices[0]['remaining_amount']);
+        $this->assertSame('partial', $recentInvoices[0]['payment_type']);
+        $this->assertSame(1, $recentInvoices[0]['items_count']);
+        $this->assertSame($sampleProduct->name, $recentInvoices[0]['items'][0]['product_name']);
+        $this->assertSame(3, $recentInvoices[0]['items'][0]['cartons_qty']);
+        $this->assertSame(2, $recentInvoices[0]['items'][0]['small_units_qty']);
+        $this->assertSame($sampleProduct->small_unit_name, $recentInvoices[0]['items'][0]['small_unit_name']);
+        $this->assertEquals(42000.0, (float) $recentInvoices[0]['items'][0]['line_total']);
+        for ($i = 0; $i < count($recentInvoices) - 1; $i++) {
+            $this->assertGreaterThan($recentInvoices[$i + 1]['id'], $recentInvoices[$i]['id']);
+        }
     }
 
     public function test_admin_regions_crud_toggle_and_client_uuid_idempotency(): void
@@ -544,7 +585,7 @@ class AdminPhase1ApiAndPwaTest extends TestCase
             ->assertSee('jawas-admin-offline.js', false)
             ->assertSee('jawas-admin-api.js', false)
             ->assertSee('assets/css/admin.css', false)
-            ->assertSee('assets/css/admin-overrides.css?v=4', false)
+            ->assertSee('assets/css/admin-overrides.css?v=5', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('ta-top-loader', false)
             ->assertSee('ta-sidebar', false)
@@ -556,8 +597,15 @@ class AdminPhase1ApiAndPwaTest extends TestCase
             ->assertSee('أطول دورات التصفية المفتوحة (موزعون بانتظار التصفية)', false)
             ->assertSee('ملف الموزع', false)
             ->assertSee('notificationsOpen', false)
+            ->assertSee('unreadInvoicesCount', false)
+            ->assertSee('jawas_admin_last_seen_invoice_id', false)
+            ->assertSee('فواتير الموزعين', false)
+            ->assertSee('تحديد كمقروء', false)
+            ->assertSee('تحديث الفواتير الآن', false)
+            ->assertSee('لا توجد فواتير صادرة من الموزعين حتى الآن', false)
+            ->assertSee('selectedNotificationInvoice', false)
+            ->assertSee('تفاصيل الفاتورة', false)
             ->assertSee('bellAlertCount', false)
-            ->assertSee('التنبيهات وسجل التدقيق', false)
             ->assertSee('toggleDarkMode()', false)
             ->assertSee('تبديل المظهر', false)
             ->assertSee('profileMenuOpen', false)
@@ -570,6 +618,17 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         // Ensure logout action lives ONLY inside the profile dropdown (no standalone duplicate button)
         $shellHtml = (string) $shellRes->getContent();
         $this->assertSame(1, substr_count($shellHtml, 'submitLogout()'));
+
+        // Ensure the Bell dropdown itself displays distributor invoices only (not audit logs)
+        $bellStart = strpos($shellHtml, 'aria-label="فواتير الموزعين"');
+        $bellEnd = strpos($shellHtml, 'profileMenuOpen = !profileMenuOpen');
+        $this->assertNotFalse($bellStart);
+        $this->assertNotFalse($bellEnd);
+        $this->assertLessThan($bellEnd, $bellStart);
+        $bellFragment = substr($shellHtml, $bellStart, $bellEnd - $bellStart);
+        $this->assertStringContainsString('فواتير الموزعين', $bellFragment);
+        $this->assertStringContainsString('recentInvoices', $bellFragment);
+        $this->assertStringNotContainsString('recentActivity', $bellFragment);
 
         $overrideCss = (string) file_get_contents(public_path('assets/css/admin-overrides.css'));
         $this->assertStringContainsString('--ta-body-bg: #F1F5F9', $overrideCss);
@@ -604,7 +663,7 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         $this->assertStringContainsString('no-cache', (string) $swRes->headers->get('Cache-Control'));
 
         $swBody = (string) $swRes->getContent();
-        $this->assertStringContainsString('jawas-admin-pwa-v4', $swBody);
+        $this->assertStringContainsString('jawas-admin-pwa-v5', $swBody);
         $this->assertStringContainsString("key.startsWith('jawas-admin-pwa-')", $swBody);
         $this->assertStringNotContainsString('jawas-distributor-pwa-', $swBody);
 
@@ -615,5 +674,6 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         $this->assertStringContainsString('top_debt_customers', $adminOfflineJs);
         $this->assertStringContainsString('other_debt_summary', $adminOfflineJs);
         $this->assertStringContainsString('longest_open_cycles', $adminOfflineJs);
+        $this->assertStringContainsString('recent_invoices', $adminOfflineJs);
     }
 }

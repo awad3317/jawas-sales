@@ -214,3 +214,33 @@ html.dark .ta-donut-track,
 .ta-donut-segment {
     transition: stroke-width 150ms ease, opacity 150ms ease;
 }
+
+/* Thin crisp scrollbar for Bell dropdown & modal lists */
+.ta-thin-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
+}
+
+.ta-thin-scroll::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+}
+
+.ta-thin-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.ta-thin-scroll::-webkit-scrollbar-thumb {
+    background-color: rgba(100, 116, 139, 0.35);
+    border-radius: 9999px;
+}
+
+html.dark .ta-thin-scroll,
+.dark .ta-thin-scroll {
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+
+html.dark .ta-thin-scroll::-webkit-scrollbar-thumb,
+.dark .ta-thin-scroll::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.35);
+}

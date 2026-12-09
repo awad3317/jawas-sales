@@ -39,7 +39,7 @@
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=4">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=5">
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
@@ -47,7 +47,7 @@
 <body class="bg-[#F1F5F9] dark:bg-[#1A222C] text-[#1C2434] dark:text-[#F1F5F9] antialiased selection:bg-[#059669] selection:text-white">
 <div
     x-data="adminApp()"
-    @keydown.escape.window="notificationsOpen = false; profileMenuOpen = false; sidebarOpen = false; regionModalOpen = false; distributorModalOpen = false; resetDeviceModalOpen = false; outboxModalOpen = false;"
+    @keydown.escape.window="closeNotificationBell(); profileMenuOpen = false; sidebarOpen = false; regionModalOpen = false; distributorModalOpen = false; resetDeviceModalOpen = false; outboxModalOpen = false; selectedNotificationInvoice = null;"
     class="min-h-screen flex flex-col"
 >
     {{-- Sleek 2px Top Sync/Bootstrap Progress Bar --}}
@@ -365,13 +365,13 @@
                         </svg>
                     </button>
 
-                    {{-- TailAdmin Notification Bell Dropdown --}}
-                    <div class="relative" @click.outside="notificationsOpen = false">
+                    {{-- TailAdmin Notification Bell Dropdown (Recent Distributor Invoices) --}}
+                    <div class="relative" @click.outside="closeNotificationBell()">
                         <button
                             type="button"
-                            @click="notificationsOpen = !notificationsOpen; profileMenuOpen = false"
-                            title="التنبيهات وسجل التدقيق"
-                            aria-label="التنبيهات وسجل التدقيق"
+                            @click="toggleNotificationBell()"
+                            title="فواتير الموزعين"
+                            aria-label="فواتير الموزعين"
                             class="admin-tap relative w-[38px] h-[38px] rounded-full bg-[#EFF4FB] dark:bg-[#313D4A] border border-[#E2E8F0] dark:border-[#2E3A47] text-[#64748B] dark:text-[#F1F5F9] hover:text-[#1C2434] dark:hover:text-white flex items-center justify-center shrink-0"
                         >
                             <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
@@ -379,7 +379,7 @@
                             </svg>
                             <span
                                 x-cloak
-                                x-show="bellAlertCount > 0"
+                                x-show="unreadInvoicesCount > 0"
                                 class="absolute -top-0.5 -left-0.5 flex h-3.5 w-3.5"
                             >
                                 <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#E11D48] opacity-75"></span>
@@ -387,56 +387,104 @@
                             </span>
                         </button>
 
-                        {{-- Notifications Dropdown Panel --}}
+                        {{-- Distributor Invoices Dropdown Panel --}}
                         <div
                             x-cloak
                             x-show="notificationsOpen"
                             x-transition.opacity.duration.150ms
-                            class="absolute left-0 mt-2.5 w-80 sm:w-96 rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl overflow-hidden z-50"
+                            class="absolute left-0 mt-2.5 w-[340px] sm:w-[400px] rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl overflow-hidden z-50"
                         >
-                            <div class="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#2E3A47] flex items-center justify-between">
-                                <span class="text-xs font-extrabold text-[#1C2434] dark:text-white">التنبيهات وسجل التدقيق</span>
-                                <span
-                                    x-show="bellAlertCount > 0"
-                                    class="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300 text-[10px] font-extrabold tabular-nums"
-                                    x-text="bellAlertCount"
-                                >0</span>
-                            </div>
-
-                            <div class="max-h-72 overflow-y-auto divide-y divide-[#E2E8F0] dark:divide-[#2E3A47]">
-                                <div x-show="recentActivity.length === 0 && outboxItems.length === 0" class="py-8 px-4 text-center space-y-2">
-                                    <div class="w-10 h-10 mx-auto rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981] flex items-center justify-center">
-                                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
-                                            <path stroke-linecap="round" stroke-linejoin="round" d="M20 6L9 17l-5-5" />
-                                        </svg>
-                                    </div>
-                                    <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">لا توجد تنبيهات جديدة حالياً</div>
+                            <div class="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#2E3A47] flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-xs font-extrabold text-[#1C2434] dark:text-white">فواتير الموزعين</span>
+                                    <span
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums"
+                                        :class="unreadInvoicesCount > 0
+                                            ? 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300'
+                                            : 'bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8]'"
+                                        x-text="unreadInvoicesCount > 0 ? (unreadInvoicesCount + ' جديدة') : (recentInvoices.length + ' فاتورة')"
+                                    >0 فاتورة</span>
                                 </div>
 
-                                <template x-for="log in recentActivity.slice(0, 8)" :key="log.id">
-                                    <div class="px-4 py-3 hover:bg-[#F8FAFC] dark:hover:bg-[#313D4A]/40 transition-colors flex items-start gap-2.5">
-                                        <span class="w-2 h-2 rounded-full mt-1.5 shrink-0" :class="log.is_red_flag ? 'bg-[#E11D48]' : 'bg-[#10B981]'"></span>
-                                        <div class="min-w-0 flex-1">
-                                            <div class="text-xs font-extrabold text-[#1C2434] dark:text-white truncate" x-text="log.action_label"></div>
-                                            <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] line-clamp-2 mt-0.5" x-text="log.summary"></div>
-                                            <div class="text-[10px] text-[#64748B] dark:text-slate-500 mt-1 tabular-nums" x-text="formatDateTime(log.created_at)"></div>
-                                        </div>
+                                <button
+                                    type="button"
+                                    x-show="unreadInvoicesCount > 0"
+                                    @click="markAllInvoicesAsRead(true)"
+                                    class="text-[11px] font-bold text-[#059669] dark:text-[#10B981] hover:underline shrink-0"
+                                >تحديد كمقروء</button>
+                            </div>
+
+                            <div class="max-h-[420px] overflow-y-auto ta-thin-scroll divide-y divide-[#E2E8F0] dark:divide-[#2E3A47]">
+                                <div x-show="recentInvoices.length === 0" class="py-10 px-4 text-center space-y-2">
+                                    <div class="w-11 h-11 mx-auto rounded-full bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] flex items-center justify-center">
+                                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12l3-2 3 2 3-2 3 2V7a2 2 0 00-2-2h-2" />
+                                            <rect x="9" y="3" width="6" height="4" rx="1" />
+                                            <path stroke-linecap="round" d="M9 12h6M9 16h4" />
+                                        </svg>
                                     </div>
+                                    <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">لا توجد فواتير صادرة من الموزعين حتى الآن</div>
+                                </div>
+
+                                <template x-for="inv in recentInvoices" :key="inv.id">
+                                    <button
+                                        type="button"
+                                        @click="openNotificationInvoicePreview(inv)"
+                                        class="w-full text-right px-4 py-3 transition-colors flex items-start gap-2.5"
+                                        :class="isInvoiceUnreadInBell(inv)
+                                            ? 'bg-emerald-50/60 dark:bg-emerald-500/10 hover:bg-emerald-50 dark:hover:bg-emerald-500/15'
+                                            : 'hover:bg-[#F8FAFC] dark:hover:bg-[#313D4A]/40'"
+                                    >
+                                        <span
+                                            class="w-2 h-2 rounded-full mt-1.5 shrink-0 transition-opacity"
+                                            :class="isInvoiceUnreadInBell(inv) ? 'bg-[#10B981]' : 'bg-transparent'"
+                                        ></span>
+                                        <div class="min-w-0 flex-1 space-y-1">
+                                            {{-- Top line: Invoice # + payment badge vs Total --}}
+                                            <div class="flex items-center justify-between gap-2">
+                                                <div class="flex items-center gap-1.5 min-w-0">
+                                                    <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums truncate" dir="ltr" x-text="inv.invoice_number"></span>
+                                                    <span
+                                                        class="px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0"
+                                                        :class="inv.payment_type === 'cash'
+                                                            ? 'bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981]'
+                                                            : (inv.payment_type === 'partial'
+                                                                ? 'bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300'
+                                                                : 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300')"
+                                                        x-text="inv.payment_type === 'cash' ? 'نقدي' : (inv.payment_type === 'partial' ? 'دفع جزئي' : 'آجل')"
+                                                    ></span>
+                                                </div>
+                                                <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums shrink-0" x-text="formatMoney(inv.total_amount) + ' ر.ي'"></span>
+                                            </div>
+
+                                            {{-- Middle line: Store + Region --}}
+                                            <div class="text-[11.5px] font-bold text-[#1C2434] dark:text-slate-200 truncate">
+                                                <span x-text="inv.customer_name"></span>
+                                                <span x-show="inv.region_name" class="font-medium text-[#64748B] dark:text-[#94A3B8]">
+                                                    • <span x-text="inv.region_name"></span>
+                                                </span>
+                                            </div>
+
+                                            {{-- Bottom line: Distributor + items vs Issued timestamp --}}
+                                            <div class="flex items-center justify-between gap-2 text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">
+                                                <span class="truncate">
+                                                    الموزع: <strong class="text-[#1C2434] dark:text-slate-300" x-text="inv.distributor_name"></strong>
+                                                    • <span class="tabular-nums" x-text="(inv.items_count || 0) + ' أصناف'"></span>
+                                                </span>
+                                                <span class="tabular-nums shrink-0" x-text="formatDateTime(inv.issued_at)"></span>
+                                            </div>
+                                        </div>
+                                    </button>
                                 </template>
                             </div>
 
-                            <div class="px-4 py-2.5 bg-[#F7F9FC] dark:bg-[#1A222C] border-t border-[#E2E8F0] dark:border-[#2E3A47] flex items-center justify-between text-[11px] font-bold">
-                                <button
-                                    type="button"
-                                    @click="activeTab = 'dashboard'; notificationsOpen = false"
-                                    class="text-[#059669] dark:text-[#10B981] hover:underline"
-                                >عرض كل السجل</button>
+                            <div class="px-4 py-2.5 bg-[#F7F9FC] dark:bg-[#1A222C] border-t border-[#E2E8F0] dark:border-[#2E3A47] flex items-center justify-center text-[11px] font-bold">
                                 <button
                                     type="button"
                                     @click="refreshBootstrap(true)"
                                     :disabled="loadingBootstrap || !isOnline"
-                                    class="text-[#64748B] dark:text-[#94A3B8] hover:text-[#1C2434] dark:hover:text-white disabled:opacity-50"
-                                >تحديث الآن</button>
+                                    class="text-[#059669] dark:text-[#10B981] hover:underline disabled:opacity-50"
+                                >تحديث الفواتير الآن</button>
                             </div>
                         </div>
                     </div>
@@ -836,6 +884,129 @@
             </div>
         </div>
     </div>
+
+    {{-- Modal: Offline Invoice Quick-Preview Modal --}}
+    <div x-cloak x-show="selectedNotificationInvoice !== null" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
+        <div @click="closeNotificationInvoicePreview()" class="fixed inset-0 bg-slate-950/60 admin-modal-backdrop"></div>
+        <div
+            x-show="selectedNotificationInvoice !== null"
+            class="relative z-10 w-full sm:max-w-lg max-h-[88vh] flex flex-col bg-white dark:bg-[#24303F] rounded-t-2xl sm:rounded-2xl border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl overflow-hidden"
+        >
+            {{-- Header --}}
+            <div class="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#2E3A47] flex items-start justify-between gap-3">
+                <div class="space-y-1.5 min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="text-xs font-extrabold text-[#64748B] dark:text-[#94A3B8]">تفاصيل الفاتورة</span>
+                        <h3 class="text-base font-extrabold text-[#1C2434] dark:text-white tabular-nums" dir="ltr" x-text="selectedNotificationInvoice ? selectedNotificationInvoice.invoice_number : ''"></h3>
+                        <span
+                            class="px-2 py-0.5 rounded-full text-[11px] font-extrabold"
+                            :class="selectedNotificationInvoice && selectedNotificationInvoice.payment_type === 'cash'
+                                ? 'bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981]'
+                                : (selectedNotificationInvoice && selectedNotificationInvoice.payment_type === 'partial'
+                                    ? 'bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300'
+                                    : 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300')"
+                            x-text="selectedNotificationInvoice ? (selectedNotificationInvoice.payment_type === 'cash' ? 'نقدي' : (selectedNotificationInvoice.payment_type === 'partial' ? 'دفع جزئي' : 'آجل')) : ''"
+                        ></span>
+                        <span class="px-2 py-0.5 rounded-full bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] text-[10.5px] font-bold tabular-nums">
+                            عدد الطباعات: <span x-text="selectedNotificationInvoice ? (selectedNotificationInvoice.print_count || 0) : 0">0</span>
+                        </span>
+                    </div>
+                    <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums" x-text="selectedNotificationInvoice ? formatDateTime(selectedNotificationInvoice.issued_at) : ''"></div>
+                </div>
+
+                <button
+                    type="button"
+                    @click="closeNotificationInvoicePreview()"
+                    class="w-8 h-8 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] flex items-center justify-center shrink-0"
+                    aria-label="إغلاق"
+                >
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            {{-- Body --}}
+            <div class="flex-1 overflow-y-auto ta-thin-scroll p-5 space-y-4">
+                {{-- Store, Region, Distributor Strip --}}
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 rounded-xl bg-[#F7F9FC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3 text-xs">
+                    <div>
+                        <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">البقالة</div>
+                        <div class="font-extrabold text-[#1C2434] dark:text-white truncate mt-0.5" x-text="selectedNotificationInvoice ? selectedNotificationInvoice.customer_name : ''"></div>
+                    </div>
+                    <div>
+                        <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">المنطقة</div>
+                        <div class="font-bold text-[#1C2434] dark:text-slate-200 truncate mt-0.5" x-text="selectedNotificationInvoice && selectedNotificationInvoice.region_name ? selectedNotificationInvoice.region_name : '—'"></div>
+                    </div>
+                    <div>
+                        <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">الموزع</div>
+                        <div class="font-bold text-[#1C2434] dark:text-slate-200 truncate mt-0.5" x-text="selectedNotificationInvoice ? selectedNotificationInvoice.distributor_name : ''"></div>
+                    </div>
+                </div>
+
+                {{-- Items Table --}}
+                <div class="rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] overflow-hidden">
+                    <table class="w-full text-right text-xs">
+                        <thead class="bg-[#F7F9FC] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] border-b border-[#E2E8F0] dark:border-[#2E3A47]">
+                            <tr>
+                                <th class="py-2.5 px-3 font-bold">الصنف</th>
+                                <th class="py-2.5 px-3 font-bold">الكمية</th>
+                                <th class="py-2.5 px-3 font-bold text-left">الإجمالي</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-[#E2E8F0] dark:divide-[#2E3A47]">
+                            <template x-for="(item, idx) in (selectedNotificationInvoice && selectedNotificationInvoice.items ? selectedNotificationInvoice.items : [])" :key="item.id || idx">
+                                <tr>
+                                    <td class="py-2.5 px-3 font-bold text-[#1C2434] dark:text-white" x-text="item.product_name"></td>
+                                    <td class="py-2.5 px-3 text-[#64748B] dark:text-slate-300 font-semibold tabular-nums" x-text="formatNotificationItemQty(item)"></td>
+                                    <td class="py-2.5 px-3 font-extrabold text-[#1C2434] dark:text-white tabular-nums text-left whitespace-nowrap" x-text="formatMoney(item.line_total) + ' ر.ي'"></td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+
+                {{-- Optional Notes --}}
+                <div
+                    x-show="selectedNotificationInvoice && selectedNotificationInvoice.notes"
+                    class="rounded-xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 px-3.5 py-2.5 text-xs text-[#1C2434] dark:text-amber-200"
+                >
+                    <span class="font-extrabold">ملاحظات: </span>
+                    <span x-text="selectedNotificationInvoice ? selectedNotificationInvoice.notes : ''"></span>
+                </div>
+            </div>
+
+            {{-- Financial Footer --}}
+            <div class="px-5 py-4 bg-[#F7F9FC] dark:bg-[#1A222C] border-t border-[#E2E8F0] dark:border-[#2E3A47] space-y-3">
+                <div class="grid grid-cols-3 gap-2 text-center tabular-nums">
+                    <div class="rounded-lg bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-2">
+                        <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">الإجمالي</div>
+                        <div class="text-xs sm:text-sm font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="formatMoney(selectedNotificationInvoice ? selectedNotificationInvoice.total_amount : 0) + ' ر.ي'"></div>
+                    </div>
+                    <div class="rounded-lg bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-2">
+                        <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">المدفوع</div>
+                        <div class="text-xs sm:text-sm font-extrabold text-[#059669] dark:text-[#10B981] mt-0.5" x-text="formatMoney(selectedNotificationInvoice ? selectedNotificationInvoice.paid_amount : 0) + ' ر.ي'"></div>
+                    </div>
+                    <div class="rounded-lg bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-2">
+                        <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">المتبقي (عليه)</div>
+                        <div
+                            class="text-xs sm:text-sm font-extrabold mt-0.5"
+                            :class="selectedNotificationInvoice && Number(selectedNotificationInvoice.remaining_amount) > 0
+                                ? 'text-[#E11D48] dark:text-rose-400'
+                                : 'text-[#059669] dark:text-[#10B981]'"
+                            x-text="formatMoney(selectedNotificationInvoice ? selectedNotificationInvoice.remaining_amount : 0) + ' ر.ي'"
+                        ></div>
+                    </div>
+                </div>
+
+                <button
+                    type="button"
+                    @click="closeNotificationInvoicePreview()"
+                    class="admin-tap w-full h-10 rounded-xl bg-[#1C2434] hover:bg-[#333A48] dark:bg-[#313D4A] text-white text-xs font-extrabold"
+                >إغلاق</button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script>
@@ -879,6 +1050,22 @@
                     other_debt_summary: { customers_count: 0, total_debt_yer: 0, percentage: 0 }
                 },
                 longestOpenCycles: [],
+                recentInvoices: [],
+                lastSeenInvoiceId: (function () {
+                    try {
+                        return Number(localStorage.getItem('jawas_admin_last_seen_invoice_id') || 0) || 0;
+                    } catch (err) {
+                        return 0;
+                    }
+                })(),
+                sessionUnreadCutoffId: (function () {
+                    try {
+                        return Number(localStorage.getItem('jawas_admin_last_seen_invoice_id') || 0) || 0;
+                    } catch (err) {
+                        return 0;
+                    }
+                })(),
+                selectedNotificationInvoice: null,
                 hoveredDayIndex: null,
                 hoveredDebtIndex: null,
                 regions: [],
@@ -984,13 +1171,94 @@
                     return name.charAt(0) || 'م';
                 },
 
-                get bellAlertCount() {
-                    var critical = Number(this.kpis && this.kpis.unreviewed_alerts_count) || 0;
-                    var pending = Array.isArray(this.outboxItems) ? this.outboxItems.length : 0;
-                    if (critical > 0 || pending > 0) {
-                        return critical + pending;
+                get unreadInvoicesCount() {
+                    var lastSeen = Number(this.lastSeenInvoiceId || 0);
+                    var list = Array.isArray(this.recentInvoices) ? this.recentInvoices : [];
+                    var count = 0;
+                    for (var i = 0; i < list.length; i++) {
+                        if (Number(list[i].id) > lastSeen) {
+                            count++;
+                        }
                     }
-                    return Array.isArray(this.recentActivity) ? this.recentActivity.length : 0;
+                    return count;
+                },
+
+                get bellAlertCount() {
+                    return this.unreadInvoicesCount;
+                },
+
+                get highestRecentInvoiceId() {
+                    var list = Array.isArray(this.recentInvoices) ? this.recentInvoices : [];
+                    var maxId = 0;
+                    for (var i = 0; i < list.length; i++) {
+                        var idVal = Number(list[i].id) || 0;
+                        if (idVal > maxId) {
+                            maxId = idVal;
+                        }
+                    }
+                    return maxId;
+                },
+
+                isInvoiceUnreadInBell: function (inv) {
+                    if (!inv) {
+                        return false;
+                    }
+                    return (Number(inv.id) || 0) > Number(this.sessionUnreadCutoffId || 0);
+                },
+
+                markAllInvoicesAsRead: function (syncVisualCutoff) {
+                    var maxId = this.highestRecentInvoiceId;
+                    if (maxId > Number(this.lastSeenInvoiceId || 0)) {
+                        this.lastSeenInvoiceId = maxId;
+                        try {
+                            localStorage.setItem('jawas_admin_last_seen_invoice_id', String(maxId));
+                        } catch (err) {}
+                    }
+                    if (syncVisualCutoff === true) {
+                        this.sessionUnreadCutoffId = Number(this.lastSeenInvoiceId || 0);
+                    }
+                },
+
+                toggleNotificationBell: function () {
+                    if (this.notificationsOpen) {
+                        this.closeNotificationBell();
+                        return;
+                    }
+                    this.sessionUnreadCutoffId = Number(this.lastSeenInvoiceId || 0);
+                    this.notificationsOpen = true;
+                    this.profileMenuOpen = false;
+                    this.markAllInvoicesAsRead(false);
+                },
+
+                closeNotificationBell: function () {
+                    this.notificationsOpen = false;
+                    this.sessionUnreadCutoffId = Number(this.lastSeenInvoiceId || 0);
+                },
+
+                openNotificationInvoicePreview: function (inv) {
+                    this.notificationsOpen = false;
+                    this.markAllInvoicesAsRead(true);
+                    this.selectedNotificationInvoice = inv || null;
+                },
+
+                closeNotificationInvoicePreview: function () {
+                    this.selectedNotificationInvoice = null;
+                },
+
+                formatNotificationItemQty: function (item) {
+                    if (!item) {
+                        return '—';
+                    }
+                    var cartons = Number(item.cartons_qty) || 0;
+                    var small = Number(item.small_units_qty) || 0;
+                    var parts = [];
+                    if (cartons > 0) {
+                        parts.push(cartons + ' ' + (item.large_unit_name || 'كرتون'));
+                    }
+                    if (small > 0) {
+                        parts.push(small + ' ' + (item.small_unit_name || 'حبة'));
+                    }
+                    return parts.length > 0 ? parts.join(' + ') : '0';
                 },
 
                 get filteredActivity() {
@@ -1087,6 +1355,7 @@
                         }
                     };
                     this.longestOpenCycles = Array.isArray(snap.longest_open_cycles) ? snap.longest_open_cycles : [];
+                    this.recentInvoices = Array.isArray(snap.recent_invoices) ? snap.recent_invoices : [];
                     this.regions = Array.isArray(snap.regions) ? snap.regions : [];
                     this.distributors = Array.isArray(snap.distributors) ? snap.distributors : [];
                     this.recentActivity = Array.isArray(snap.recent_activity) ? snap.recent_activity : [];
@@ -1099,6 +1368,7 @@
                         kpis: this.kpis,
                         charts: this.charts,
                         longest_open_cycles: this.longestOpenCycles,
+                        recent_invoices: this.recentInvoices,
                         regions: this.regions,
                         distributors: this.distributors,
                         recent_activity: this.recentActivity

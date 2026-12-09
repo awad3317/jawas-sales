@@ -1,0 +1,94 @@
+/* Admin Offline-First PWA UI Polish (RTL + Light/Dark + Safe Areas) */
+html,
+body {
+    overscroll-behavior-y: contain;
+    direction: rtl;
+}
+
+.admin-tap {
+    transition: transform 110ms ease, opacity 140ms ease;
+}
+
+.admin-tap:active:not(:disabled) {
+    transform: scale(0.97);
+}
+
+.admin-safe-header {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+}
+
+.admin-safe-bottom-nav {
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.35rem);
+}
+
+.admin-kpi-card {
+    border-right-width: 4px !important;
+    border-right-style: solid !important;
+}
+
+.admin-kpi-emerald {
+    border-right-color: #10b981 !important;
+}
+
+.admin-kpi-amber {
+    border-right-color: #f59e0b !important;
+}
+
+.admin-kpi-rose {
+    border-right-color: #f43f5e !important;
+}
+
+.admin-kpi-slate {
+    border-right-color: #3b82f6 !important;
+}
+
+/* Crisp form control contrast in Dark Mode */
+html.dark input,
+html.dark select,
+html.dark textarea,
+.dark input,
+.dark select,
+.dark textarea {
+    color: #f8fafc !important;
+    background-color: #0f172a !important;
+    border-color: #334155 !important;
+    color-scheme: dark;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder,
+.dark input::placeholder,
+.dark textarea::placeholder {
+    color: #64748b !important;
+}
+
+/* Responsive Sheet / Modal backdrop */
+.admin-modal-backdrop {
+    backdrop-filter: blur(3px);
+}
+
+.admin-skeleton {
+    position: relative;
+    overflow: hidden;
+    background-color: #e2e8f0;
+}
+
+html.dark .admin-skeleton,
+.dark .admin-skeleton {
+    background-color: #1e293b;
+}
+
+.admin-skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+    animation: admin-shimmer 1.2s infinite;
+}
+
+@keyframes admin-shimmer {
+    100% {
+        transform: translateX(-100%);
+    }
+}

@@ -1,0 +1,343 @@
+(function (window) {
+    'use strict';
+
+    var TOKEN_KEY = 'jawas_admin_token';
+    var PROFILE_KEY = 'jawas_admin_profile';
+    var API_BASE = '/api/v1/admin';
+
+    var ARABIC_INDIC = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
+    var EASTERN_ARABIC = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+
+    function toWesternDigits(value) {
+        var str = String(value == null ? '' : value);
+        for (var i = 0; i < 10; i++) {
+            str = str.split(ARABIC_INDIC[i]).join(String(i));
+            str = str.split(EASTERN_ARABIC[i]).join(String(i));
+        }
+        return str;
+    }
+
+    function normalizeArabicText(text) {
+        return toWesternDigits(text)
+            .trim()
+            .replace(/[\u064B-\u065F\u0670]/g, '')
+            .replace(/[أإآ]/g, 'ا')
+            .replace(/ة/g, 'ه')
+            .replace(/ى/g, 'ي')
+            .replace(/\s+/g, ' ')
+            .toLowerCase();
+    }
+
+    function sanitizeLocalPhoneInput(raw) {
+        var digits = toWesternDigits(raw).replace(/[^0-9]/g, '');
+        if (!digits) {
+            return '';
+        }
+        if (digits.indexOf('00967') === 0 && digits.length > 5) {
+            digits = digits.slice(5);
+        } else if (digits.indexOf('967') === 0 && digits.length >= 11) {
+            digits = digits.slice(3);
+        } else if (digits.charAt(0) === '0' && digits.length >= 10) {
+            digits = digits.slice(1);
+        }
+        return digits.slice(0, 9);
+    }
+
+    function normalizeYemeniPhone(raw) {
+        var trimmed = toWesternDigits(raw)
+            .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+            .trim();
+        if (!trimmed) {
+            return null;
+        }
+        var cleaned = trimmed.replace(/[\s\-\u2010-\u2015\+\(\)\.]+/g, '');
+        if (!cleaned) {
+            return null;
+        }
+        if (!/^\d+$/.test(cleaned)) {
+            return cleaned;
+        }
+        if (cleaned.length === 14 && cleaned.indexOf('00967') === 0) {
+            cleaned = cleaned.slice(5);
+        } else if (cleaned.length === 12 && cleaned.indexOf('967') === 0) {
+            cleaned = cleaned.slice(3);
+        } else if (cleaned.length === 10 && cleaned.charAt(0) === '0') {
+            cleaned = cleaned.slice(1);
+        }
+        if (cleaned.length === 9) {
+            return '967' + cleaned;
+        }
+        return cleaned;
+    }
+
+    function formatLocalPhone(phone) {
+        if (!phone) {
+            return '';
+        }
+        var norm = normalizeYemeniPhone(phone) || String(phone).trim();
+        if (norm.length === 12 && norm.indexOf('967') === 0) {
+            return norm.slice(3);
+        }
+        return norm;
+    }
+
+    function safeGet(key) {
+        try {
+            return window.localStorage.getItem(key);
+        } catch (err) {
+            return null;
+        }
+    }
+
+    function safeSet(key, value) {
+        try {
+            window.localStorage.setItem(key, value);
+        } catch (err) {}
+    }
+
+    function safeRemove(key) {
+        try {
+            window.localStorage.removeItem(key);
+        } catch (err) {}
+    }
+
+    function generateUuid() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+            return window.crypto.randomUUID();
+        }
+        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+            var r = (Math.random() * 16) | 0;
+            var v = c === 'x' ? r : (r & 0x3) | 0x8;
+            return v.toString(16);
+        });
+    }
+
+    /**
+     * Format current timestamp in Asia/Aden (+03:00).
+     */
+    function nowAdenIso() {
+        var now = new Date();
+        var utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
+        var aden = new Date(utcMs + (3 * 3600000));
+        var pad = function (n) {
+            return String(n).padStart(2, '0');
+        };
+        return aden.getUTCFullYear() + '-' +
+            pad(aden.getUTCMonth() + 1) + '-' +
+            pad(aden.getUTCDate()) + 'T' +
+            pad(aden.getUTCHours()) + ':' +
+            pad(aden.getUTCMinutes()) + ':' +
+            pad(aden.getUTCSeconds()) + '+03:00';
+    }
+
+    function getToken() {
+        return safeGet(TOKEN_KEY) || '';
+    }
+
+    function setToken(token) {
+        if (token) {
+            safeSet(TOKEN_KEY, token);
+        } else {
+            safeRemove(TOKEN_KEY);
+        }
+    }
+
+    function getStoredProfile() {
+        try {
+            var raw = safeGet(PROFILE_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch (err) {
+            return null;
+        }
+    }
+
+    function setStoredProfile(profile) {
+        if (profile) {
+            safeSet(PROFILE_KEY, JSON.stringify(profile));
+        } else {
+            safeRemove(PROFILE_KEY);
+        }
+    }
+
+    function clearAuth() {
+        safeRemove(TOKEN_KEY);
+        safeRemove(PROFILE_KEY);
+    }
+
+    function extractFirstErrorMessage(payload, fallback) {
+        if (payload && typeof payload.message === 'string' && payload.message.trim() !== '') {
+            if (payload.errors && typeof payload.errors === 'object') {
+                var keys = Object.keys(payload.errors);
+                for (var i = 0; i < keys.length; i++) {
+                    var arr = payload.errors[keys[i]];
+                    if (Array.isArray(arr) && arr.length > 0 && typeof arr[0] === 'string') {
+                        return arr[0];
+                    }
+                }
+            }
+            return payload.message;
+        }
+        return fallback || 'تعذر تنفيذ الطلب، يرجى التحقق والمحاولة مرة أخرى.';
+    }
+
+    function request(method, path, body, options) {
+        options = options || {};
+        var headers = {
+            'Accept': 'application/json'
+        };
+
+        var token = getToken();
+        if (token && !options.skipAuth) {
+            headers['Authorization'] = 'Bearer ' + token;
+        }
+
+        var fetchOpts = {
+            method: method,
+            headers: headers
+        };
+
+        if (body !== undefined && body !== null) {
+            headers['Content-Type'] = 'application/json';
+            fetchOpts.body = JSON.stringify(body);
+        }
+
+        return fetch(API_BASE + path, fetchOpts)
+            .then(function (response) {
+                return response.text().then(function (text) {
+                    var json = null;
+                    try {
+                        json = text ? JSON.parse(text) : null;
+                    } catch (err) {
+                        json = null;
+                    }
+
+                    if ((response.status === 401 || response.status === 403) && !options.skipAuthRedirect) {
+                        if (response.status === 401 || (json && json.message && String(json.message).indexOf('موقوف') !== -1)) {
+                            clearAuth();
+                            window.dispatchEvent(new CustomEvent('jawas-admin:auth-expired', {
+                                detail: { message: json ? json.message : 'انتهت صلاحية الجلسة.' }
+                            }));
+                        }
+                    }
+
+                    var ok = response.ok && json && json.success !== false;
+                    return {
+                        ok: Boolean(ok),
+                        status: response.status,
+                        isNetworkError: false,
+                        message: extractFirstErrorMessage(json, response.ok ? '' : 'تعذر تنفيذ العملية.'),
+                        errors: (json && json.errors) ? json.errors : {},
+                        data: json && json.data !== undefined ? json.data : null,
+                        raw: json
+                    };
+                });
+            })
+            .catch(function () {
+                return {
+                    ok: false,
+                    status: 0,
+                    isNetworkError: true,
+                    message: 'أنت غير متصل بالإنترنت حالياً.',
+                    errors: {},
+                    data: null
+                };
+            });
+    }
+
+    window.JawasAdminApi = {
+        getToken: getToken,
+        setToken: setToken,
+        clearAuth: clearAuth,
+        getStoredProfile: getStoredProfile,
+        setStoredProfile: setStoredProfile,
+        toWesternDigits: toWesternDigits,
+        normalizeArabicText: normalizeArabicText,
+        sanitizeLocalPhoneInput: sanitizeLocalPhoneInput,
+        normalizeYemeniPhone: normalizeYemeniPhone,
+        formatLocalPhone: formatLocalPhone,
+        generateUuid: generateUuid,
+        nowAdenIso: nowAdenIso,
+
+        login: function (identifier, password) {
+            return request('POST', '/auth/login', {
+                identifier: identifier,
+                password: password,
+                device_name: 'admin-pwa'
+            }, { skipAuth: true, skipAuthRedirect: true }).then(function (res) {
+                if (res.ok && res.data && res.data.token) {
+                    setToken(res.data.token);
+                    if (res.data.admin) {
+                        setStoredProfile(res.data.admin);
+                    }
+                }
+                return res;
+            });
+        },
+
+        logout: function () {
+            return request('POST', '/auth/logout', {}).then(function (res) {
+                clearAuth();
+                return res;
+            }).catch(function () {
+                clearAuth();
+                return { ok: true, status: 200 };
+            });
+        },
+
+        me: function () {
+            return request('GET', '/auth/me');
+        },
+
+        fetchBootstrap: function () {
+            return request('GET', '/bootstrap');
+        },
+
+        createRegion: function (payload) {
+            return request('POST', '/regions', payload);
+        },
+
+        updateRegion: function (regionId, payload) {
+            return request('PUT', '/regions/' + encodeURIComponent(String(regionId)), payload);
+        },
+
+        toggleRegion: function (regionId) {
+            return request('PATCH', '/regions/' + encodeURIComponent(String(regionId)) + '/toggle', {
+                device_created_at: nowAdenIso()
+            });
+        },
+
+        createDistributor: function (payload) {
+            return request('POST', '/distributors', payload);
+        },
+
+        updateDistributor: function (distId, payload) {
+            return request('PUT', '/distributors/' + encodeURIComponent(String(distId)), payload);
+        },
+
+        toggleDistributor: function (distId) {
+            return request('PATCH', '/distributors/' + encodeURIComponent(String(distId)) + '/toggle', {
+                device_created_at: nowAdenIso()
+            });
+        },
+
+        assignDistributorRegions: function (distId, regionIds) {
+            return request('PUT', '/distributors/' + encodeURIComponent(String(distId)) + '/regions', {
+                region_ids: regionIds,
+                device_created_at: nowAdenIso()
+            });
+        },
+
+        resetDistributorDevice: function (distId) {
+            return request('POST', '/distributors/' + encodeURIComponent(String(distId)) + '/reset-device', {
+                device_created_at: nowAdenIso()
+            });
+        },
+
+        syncBatch: function (operations, includeBootstrap) {
+            return request('POST', '/sync', {
+                include_bootstrap: includeBootstrap !== false,
+                operations: operations || []
+            });
+        }
+    };
+})(window);

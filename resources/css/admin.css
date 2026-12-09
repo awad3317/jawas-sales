@@ -1,0 +1,61 @@
+@import "tailwindcss";
+@source "../views/admin/**/*.blade.php";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Executive Admin Palette (Slate/Navy + Emerald + Amber) */
+  --color-admin-header: #0F172A;
+  --color-on-admin-header: #FFFFFF;
+  --color-admin-primary: #059669;
+  --color-on-admin-primary: #FFFFFF;
+  --color-admin-accent: #F59E0B;
+  --color-admin-danger: #EF4444;
+
+  /* Light Mode Surfaces */
+  --color-light-surface: #F8FAFC;
+  --color-light-on-surface: #0F172A;
+  --color-light-surface-container: #FFFFFF;
+  --color-light-on-surface-variant: #475569;
+  --color-light-outline: #CBD5E1;
+  --color-light-outline-variant: #E2E8F0;
+
+  /* Dark Mode Surfaces */
+  --color-dark-surface: #0B1120;
+  --color-dark-on-surface: #F8FAFC;
+  --color-dark-surface-container: #111827;
+  --color-dark-surface-high: #1E293B;
+  --color-dark-on-surface-variant: #94A3B8;
+  --color-dark-outline: #334155;
+  --color-dark-outline-variant: #1E293B;
+
+  /* Typography */
+  --font-sans: "Cairo", "Segoe UI", Tahoma, system-ui, sans-serif;
+}
+
+@layer base {
+  [x-cloak] {
+    display: none !important;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}

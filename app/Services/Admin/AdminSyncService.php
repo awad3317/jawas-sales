@@ -1,0 +1,549 @@
+<?php
+
+namespace App\Services\Admin;
+
+use App\Exceptions\DomainValidationException;
+use App\Models\AdminSyncLog;
+use App\Models\Region;
+use App\Models\User;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+class AdminSyncService
+{
+    public const SUPPORTED_ACTIONS = [
+        'region.create',
+        'region.update',
+        'region.toggle',
+        'distributor.create',
+        'distributor.update',
+        'distributor.toggle',
+        'distributor.assign_regions',
+        'distributor.reset_device',
+    ];
+
+    public function __construct(
+        public AdminRegionService $regionService,
+        public AdminDistributorService $distributorService,
+        public AdminBootstrapService $bootstrapService,
+    ) {}
+
+    /**
+     * Process queued offline admin mutations sequentially with strict UUID idempotency and failure isolation.
+     *
+     * @param  array{include_bootstrap?: mixed, operations: list<mixed>}  $data
+     * @return array<string, mixed>
+     */
+    public function processBatch(User $admin, array $data): array
+    {
+        $includeBootstrap = array_key_exists('include_bootstrap', $data) && $data['include_bootstrap'] !== null
+            ? filter_var($data['include_bootstrap'], FILTER_VALIDATE_BOOLEAN)
+            : true;
+
+        /** @var array<string, int> $regionUuidMap */
+        $regionUuidMap = [];
+        /** @var array<string, int> $distributorUuidMap */
+        $distributorUuidMap = [];
+
+        $results = [];
+        $summary = [
+            'total' => 0,
+            'synced' => 0,
+            'duplicate' => 0,
+            'failed' => 0,
+        ];
+
+        foreach ($data['operations'] ?? [] as $rawOp) {
+            $summary['total']++;
+            $opResult = $this->processOperation($admin, $rawOp, $regionUuidMap, $distributorUuidMap);
+            $results[] = $opResult;
+            $summary[$opResult['status']]++;
+        }
+
+        $syncedAt = now('Asia/Aden');
+
+        $response = [
+            'summary' => $summary,
+            'results' => $results,
+            'synced_at' => $syncedAt->copy()->setTimezone('Asia/Aden')->toIso8601String(),
+        ];
+
+        if ($includeBootstrap) {
+            $response['bootstrap'] = $this->bootstrapService->buildPayload($admin->fresh() ?? $admin);
+        }
+
+        return $response;
+    }
+
+    /**
+     * @param  array<string, int>  $regionUuidMap
+     * @param  array<string, int>  $distributorUuidMap
+     * @return array<string, mixed>
+     */
+    private function processOperation(
+        User $admin,
+        mixed $rawOp,
+        array &$regionUuidMap,
+        array &$distributorUuidMap,
+    ): array {
+        if (! is_array($rawOp)) {
+            return $this->failed(null, null, 'صيغة العملية غير صالحة.', ['operation' => ['صيغة العملية غير صالحة.']]);
+        }
+
+        $clientUuid = isset($rawOp['client_uuid']) && is_string($rawOp['client_uuid'])
+            ? strtolower(trim($rawOp['client_uuid']))
+            : null;
+        $actionType = isset($rawOp['action_type']) && is_string($rawOp['action_type'])
+            ? trim($rawOp['action_type'])
+            : null;
+        $payload = is_array($rawOp['payload'] ?? null) ? $rawOp['payload'] : [];
+        $deviceCreatedAt = isset($rawOp['device_created_at']) && is_string($rawOp['device_created_at'])
+            ? $rawOp['device_created_at']
+            : null;
+
+        if ($clientUuid === null || ! Str::isUuid($clientUuid)) {
+            return $this->failed($clientUuid, $actionType, 'صيغة المعرف المحلي (client_uuid) غير صحيحة.', ['client_uuid' => ['صيغة المعرف المحلي (client_uuid) غير صحيحة.']]);
+        }
+
+        if ($actionType === null || ! in_array($actionType, self::SUPPORTED_ACTIONS, true)) {
+            return $this->failed($clientUuid, $actionType, 'نوع العملية غير مدعوم.', ['action_type' => ['نوع العملية غير مدعوم.']]);
+        }
+
+        // 1. Idempotency check BEFORE executing mutation
+        $existingLog = AdminSyncLog::query()->where('client_uuid', $clientUuid)->first();
+        if ($existingLog !== null) {
+            if ($existingLog->action_type === 'region.create' && $existingLog->entity_id !== null) {
+                $regionUuidMap[$clientUuid] = (int) $existingLog->entity_id;
+            } elseif ($existingLog->action_type === 'distributor.create' && $existingLog->entity_id !== null) {
+                $distributorUuidMap[$clientUuid] = (int) $existingLog->entity_id;
+            }
+
+            return [
+                'client_uuid' => $clientUuid,
+                'action_type' => $actionType,
+                'status' => 'duplicate',
+                'entity_id' => $existingLog->entity_id,
+                'message' => 'العملية مسجلة ومزامنة مسبقاً.',
+            ];
+        }
+
+        try {
+            $executed = DB::transaction(function () use (
+                $admin,
+                $clientUuid,
+                $actionType,
+                $payload,
+                $deviceCreatedAt,
+                &$regionUuidMap,
+                &$distributorUuidMap
+            ): array {
+                return match ($actionType) {
+                    'region.create' => $this->execRegionCreate($admin, $clientUuid, $payload, $deviceCreatedAt, $regionUuidMap),
+                    'region.update' => $this->execRegionUpdate($admin, $clientUuid, $payload, $deviceCreatedAt, $regionUuidMap),
+                    'region.toggle' => $this->execRegionToggle($admin, $clientUuid, $payload, $deviceCreatedAt, $regionUuidMap),
+                    'distributor.create' => $this->execDistributorCreate($admin, $clientUuid, $payload, $deviceCreatedAt, $regionUuidMap, $distributorUuidMap),
+                    'distributor.update' => $this->execDistributorUpdate($admin, $clientUuid, $payload, $deviceCreatedAt, $regionUuidMap, $distributorUuidMap),
+                    'distributor.toggle' => $this->execDistributorToggle($admin, $clientUuid, $payload, $deviceCreatedAt, $distributorUuidMap),
+                    'distributor.assign_regions' => $this->execDistributorAssignRegions($admin, $clientUuid, $payload, $deviceCreatedAt, $regionUuidMap, $distributorUuidMap),
+                    'distributor.reset_device' => $this->execDistributorResetDevice($admin, $clientUuid, $payload, $deviceCreatedAt, $distributorUuidMap),
+                };
+            });
+
+            return array_merge([
+                'client_uuid' => $clientUuid,
+                'action_type' => $actionType,
+                'status' => 'synced',
+            ], $executed);
+        } catch (DomainValidationException $e) {
+            return $this->failed($clientUuid, $actionType, $e->domainMessage, $e->errors());
+        } catch (ValidationException $e) {
+            return $this->failed($clientUuid, $actionType, $e->validator->errors()->first() ?: 'بيانات العملية غير صالحة.', $e->errors());
+        } catch (ModelNotFoundException) {
+            return $this->failed($clientUuid, $actionType, 'السجل المستهدف غير موجود.', ['entity_id' => ['السجل المستهدف غير موجود.']]);
+        } catch (Throwable) {
+            return $this->failed($clientUuid, $actionType, 'تعذر تنفيذ العملية أثناء المزامنة.', ['operation' => ['تعذر تنفيذ العملية أثناء المزامنة.']]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, int>  $regionUuidMap
+     * @return array<string, mixed>
+     */
+    private function execRegionCreate(User $admin, string $clientUuid, array $payload, ?string $deviceCreatedAt, array &$regionUuidMap): array
+    {
+        $name = trim((string) ($payload['name'] ?? ''));
+        if (mb_strlen($name) < 2) {
+            throw DomainValidationException::withMessage('name', 'اسم المنطقة مطلوب ويجب ألا يقل عن حرفين.');
+        }
+
+        $res = $this->regionService->create($admin, [
+            'client_uuid' => $clientUuid,
+            'name' => $name,
+            'is_active' => array_key_exists('is_active', $payload) ? (bool) $payload['is_active'] : true,
+            'device_created_at' => $deviceCreatedAt,
+        ]);
+
+        $region = $res['region'];
+        $regionUuidMap[$clientUuid] = (int) $region->id;
+
+        return [
+            'entity_id' => $region->id,
+            'message' => 'تمت مزامنة إضافة المنطقة بنجاح.',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, int>  $regionUuidMap
+     * @return array<string, mixed>
+     */
+    private function execRegionUpdate(User $admin, string $clientUuid, array $payload, ?string $deviceCreatedAt, array $regionUuidMap): array
+    {
+        $regionId = $this->resolveRegionId($payload['region_id'] ?? $payload['id'] ?? $payload['region_client_uuid'] ?? null, $regionUuidMap);
+        $region = Region::query()->findOrFail($regionId);
+
+        $name = trim((string) ($payload['name'] ?? ''));
+        if (mb_strlen($name) < 2) {
+            throw DomainValidationException::withMessage('name', 'اسم المنطقة مطلوب ويجب ألا يقل عن حرفين.');
+        }
+
+        $updated = $this->regionService->update($admin, $region, [
+            'name' => $name,
+            'is_active' => array_key_exists('is_active', $payload) ? (bool) $payload['is_active'] : (bool) $region->is_active,
+            'device_created_at' => $deviceCreatedAt,
+        ]);
+
+        $this->recordSyncLog($clientUuid, $admin, 'region.update', $updated->id, ['name' => $updated->name], $deviceCreatedAt);
+
+        return [
+            'entity_id' => $updated->id,
+            'message' => 'تم تحديث المنطقة بنجاح.',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, int>  $regionUuidMap
+     * @return array<string, mixed>
+     */
+    private function execRegionToggle(User $admin, string $clientUuid, array $payload, ?string $deviceCreatedAt, array $regionUuidMap): array
+    {
+        $regionId = $this->resolveRegionId($payload['region_id'] ?? $payload['id'] ?? $payload['region_client_uuid'] ?? null, $regionUuidMap);
+        $region = Region::query()->findOrFail($regionId);
+
+        $updated = $this->regionService->toggle($admin, $region, $deviceCreatedAt);
+
+        $this->recordSyncLog($clientUuid, $admin, 'region.toggle', $updated->id, ['is_active' => (bool) $updated->is_active], $deviceCreatedAt);
+
+        return [
+            'entity_id' => $updated->id,
+            'message' => 'تم تغيير حالة المنطقة بنجاح.',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, int>  $regionUuidMap
+     * @param  array<string, int>  $distributorUuidMap
+     * @return array<string, mixed>
+     */
+    private function execDistributorCreate(
+        User $admin,
+        string $clientUuid,
+        array $payload,
+        ?string $deviceCreatedAt,
+        array $regionUuidMap,
+        array &$distributorUuidMap
+    ): array {
+        $name = trim((string) ($payload['name'] ?? ''));
+        $phone = (string) ($payload['phone'] ?? '');
+        $password = (string) ($payload['password'] ?? '');
+
+        if (mb_strlen($name) < 2) {
+            throw DomainValidationException::withMessage('name', 'اسم الموزع مطلوب.');
+        }
+        if (mb_strlen($password) < 6) {
+            throw DomainValidationException::withMessage('password', 'كلمة المرور يجب ألا تقل عن 6 أحرف.');
+        }
+
+        $regionIds = $this->resolveRegionIdList($payload, $regionUuidMap);
+
+        $res = $this->distributorService->create($admin, [
+            'client_uuid' => $clientUuid,
+            'name' => $name,
+            'phone' => $phone,
+            'password' => $password,
+            'email' => $payload['email'] ?? null,
+            'is_active' => array_key_exists('is_active', $payload) ? (bool) $payload['is_active'] : true,
+            'region_ids' => $regionIds,
+            'device_created_at' => $deviceCreatedAt,
+        ]);
+
+        $distributor = $res['distributor'];
+        $distributorUuidMap[$clientUuid] = (int) $distributor->id;
+
+        return [
+            'entity_id' => $distributor->id,
+            'message' => 'تمت مزامنة إنشاء حساب الموزع بنجاح.',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, int>  $regionUuidMap
+     * @param  array<string, int>  $distributorUuidMap
+     * @return array<string, mixed>
+     */
+    private function execDistributorUpdate(
+        User $admin,
+        string $clientUuid,
+        array $payload,
+        ?string $deviceCreatedAt,
+        array $regionUuidMap,
+        array $distributorUuidMap
+    ): array {
+        $distId = $this->resolveDistributorId($payload['distributor_id'] ?? $payload['id'] ?? $payload['distributor_client_uuid'] ?? null, $distributorUuidMap);
+        $distributor = User::query()->findOrFail($distId);
+
+        $updateData = [
+            'name' => trim((string) ($payload['name'] ?? $distributor->name)),
+            'phone' => (string) ($payload['phone'] ?? $distributor->phone),
+            'password' => $payload['password'] ?? null,
+            'email' => array_key_exists('email', $payload) ? $payload['email'] : $distributor->email,
+            'is_active' => array_key_exists('is_active', $payload) ? (bool) $payload['is_active'] : (bool) $distributor->is_active,
+            'device_created_at' => $deviceCreatedAt,
+        ];
+
+        if (array_key_exists('region_ids', $payload) || array_key_exists('region_client_uuids', $payload) || array_key_exists('region_client_uuid', $payload)) {
+            $updateData['region_ids'] = $this->resolveRegionIdList($payload, $regionUuidMap);
+        }
+
+        $updated = $this->distributorService->update($admin, $distributor, $updateData);
+
+        $this->recordSyncLog($clientUuid, $admin, 'distributor.update', $updated->id, ['name' => $updated->name], $deviceCreatedAt);
+
+        return [
+            'entity_id' => $updated->id,
+            'message' => 'تم تحديث بيانات الموزع بنجاح.',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, int>  $distributorUuidMap
+     * @return array<string, mixed>
+     */
+    private function execDistributorToggle(User $admin, string $clientUuid, array $payload, ?string $deviceCreatedAt, array $distributorUuidMap): array
+    {
+        $distId = $this->resolveDistributorId($payload['distributor_id'] ?? $payload['id'] ?? $payload['distributor_client_uuid'] ?? null, $distributorUuidMap);
+        $distributor = User::query()->findOrFail($distId);
+
+        $updated = $this->distributorService->toggle($admin, $distributor, $deviceCreatedAt);
+
+        $this->recordSyncLog($clientUuid, $admin, 'distributor.toggle', $updated->id, ['is_active' => (bool) $updated->is_active], $deviceCreatedAt);
+
+        return [
+            'entity_id' => $updated->id,
+            'message' => 'تم تغيير حالة الموزع بنجاح.',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, int>  $regionUuidMap
+     * @param  array<string, int>  $distributorUuidMap
+     * @return array<string, mixed>
+     */
+    private function execDistributorAssignRegions(
+        User $admin,
+        string $clientUuid,
+        array $payload,
+        ?string $deviceCreatedAt,
+        array $regionUuidMap,
+        array $distributorUuidMap
+    ): array {
+        $distId = $this->resolveDistributorId($payload['distributor_id'] ?? $payload['id'] ?? $payload['distributor_client_uuid'] ?? null, $distributorUuidMap);
+        $distributor = User::query()->findOrFail($distId);
+
+        $regionIds = $this->resolveRegionIdList($payload, $regionUuidMap);
+        $updated = $this->distributorService->assignRegions($admin, $distributor, $regionIds, $deviceCreatedAt);
+
+        $this->recordSyncLog($clientUuid, $admin, 'distributor.assign_regions', $updated->id, ['region_ids' => $regionIds], $deviceCreatedAt);
+
+        return [
+            'entity_id' => $updated->id,
+            'message' => 'تم تحديث خط سير الموزع بنجاح.',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, int>  $distributorUuidMap
+     * @return array<string, mixed>
+     */
+    private function execDistributorResetDevice(User $admin, string $clientUuid, array $payload, ?string $deviceCreatedAt, array $distributorUuidMap): array
+    {
+        $distId = $this->resolveDistributorId($payload['distributor_id'] ?? $payload['id'] ?? $payload['distributor_client_uuid'] ?? null, $distributorUuidMap);
+        $distributor = User::query()->findOrFail($distId);
+
+        $updated = $this->distributorService->resetDevice($admin, $distributor, $deviceCreatedAt);
+
+        $this->recordSyncLog($clientUuid, $admin, 'distributor.reset_device', $updated->id, ['device_reset' => true], $deviceCreatedAt);
+
+        return [
+            'entity_id' => $updated->id,
+            'message' => 'تم تصفير قفل الجهاز للموزع بنجاح.',
+        ];
+    }
+
+    /**
+     * Resolve region_id from numeric ID, offline_<uuid>, or a region_client_uuid in admin_sync_logs.
+     *
+     * @param  array<string, int>  $regionUuidMap
+     */
+    private function resolveRegionId(mixed $raw, array $regionUuidMap): int
+    {
+        if (is_int($raw) || (is_string($raw) && ctype_digit($raw))) {
+            return (int) $raw;
+        }
+
+        if (is_string($raw)) {
+            $clean = strtolower(trim($raw));
+            if (str_starts_with($clean, 'offline_')) {
+                $clean = substr($clean, strlen('offline_'));
+            }
+
+            if (Str::isUuid($clean)) {
+                if (isset($regionUuidMap[$clean])) {
+                    return $regionUuidMap[$clean];
+                }
+
+                $loggedId = AdminSyncLog::query()
+                    ->where('client_uuid', $clean)
+                    ->where('action_type', 'region.create')
+                    ->value('entity_id');
+
+                if ($loggedId !== null) {
+                    return (int) $loggedId;
+                }
+            }
+        }
+
+        throw DomainValidationException::withMessage('region_id', 'تعذر العثور على المنطقة المطلوبة.');
+    }
+
+    /**
+     * Resolve a combined list of region_ids, region_client_uuid, and region_client_uuids.
+     *
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, int>  $regionUuidMap
+     * @return list<int>
+     */
+    private function resolveRegionIdList(array $payload, array $regionUuidMap): array
+    {
+        $resolved = [];
+
+        foreach ($payload['region_ids'] ?? [] as $item) {
+            $resolved[] = $this->resolveRegionId($item, $regionUuidMap);
+        }
+
+        if (! empty($payload['region_client_uuid'])) {
+            $resolved[] = $this->resolveRegionId($payload['region_client_uuid'], $regionUuidMap);
+        }
+
+        foreach ($payload['region_client_uuids'] ?? [] as $uuidItem) {
+            $resolved[] = $this->resolveRegionId($uuidItem, $regionUuidMap);
+        }
+
+        return array_values(array_unique($resolved));
+    }
+
+    /**
+     * @param  array<string, int>  $distributorUuidMap
+     */
+    private function resolveDistributorId(mixed $raw, array $distributorUuidMap): int
+    {
+        if (is_int($raw) || (is_string($raw) && ctype_digit($raw))) {
+            return (int) $raw;
+        }
+
+        if (is_string($raw)) {
+            $clean = strtolower(trim($raw));
+            if (str_starts_with($clean, 'offline_')) {
+                $clean = substr($clean, strlen('offline_'));
+            }
+
+            if (Str::isUuid($clean)) {
+                if (isset($distributorUuidMap[$clean])) {
+                    return $distributorUuidMap[$clean];
+                }
+
+                $loggedId = AdminSyncLog::query()
+                    ->where('client_uuid', $clean)
+                    ->where('action_type', 'distributor.create')
+                    ->value('entity_id');
+
+                if ($loggedId !== null) {
+                    return (int) $loggedId;
+                }
+            }
+        }
+
+        throw DomainValidationException::withMessage('distributor_id', 'تعذر العثور على الموزع المطلوب.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $resultPayload
+     */
+    private function recordSyncLog(
+        string $clientUuid,
+        User $admin,
+        string $actionType,
+        ?int $entityId,
+        array $resultPayload,
+        ?string $deviceCreatedAt
+    ): void {
+        AdminSyncLog::query()->create([
+            'client_uuid' => $clientUuid,
+            'admin_id' => $admin->id,
+            'action_type' => $actionType,
+            'entity_id' => $entityId,
+            'result_payload' => $resultPayload,
+            'device_created_at' => $this->parseTimestamp($deviceCreatedAt),
+        ]);
+    }
+
+    private function parseTimestamp(?string $value): Carbon
+    {
+        if (blank($value)) {
+            return now('Asia/Aden');
+        }
+
+        $trimmed = trim($value);
+        $hasTz = (bool) preg_match('/(Z|[+-]\d{2}:?\d{2})$/i', $trimmed);
+
+        return $hasTz
+            ? Carbon::parse($trimmed)->setTimezone('Asia/Aden')
+            : Carbon::parse($trimmed, 'Asia/Aden');
+    }
+
+    /**
+     * @param  array<string, list<string>>  $errors
+     * @return array<string, mixed>
+     */
+    private function failed(?string $clientUuid, ?string $actionType, string $message, array $errors): array
+    {
+        return [
+            'client_uuid' => $clientUuid,
+            'action_type' => $actionType,
+            'status' => 'failed',
+            'message' => $message,
+            'errors' => $errors,
+        ];
+    }
+}

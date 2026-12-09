@@ -1,5 +1,10 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Admin\AdminAuthController;
+use App\Http\Controllers\Api\V1\Admin\AdminBootstrapController;
+use App\Http\Controllers\Api\V1\Admin\AdminDistributorController;
+use App\Http\Controllers\Api\V1\Admin\AdminRegionController;
+use App\Http\Controllers\Api\V1\Admin\AdminSyncController;
 use App\Http\Controllers\Api\V1\Distributor\AuthController;
 use App\Http\Controllers\Api\V1\Distributor\BootstrapController;
 use App\Http\Controllers\Api\V1\Distributor\CustodyController;
@@ -35,5 +40,29 @@ Route::prefix('v1/distributor')->name('api.v1.distributor.')->group(function ():
         Route::post('/payments/{payment}/print', [PaymentController::class, 'recordPrint'])->name('payments.print');
 
         Route::post('/sync', [SyncController::class, 'store'])->name('sync.store');
+    });
+});
+
+Route::prefix('v1/admin')->name('api.v1.admin.')->group(function (): void {
+    Route::post('/auth/login', [AdminAuthController::class, 'login'])->name('auth.login');
+
+    Route::middleware(['auth:sanctum', 'admin'])->group(function (): void {
+        Route::get('/auth/me', [AdminAuthController::class, 'me'])->name('auth.me');
+        Route::post('/auth/logout', [AdminAuthController::class, 'logout'])->name('auth.logout');
+        Route::get('/bootstrap', [AdminBootstrapController::class, 'index'])->name('bootstrap');
+
+        Route::get('/regions', [AdminRegionController::class, 'index'])->name('regions.index');
+        Route::post('/regions', [AdminRegionController::class, 'store'])->name('regions.store');
+        Route::put('/regions/{region}', [AdminRegionController::class, 'update'])->name('regions.update');
+        Route::patch('/regions/{region}/toggle', [AdminRegionController::class, 'toggle'])->name('regions.toggle');
+
+        Route::get('/distributors', [AdminDistributorController::class, 'index'])->name('distributors.index');
+        Route::post('/distributors', [AdminDistributorController::class, 'store'])->name('distributors.store');
+        Route::put('/distributors/{distributor}', [AdminDistributorController::class, 'update'])->name('distributors.update');
+        Route::patch('/distributors/{distributor}/toggle', [AdminDistributorController::class, 'toggle'])->name('distributors.toggle');
+        Route::put('/distributors/{distributor}/regions', [AdminDistributorController::class, 'assignRegions'])->name('distributors.regions');
+        Route::post('/distributors/{distributor}/reset-device', [AdminDistributorController::class, 'resetDevice'])->name('distributors.reset-device');
+
+        Route::post('/sync', [AdminSyncController::class, 'store'])->name('sync.store');
     });
 });

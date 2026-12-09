@@ -2,6 +2,7 @@
 
 use App\Classes\ApiResponseClass;
 use App\Exceptions\DomainValidationException;
+use App\Http\Middleware\EnsureAdminRole;
 use App\Http\Middleware\EnsureDistributor;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -31,6 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'distributor' => EnsureDistributor::class,
+            'admin' => EnsureAdminRole::class,
         ]);
 
         $middleware->redirectGuestsTo(

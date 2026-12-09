@@ -1,13 +1,16 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Admin\AdminAuditLogController;
 use App\Http\Controllers\Api\V1\Admin\AdminAuthController;
 use App\Http\Controllers\Api\V1\Admin\AdminBootstrapController;
 use App\Http\Controllers\Api\V1\Admin\AdminCurrencyController;
+use App\Http\Controllers\Api\V1\Admin\AdminCustomerController;
 use App\Http\Controllers\Api\V1\Admin\AdminCycleController;
 use App\Http\Controllers\Api\V1\Admin\AdminDistributorController;
 use App\Http\Controllers\Api\V1\Admin\AdminProductController;
 use App\Http\Controllers\Api\V1\Admin\AdminRegionController;
 use App\Http\Controllers\Api\V1\Admin\AdminSyncController;
+use App\Http\Controllers\Api\V1\Admin\AdminTransactionController;
 use App\Http\Controllers\Api\V1\Distributor\AuthController;
 use App\Http\Controllers\Api\V1\Distributor\BootstrapController;
 use App\Http\Controllers\Api\V1\Distributor\CustodyController;
@@ -79,6 +82,20 @@ Route::prefix('v1/admin')->name('api.v1.admin.')->group(function (): void {
         Route::get('/cycles/{cycle}', [AdminCycleController::class, 'show'])->name('cycles.show');
         Route::post('/cycles/{cycle}/close', [AdminCycleController::class, 'close'])->name('cycles.close');
         Route::get('/custodies/{custody}/photo', [AdminCycleController::class, 'custodyPhoto'])->name('custodies.photo');
+
+        Route::get('/customers', [AdminCustomerController::class, 'index'])->name('customers.index');
+        Route::post('/customers', [AdminCustomerController::class, 'store'])->name('customers.store');
+        Route::put('/customers/{customer}', [AdminCustomerController::class, 'update'])->name('customers.update');
+        Route::patch('/customers/{customer}/toggle', [AdminCustomerController::class, 'toggle'])->name('customers.toggle');
+        Route::get('/customers/{customer}/statement', [AdminCustomerController::class, 'statement'])->name('customers.statement');
+        Route::post('/customers/{customer}/office-payment', [AdminCustomerController::class, 'officePayment'])->name('customers.office-payment');
+
+        Route::get('/invoices', [AdminTransactionController::class, 'invoices'])->name('invoices.index');
+        Route::get('/invoices/{invoice}', [AdminTransactionController::class, 'showInvoice'])->name('invoices.show');
+        Route::get('/payments', [AdminTransactionController::class, 'payments'])->name('payments.index');
+        Route::get('/payments/{payment}', [AdminTransactionController::class, 'showPayment'])->name('payments.show');
+
+        Route::get('/audit-logs', [AdminAuditLogController::class, 'index'])->name('audit-logs.index');
 
         Route::post('/sync', [AdminSyncController::class, 'store'])->name('sync.store');
     });

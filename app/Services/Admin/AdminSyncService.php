@@ -5,6 +5,7 @@ namespace App\Services\Admin;
 use App\Exceptions\DomainValidationException;
 use App\Models\AdminSyncLog;
 use App\Models\Currency;
+use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Region;
 use App\Models\User;
@@ -31,6 +32,9 @@ class AdminSyncService
         'product.toggle',
         'currency.update',
         'cycle.open',
+        'customer.create',
+        'customer.update',
+        'customer.toggle',
     ];
 
     public function __construct(
@@ -39,6 +43,7 @@ class AdminSyncService
         public AdminProductService $productService,
         public AdminCurrencyService $currencyService,
         public AdminCycleService $cycleService,
+        public AdminCustomerService $customerService,
         public AdminBootstrapService $bootstrapService,
     ) {}
 
@@ -60,6 +65,8 @@ class AdminSyncService
         $distributorUuidMap = [];
         /** @var array<string, int> $productUuidMap */
         $productUuidMap = [];
+        /** @var array<string, int> $customerUuidMap */
+        $customerUuidMap = [];
 
         $results = [];
         $summary = [
@@ -71,7 +78,7 @@ class AdminSyncService
 
         foreach ($data['operations'] ?? [] as $rawOp) {
             $summary['total']++;
-            $opResult = $this->processOperation($admin, $rawOp, $regionUuidMap, $distributorUuidMap, $productUuidMap);
+            $opResult = $this->processOperation($admin, $rawOp, $regionUuidMap, $distributorUuidMap, $productUuidMap, $customerUuidMap);
             $results[] = $opResult;
             $summary[$opResult['status']]++;
         }
@@ -95,6 +102,7 @@ class AdminSyncService
      * @param  array<string, int>  $regionUuidMap
      * @param  array<string, int>  $distributorUuidMap
      * @param  array<string, int>  $productUuidMap
+     * @param  array<string, int>  $customerUuidMap
      * @return array<string, mixed>
      */
     private function processOperation(
@@ -103,6 +111,7 @@ class AdminSyncService
         array &$regionUuidMap,
         array &$distributorUuidMap,
         array &$productUuidMap,
+        array &$customerUuidMap,
     ): array {
         if (! is_array($rawOp)) {
             return $this->failed(null, null, 'صيغة العملية غير صالحة.', ['operation' => ['صيغة العملية غير صالحة.']]);
@@ -132,6 +141,15 @@ class AdminSyncService
             );
         }
 
+        if ($actionType === 'customer.office_payment') {
+            return $this->failed(
+                $clientUuid,
+                $actionType,
+                'التسديد المباشر في الإدارة يتطلب اتصالاً مباشراً بالإنترنت ولا يُسمح به عبر المزامنة المؤجلة.',
+                ['action_type' => ['التسديد المباشر في الإدارة يتطلب اتصالاً مباشراً بالإنترنت.']]
+            );
+        }
+
         if ($actionType === null || ! in_array($actionType, self::SUPPORTED_ACTIONS, true)) {
             return $this->failed($clientUuid, $actionType, 'نوع العملية غير مدعوم.', ['action_type' => ['نوع العملية غير مدعوم.']]);
         }
@@ -145,6 +163,8 @@ class AdminSyncService
                 $distributorUuidMap[$clientUuid] = (int) $existingLog->entity_id;
             } elseif ($existingLog->action_type === 'product.create' && $existingLog->entity_id !== null) {
                 $productUuidMap[$clientUuid] = (int) $existingLog->entity_id;
+            } elseif ($existingLog->action_type === 'customer.create' && $existingLog->entity_id !== null) {
+                $customerUuidMap[$clientUuid] = (int) $existingLog->entity_id;
             }
 
             return [
@@ -165,7 +185,8 @@ class AdminSyncService
                 $deviceCreatedAt,
                 &$regionUuidMap,
                 &$distributorUuidMap,
-                &$productUuidMap
+                &$productUuidMap,
+                &$customerUuidMap
             ): array {
                 return match ($actionType) {
                     'region.create' => $this->execRegionCreate($admin, $clientUuid, $payload, $deviceCreatedAt, $regionUuidMap),
@@ -181,6 +202,9 @@ class AdminSyncService
                     'product.toggle' => $this->execProductToggle($admin, $clientUuid, $payload, $deviceCreatedAt, $productUuidMap),
                     'currency.update' => $this->execCurrencyUpdate($admin, $clientUuid, $payload, $deviceCreatedAt),
                     'cycle.open' => $this->execCycleOpen($admin, $clientUuid, $payload, $deviceCreatedAt, $distributorUuidMap),
+                    'customer.create' => $this->execCustomerCreate($admin, $clientUuid, $payload, $deviceCreatedAt, $regionUuidMap, $customerUuidMap),
+                    'customer.update' => $this->execCustomerUpdate($admin, $clientUuid, $payload, $deviceCreatedAt, $regionUuidMap, $customerUuidMap),
+                    'customer.toggle' => $this->execCustomerToggle($admin, $clientUuid, $payload, $deviceCreatedAt, $customerUuidMap),
                 };
             });
 
@@ -718,6 +742,155 @@ class AdminSyncService
         }
 
         throw DomainValidationException::withMessage('distributor_id', 'تعذر العثور على الموزع المطلوب.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, int>  $regionUuidMap
+     * @param  array<string, int>  $customerUuidMap
+     * @return array<string, mixed>
+     */
+    private function execCustomerCreate(
+        User $admin,
+        string $clientUuid,
+        array $payload,
+        ?string $deviceCreatedAt,
+        array $regionUuidMap,
+        array &$customerUuidMap,
+    ): array {
+        $name = trim((string) ($payload['name'] ?? ''));
+        if (mb_strlen($name) < 2) {
+            throw DomainValidationException::withMessage('name', 'اسم البقالة / العميل مطلوب ويجب ألا يقل عن حرفين.');
+        }
+
+        $regionId = $this->resolveRegionId($payload['region_id'] ?? $payload['region_client_uuid'] ?? null, $regionUuidMap);
+
+        $res = $this->customerService->create($admin, [
+            'client_uuid' => $clientUuid,
+            'name' => $name,
+            'phone' => $payload['phone'] ?? null,
+            'region_id' => $regionId,
+            'address' => $payload['address'] ?? null,
+            'opening_balance' => $payload['opening_balance'] ?? 0,
+            'is_active' => array_key_exists('is_active', $payload) ? (bool) $payload['is_active'] : true,
+            'device_created_at' => $deviceCreatedAt,
+        ]);
+
+        $customer = $res['customer'];
+        $customerUuidMap[$clientUuid] = (int) $customer->id;
+
+        return [
+            'entity_id' => $customer->id,
+            'message' => 'تمت مزامنة إضافة البقالة بنجاح.',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, int>  $regionUuidMap
+     * @param  array<string, int>  $customerUuidMap
+     * @return array<string, mixed>
+     */
+    private function execCustomerUpdate(
+        User $admin,
+        string $clientUuid,
+        array $payload,
+        ?string $deviceCreatedAt,
+        array $regionUuidMap,
+        array $customerUuidMap,
+    ): array {
+        $customerId = $this->resolveCustomerId($payload['customer_id'] ?? $payload['id'] ?? $payload['customer_client_uuid'] ?? null, $customerUuidMap);
+        $customer = Customer::query()->findOrFail($customerId);
+
+        $name = trim((string) ($payload['name'] ?? $customer->name));
+        if (mb_strlen($name) < 2) {
+            throw DomainValidationException::withMessage('name', 'اسم البقالة يجب ألا يقل عن حرفين.');
+        }
+
+        $rawRegion = $payload['region_id'] ?? $payload['region_client_uuid'] ?? null;
+        $regionId = $rawRegion !== null && $rawRegion !== ''
+            ? $this->resolveRegionId($rawRegion, $regionUuidMap)
+            : (int) $customer->region_id;
+
+        $updated = $this->customerService->update($admin, $customer, [
+            'name' => $name,
+            'phone' => array_key_exists('phone', $payload) ? $payload['phone'] : $customer->phone,
+            'region_id' => $regionId,
+            'address' => array_key_exists('address', $payload) ? $payload['address'] : $customer->address,
+            'is_active' => array_key_exists('is_active', $payload) ? (bool) $payload['is_active'] : (bool) $customer->is_active,
+            'device_created_at' => $deviceCreatedAt,
+        ]);
+
+        $this->recordSyncLog($clientUuid, $admin, 'customer.update', $updated->id, ['name' => $updated->name], $deviceCreatedAt);
+
+        return [
+            'entity_id' => $updated->id,
+            'message' => 'تمت مزامنة تحديث بيانات البقالة بنجاح.',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, int>  $customerUuidMap
+     * @return array<string, mixed>
+     */
+    private function execCustomerToggle(
+        User $admin,
+        string $clientUuid,
+        array $payload,
+        ?string $deviceCreatedAt,
+        array $customerUuidMap,
+    ): array {
+        $customerId = $this->resolveCustomerId($payload['customer_id'] ?? $payload['id'] ?? $payload['customer_client_uuid'] ?? null, $customerUuidMap);
+        $customer = Customer::query()->findOrFail($customerId);
+
+        $updated = $this->customerService->toggle($admin, $customer, $deviceCreatedAt);
+
+        $this->recordSyncLog($clientUuid, $admin, 'customer.toggle', $updated->id, ['is_active' => (bool) $updated->is_active], $deviceCreatedAt);
+
+        return [
+            'entity_id' => $updated->id,
+            'message' => 'تم تغيير حالة البقالة بنجاح.',
+        ];
+    }
+
+    /**
+     * @param  array<string, int>  $customerUuidMap
+     */
+    private function resolveCustomerId(mixed $raw, array $customerUuidMap): int
+    {
+        if (is_int($raw) || (is_string($raw) && ctype_digit($raw))) {
+            return (int) $raw;
+        }
+
+        if (is_string($raw)) {
+            $clean = strtolower(trim($raw));
+            if (str_starts_with($clean, 'offline_')) {
+                $clean = substr($clean, strlen('offline_'));
+            }
+
+            if (Str::isUuid($clean)) {
+                if (isset($customerUuidMap[$clean])) {
+                    return $customerUuidMap[$clean];
+                }
+
+                $loggedId = AdminSyncLog::query()
+                    ->where('client_uuid', $clean)
+                    ->where('action_type', 'customer.create')
+                    ->value('entity_id');
+
+                if ($loggedId !== null) {
+                    return (int) $loggedId;
+                }
+
+                $byCustomerUuid = Customer::query()->where('client_uuid', $clean)->value('id');
+                if ($byCustomerUuid !== null) {
+                    return (int) $byCustomerUuid;
+                }
+            }
+        }
+
+        throw DomainValidationException::withMessage('customer_id', 'تعذر العثور على البقالة المطلوبة.');
     }
 
     /**

@@ -39,7 +39,7 @@
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=6">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=7">
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
@@ -47,7 +47,7 @@
 <body class="bg-[#F1F5F9] dark:bg-[#1A222C] text-[#1C2434] dark:text-[#F1F5F9] antialiased selection:bg-[#059669] selection:text-white">
 <div
     x-data="adminApp()"
-    @keydown.escape.window="closeNotificationBell(); profileMenuOpen = false; sidebarOpen = false; regionModalOpen = false; distributorModalOpen = false; resetDeviceModalOpen = false; outboxModalOpen = false; selectedNotificationInvoice = null; productModalOpen = false; currencyModalOpen = false; openCycleModalOpen = false; if (photoLightboxOpen) { closePhotoLightbox(); } else { cycleAuditModalOpen = false; }"
+    @keydown.escape.window="closeNotificationBell(); profileMenuOpen = false; sidebarOpen = false; regionModalOpen = false; distributorModalOpen = false; resetDeviceModalOpen = false; outboxModalOpen = false; selectedNotificationInvoice = null; productModalOpen = false; currencyModalOpen = false; openCycleModalOpen = false; customerModalOpen = false; officePaymentModalOpen = false; customerStatementModalOpen = false; archiveDetailModalOpen = false; if (photoLightboxOpen) { closePhotoLightbox(); } else { cycleAuditModalOpen = false; }"
     class="min-h-screen flex flex-col"
 >
     {{-- Sleek 2px Top Sync/Bootstrap Progress Bar --}}
@@ -119,12 +119,12 @@
                 </button>
             </div>
 
-            {{-- Grouped Navigation --}}
+            {{-- Grouped Navigation (All 9 Live Modules) --}}
             <nav class="flex-1 px-3 py-5 overflow-y-auto no-scrollbar">
                 <div
                     x-show="!sidebarCollapsed"
                     class="text-[11px] font-semibold text-[#8A99AF] px-3 mb-2"
-                >القائمة الرئيسية</div>
+                >العمليات الميدانية</div>
 
                 <div class="space-y-1">
                     <button
@@ -166,6 +166,49 @@
                         >0</span>
                     </button>
 
+                    <button
+                        type="button"
+                        @click="openTransactionsTab(); sidebarOpen = false"
+                        title="الفواتير وسندات القبض"
+                        class="ta-nav-item w-full px-3.5 py-2.5 rounded-lg text-[13px] font-bold flex items-center justify-between gap-2.5"
+                        :class="activeTab === 'transactions' ? 'ta-nav-active' : ''"
+                    >
+                        <span class="flex items-center gap-3 min-w-0">
+                            <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                            <span x-show="!sidebarCollapsed" class="truncate">الفواتير وسندات القبض</span>
+                        </span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="activeTab = 'customers'; sidebarOpen = false"
+                        title="البقالات والمديونيات"
+                        class="ta-nav-item w-full px-3.5 py-2.5 rounded-lg text-[13px] font-bold flex items-center justify-between gap-2.5"
+                        :class="activeTab === 'customers' ? 'ta-nav-active' : ''"
+                    >
+                        <span class="flex items-center gap-3 min-w-0">
+                            <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                                <rect x="2" y="5" width="20" height="14" rx="2" />
+                                <line x1="2" y1="10" x2="22" y2="10" />
+                            </svg>
+                            <span x-show="!sidebarCollapsed" class="truncate">البقالات والمديونيات</span>
+                        </span>
+                        <span
+                            x-show="!sidebarCollapsed"
+                            class="px-2 py-0.5 rounded-md bg-white/10 text-[#DEE4EE] text-[10px] font-bold tabular-nums"
+                            x-text="customers.length"
+                        >0</span>
+                    </button>
+                </div>
+
+                <div
+                    x-show="!sidebarCollapsed"
+                    class="text-[11px] font-semibold text-[#8A99AF] px-3 mt-6 mb-2"
+                >الإدارة والإعدادات</div>
+
+                <div class="space-y-1">
                     <button
                         type="button"
                         @click="activeTab = 'distributors'; sidebarOpen = false"
@@ -250,41 +293,27 @@
                             x-text="currencies.length"
                         >0</span>
                     </button>
-                </div>
 
-                {{-- Upcoming Batch 3 --}}
-                <div
-                    x-show="!sidebarCollapsed"
-                    class="text-[11px] font-semibold text-[#8A99AF] px-3 mt-7 mb-2"
-                >الدفعة القادمة</div>
-
-                <div class="space-y-1">
-                    <div
-                        title="المديونيات والتسويات (قريباً)"
-                        class="px-3.5 py-2 rounded-lg text-[12.5px] font-semibold text-[#8A99AF] flex items-center justify-between gap-2 cursor-not-allowed opacity-75"
+                    <button
+                        type="button"
+                        @click="openAuditLogsTab(); sidebarOpen = false"
+                        title="سجل التدقيق والتنبيهات"
+                        class="ta-nav-item w-full px-3.5 py-2.5 rounded-lg text-[13px] font-bold flex items-center justify-between gap-2.5"
+                        :class="activeTab === 'auditLogs' ? 'ta-nav-active' : ''"
                     >
                         <span class="flex items-center gap-3 min-w-0">
-                            <svg class="w-[19px] h-[19px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-                                <rect x="2" y="5" width="20" height="14" rx="2" />
-                                <line x1="2" y1="10" x2="22" y2="10" />
+                            <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01" />
                             </svg>
-                            <span x-show="!sidebarCollapsed" class="truncate">المديونيات والتسويات</span>
+                            <span x-show="!sidebarCollapsed" class="truncate">سجل التدقيق والتنبيهات</span>
                         </span>
-                        <span x-show="!sidebarCollapsed" class="px-1.5 py-0.5 rounded bg-[#2E3A47] text-[10px] font-bold">قريباً</span>
-                    </div>
-
-                    <div
-                        title="سجل التدقيق الشامل (قريباً)"
-                        class="px-3.5 py-2 rounded-lg text-[12.5px] font-semibold text-[#8A99AF] flex items-center justify-between gap-2 cursor-not-allowed opacity-75"
-                    >
-                        <span class="flex items-center gap-3 min-w-0">
-                            <svg class="w-[19px] h-[19px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                            </svg>
-                            <span x-show="!sidebarCollapsed" class="truncate">سجل التدقيق</span>
-                        </span>
-                        <span x-show="!sidebarCollapsed" class="px-1.5 py-0.5 rounded bg-[#2E3A47] text-[10px] font-bold">قريباً</span>
-                    </div>
+                        <span
+                            x-show="!sidebarCollapsed && (kpis.unreviewed_alerts_count || 0) > 0"
+                            class="px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 text-[10px] font-bold tabular-nums"
+                            x-text="kpis.unreviewed_alerts_count"
+                        >0</span>
+                    </button>
                 </div>
             </nav>
 
@@ -626,10 +655,13 @@
             <main class="flex-1 p-4 sm:p-6 pb-24 lg:pb-8 max-w-7xl w-full mx-auto">
                 @include('admin.partials.dashboard')
                 @include('admin.partials.cycles')
+                @include('admin.partials.transactions')
+                @include('admin.partials.customers')
                 @include('admin.partials.distributors')
                 @include('admin.partials.regions')
                 @include('admin.partials.products')
                 @include('admin.partials.currencies')
+                @include('admin.partials.audit-logs')
             </main>
 
             {{-- Refined Mobile Bottom Navigation Bar (<lg) --}}
@@ -665,38 +697,38 @@
 
                 <button
                     type="button"
-                    @click="activeTab = 'distributors'"
+                    @click="openTransactionsTab()"
                     class="relative py-2 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition"
-                    :class="activeTab === 'distributors' ? 'text-[#059669] dark:text-[#10B981]' : 'text-[#64748B] dark:text-[#94A3B8]'"
+                    :class="activeTab === 'transactions' ? 'text-[#059669] dark:text-[#10B981]' : 'text-[#64748B] dark:text-[#94A3B8]'"
                 >
-                    <span x-show="activeTab === 'distributors'" class="absolute top-0 inset-x-3 h-0.5 rounded-b bg-[#10B981]"></span>
+                    <span x-show="activeTab === 'transactions'" class="absolute top-0 inset-x-3 h-0.5 rounded-b bg-[#10B981]"></span>
                     <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
-                        <circle cx="9" cy="7" r="4" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                     </svg>
-                    <span>الموزعون</span>
+                    <span>الفواتير</span>
                 </button>
 
                 <button
                     type="button"
-                    @click="activeTab = 'products'"
+                    @click="activeTab = 'customers'"
                     class="relative py-2 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition"
-                    :class="activeTab === 'products' ? 'text-[#059669] dark:text-[#10B981]' : 'text-[#64748B] dark:text-[#94A3B8]'"
+                    :class="activeTab === 'customers' ? 'text-[#059669] dark:text-[#10B981]' : 'text-[#64748B] dark:text-[#94A3B8]'"
                 >
-                    <span x-show="activeTab === 'products'" class="absolute top-0 inset-x-3 h-0.5 rounded-b bg-[#10B981]"></span>
+                    <span x-show="activeTab === 'customers'" class="absolute top-0 inset-x-3 h-0.5 rounded-b bg-[#10B981]"></span>
                     <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z" />
+                        <rect x="2" y="5" width="20" height="14" rx="2" />
+                        <line x1="2" y1="10" x2="22" y2="10" />
                     </svg>
-                    <span>المنتجات</span>
+                    <span>البقالات</span>
                 </button>
 
                 <button
                     type="button"
                     @click="sidebarOpen = true"
                     class="relative py-2 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition text-[#64748B] dark:text-[#94A3B8]"
-                    :class="activeTab === 'regions' || activeTab === 'currencies' ? 'text-[#059669] dark:text-[#10B981]' : ''"
+                    :class="['distributors', 'regions', 'products', 'currencies', 'auditLogs'].indexOf(activeTab) !== -1 ? 'text-[#059669] dark:text-[#10B981]' : ''"
                 >
-                    <span x-show="activeTab === 'regions' || activeTab === 'currencies'" class="absolute top-0 inset-x-3 h-0.5 rounded-b bg-[#10B981]"></span>
+                    <span x-show="['distributors', 'regions', 'products', 'currencies', 'auditLogs'].indexOf(activeTab) !== -1" class="absolute top-0 inset-x-3 h-0.5 rounded-b bg-[#10B981]"></span>
                     <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
                         <path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16" />
                     </svg>
@@ -1710,6 +1742,542 @@
             </div>
         </div>
     </div>
+
+    {{-- Modal: Create / Edit Customer (Online + Offline) --}}
+    <div x-cloak x-show="customerModalOpen" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
+        <div @click="customerModalOpen = false" class="fixed inset-0 bg-slate-950/60 admin-modal-backdrop"></div>
+        <div class="relative z-10 w-full sm:max-w-lg max-h-[90vh] flex flex-col bg-white dark:bg-[#24303F] rounded-t-2xl sm:rounded-2xl border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl p-6">
+            <div class="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-[#2E3A47] shrink-0">
+                <h3 class="text-base font-extrabold text-[#1C2434] dark:text-white" x-text="customerForm.id ? 'تعديل بيانات البقالة' : 'إضافة بقالة جديدة'"></h3>
+                <button type="button" @click="customerModalOpen = false" class="w-8 h-8 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] flex items-center justify-center">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div x-show="customerFormError !== ''" class="mt-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 px-3 py-2 text-xs font-extrabold text-[#E11D48] dark:text-rose-300 shrink-0" x-text="customerFormError"></div>
+
+            <form @submit.prevent="submitSaveCustomer()" class="flex-1 overflow-y-auto py-4 space-y-4">
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">اسم البقالة / العميل</label>
+                    <input
+                        type="text"
+                        x-model="customerForm.name"
+                        required
+                        placeholder="مثال: بقالة البركة، سوبرماركت النخبة"
+                        class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-bold text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                    >
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="space-y-1.5">
+                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">المنطقة / خط السير</label>
+                        <select
+                            x-model="customerForm.region_id"
+                            required
+                            class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3 text-xs font-bold text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                        >
+                            <option value="">اختر المنطقة...</option>
+                            <template x-for="reg in regions" :key="reg.id">
+                                <option :value="String(reg.id)" x-text="reg.name"></option>
+                            </template>
+                        </select>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">رقم الهاتف (9 أرقام يمنية — اختياري)</label>
+                        <input
+                            type="tel"
+                            inputmode="numeric"
+                            dir="ltr"
+                            x-model="customerForm.phone_local"
+                            placeholder="771234567"
+                            class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-bold tabular-nums text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                        >
+                    </div>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">العنوان التفصيلي (اختياري)</label>
+                    <input
+                        type="text"
+                        x-model="customerForm.address"
+                        placeholder="الشارع أو المعلم القريب"
+                        class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-xs font-bold text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                    >
+                </div>
+
+                <div x-show="!customerForm.id" class="space-y-1.5">
+                    <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">رصيد افتتاحي مدين سابق (ر.ي — اختياري)</label>
+                    <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        inputmode="decimal"
+                        x-model="customerForm.opening_balance"
+                        placeholder="0"
+                        class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                    >
+                    <p class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">يُقيد تلقائياً كحركة رصيد افتتاحي في كشف حساب البقالة.</p>
+                </div>
+
+                <label class="flex items-center gap-2.5 cursor-pointer select-none">
+                    <input type="checkbox" x-model="customerForm.is_active" class="w-4 h-4 rounded text-[#059669]">
+                    <span class="text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">البقالة مفعّلة للمبيعات والتسديد</span>
+                </label>
+
+                <div class="flex items-center gap-2.5 pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
+                    <button
+                        type="submit"
+                        :disabled="customerSubmitting"
+                        class="admin-tap flex-1 h-11 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold disabled:opacity-60"
+                        x-text="customerSubmitting ? 'جاري الحفظ...' : (customerForm.id ? 'حفظ التعديلات' : 'إضافة البقالة')"
+                    ></button>
+                    <button
+                        type="button"
+                        @click="customerModalOpen = false"
+                        class="h-11 px-4 rounded-xl bg-[#EFF4FB] dark:bg-[#313D4A] text-[#1C2434] dark:text-white text-xs font-extrabold"
+                    >إلغاء</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- Modal: Direct Office Payment (Strictly Online-Only) --}}
+    <div x-cloak x-show="officePaymentModalOpen" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
+        <div @click="officePaymentModalOpen = false" class="fixed inset-0 bg-slate-950/60 admin-modal-backdrop"></div>
+        <div class="relative z-10 w-full sm:max-w-md bg-white dark:bg-[#24303F] rounded-t-2xl sm:rounded-2xl border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-[#2E3A47]">
+                <div>
+                    <h3 class="text-base font-extrabold text-[#1C2434] dark:text-white">تسديد مباشر في الإدارة</h3>
+                    <p class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]" x-text="officePaymentTarget ? officePaymentTarget.name : ''"></p>
+                </div>
+                <button type="button" @click="officePaymentModalOpen = false" class="w-8 h-8 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] flex items-center justify-center">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div x-show="!isOnline" class="rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 px-3.5 py-2.5 text-xs font-extrabold text-[#D97706] dark:text-amber-300">
+                التسديد المباشر في الإدارة يتطلب اتصالاً مباشراً بالإنترنت — لا يُسمح بحفظ السند أوفلاين لضمان مطابقة الرصيد اللحظية.
+            </div>
+
+            <div x-show="officePaymentTarget" class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3 flex items-center justify-between text-xs">
+                <span class="font-bold text-[#64748B] dark:text-[#94A3B8]">الرصيد القائم حالياً:</span>
+                <span
+                    class="px-2.5 py-1 rounded-full font-extrabold tabular-nums"
+                    :class="formatBalanceBadgeClass(officePaymentTarget ? officePaymentTarget.current_balance : 0)"
+                    x-text="formatBalanceLabel(officePaymentTarget ? officePaymentTarget.current_balance : 0)"
+                ></span>
+            </div>
+
+            <div x-show="officePaymentError !== ''" class="rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 px-3 py-2 text-xs font-extrabold text-[#E11D48] dark:text-rose-300" x-text="officePaymentError"></div>
+
+            <form @submit.prevent="submitOfficePayment()" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="space-y-1.5">
+                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">العملة المستلمة</label>
+                        <select
+                            x-model="officePaymentForm.currency_code"
+                            class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3 text-xs font-bold text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                        >
+                            <template x-for="cur in currencies.filter(function(c){ return c.is_active; })" :key="cur.code">
+                                <option :value="cur.code" x-text="cur.name_ar + ' (' + cur.code + ') — صرف: ' + cur.exchange_rate"></option>
+                            </template>
+                        </select>
+                    </div>
+
+                    <div class="space-y-1.5">
+                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">المبلغ المستلم</label>
+                        <input
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            inputmode="decimal"
+                            x-model="officePaymentForm.amount"
+                            required
+                            placeholder="0.00"
+                            class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-base font-extrabold tabular-nums text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                        >
+                    </div>
+                </div>
+
+                <div class="rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 p-3 space-y-1.5 text-xs">
+                    <div class="flex items-center justify-between">
+                        <span class="font-bold text-[#64748B] dark:text-slate-300">المعادل بالريال اليمني:</span>
+                        <span class="font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums">
+                            <span x-text="formatMoney(computedOfficePaymentYer)">0</span> ر.ي
+                        </span>
+                    </div>
+                    <div x-show="officePaymentTarget" class="flex items-center justify-between">
+                        <span class="font-bold text-[#64748B] dark:text-slate-300">الرصيد المتوقع بعد التسديد:</span>
+                        <span
+                            class="font-extrabold tabular-nums"
+                            x-text="formatBalanceLabel((Number(officePaymentTarget ? officePaymentTarget.current_balance : 0) || 0) - computedOfficePaymentYer)"
+                        ></span>
+                    </div>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">ملاحظات السند (اختياري)</label>
+                    <textarea
+                        rows="2"
+                        x-model="officePaymentForm.notes"
+                        placeholder="مثال: سداد نقدي في مقر الشركة أو إيداع حساب..."
+                        class="w-full rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 py-2.5 text-xs font-bold text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                    ></textarea>
+                </div>
+
+                <div class="flex items-center gap-2.5 pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
+                    <button
+                        type="submit"
+                        :disabled="officePaymentSubmitting || !isOnline"
+                        class="admin-tap flex-1 h-11 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold disabled:opacity-50"
+                        x-text="officePaymentSubmitting ? 'جاري تسجيل السند...' : 'اعتماد سند التسديد المباشر'"
+                    ></button>
+                    <button
+                        type="button"
+                        @click="officePaymentModalOpen = false"
+                        class="h-11 px-4 rounded-xl bg-[#EFF4FB] dark:bg-[#313D4A] text-[#1C2434] dark:text-white text-xs font-extrabold"
+                    >إلغاء</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- Modal: Official Customer Ledger Statement (Print-Ready) --}}
+    <div x-cloak x-show="customerStatementModalOpen" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
+        <div @click="customerStatementModalOpen = false" class="fixed inset-0 bg-slate-950/60 admin-modal-backdrop no-print"></div>
+        <div
+            :id="printTarget === 'statement' ? 'jawas-admin-print-root' : null"
+            class="jawas-admin-print-area relative z-10 w-full sm:max-w-4xl max-h-[92vh] flex flex-col bg-white dark:bg-[#24303F] rounded-t-2xl sm:rounded-2xl border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl overflow-hidden"
+        >
+            {{-- Top Screen Header (hidden on print) --}}
+            <div class="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#2E3A47] flex flex-wrap items-center justify-between gap-3 shrink-0 no-print">
+                <div>
+                    <h3 class="text-base font-extrabold text-[#1C2434] dark:text-white">كشف حساب البقالة التفصيلي</h3>
+                    <p class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]" x-text="statementCustomer ? (statementCustomer.name + (statementCustomer.region_name ? ' • ' + statementCustomer.region_name : '')) : ''"></p>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button
+                        type="button"
+                        x-show="statementCustomer && !statementCustomer.pending_sync"
+                        @click="openOfficePaymentModal(statementCustomer)"
+                        class="admin-tap h-9 px-3 rounded-lg bg-[#059669] text-white text-xs font-extrabold"
+                    >تسديد مباشر</button>
+                    <button
+                        type="button"
+                        @click="exportCustomerStatementCsv()"
+                        class="admin-tap h-9 px-3 rounded-lg border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] text-[#1C2434] dark:text-slate-200 text-xs font-extrabold"
+                    >تصدير CSV</button>
+                    <button
+                        type="button"
+                        @click="printAdminDocument('statement')"
+                        class="admin-tap h-9 px-3 rounded-lg bg-[#1C2434] dark:bg-[#333A48] text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                    >
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
+                        </svg>
+                        <span>طباعة كشف الحساب</span>
+                    </button>
+                    <button type="button" @click="customerStatementModalOpen = false" class="w-9 h-9 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] flex items-center justify-center">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            {{-- Statement Filter Controls (no-print) --}}
+            <div class="px-6 py-3 bg-[#F8FAFC] dark:bg-[#1A222C] border-b border-[#E2E8F0] dark:border-[#2E3A47] flex flex-wrap items-center justify-between gap-2.5 shrink-0 no-print">
+                <div class="flex flex-wrap items-center gap-2">
+                    <select
+                        x-model="statementFilters.type"
+                        @change="loadCustomerStatement()"
+                        class="h-9 rounded-lg border border-[#E2E8F0] dark:border-[#2E3A47] bg-white dark:bg-[#24303F] px-2.5 text-xs font-bold text-[#1C2434] dark:text-[#F1F5F9]"
+                    >
+                        <option value="">جميع الحركات</option>
+                        <option value="invoice">فواتير البيع فقط</option>
+                        <option value="payment">سندات القبض فقط</option>
+                        <option value="opening_balance">رصيد افتتاحي فقط</option>
+                    </select>
+                    <input
+                        type="date"
+                        x-model="statementFilters.from_date"
+                        @change="loadCustomerStatement()"
+                        class="h-9 rounded-lg border border-[#E2E8F0] dark:border-[#2E3A47] bg-white dark:bg-[#24303F] px-2.5 text-xs font-bold tabular-nums text-[#1C2434] dark:text-[#F1F5F9]"
+                    >
+                    <input
+                        type="date"
+                        x-model="statementFilters.to_date"
+                        @change="loadCustomerStatement()"
+                        class="h-9 rounded-lg border border-[#E2E8F0] dark:border-[#2E3A47] bg-white dark:bg-[#24303F] px-2.5 text-xs font-bold tabular-nums text-[#1C2434] dark:text-[#F1F5F9]"
+                    >
+                </div>
+                <span x-show="statementOfflineMode" class="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[11px] font-bold">
+                    وضع الأوفلاين: الحركات المخزنة محلياً
+                </span>
+            </div>
+
+            {{-- Scrollable / Printable Body --}}
+            <div class="flex-1 overflow-y-auto p-6 space-y-5 jawas-admin-print-area">
+                {{-- Official Print Banner --}}
+                <div class="border-b-2 border-[#1C2434] dark:border-[#2E3A47] pb-3 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <div class="text-base font-extrabold text-[#1C2434] dark:text-white">شركة جواس للتوزيع والمبيعات</div>
+                        <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">كشف حساب عميل رسمي (له / عليه)</div>
+                    </div>
+                    <div class="text-left text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                        تاريخ الاستخراج: <span x-text="formatDateTime(new Date().toISOString())"></span>
+                    </div>
+                </div>
+
+                <div x-show="statementLoading" class="py-10 text-center text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">
+                    جاري تحميل كشف الحساب...
+                </div>
+
+                <template x-if="!statementLoading && statementData">
+                    <div class="space-y-4">
+                        {{-- Store Details & Totals Grid --}}
+                        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                            <div class="sm:col-span-2 rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3.5 space-y-1">
+                                <div class="text-xs font-extrabold text-[#1C2434] dark:text-white" x-text="statementCustomer ? statementCustomer.name : ''"></div>
+                                <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">
+                                    <span x-text="statementCustomer && statementCustomer.region_name ? statementCustomer.region_name : ''"></span>
+                                    <span x-show="statementCustomer && statementCustomer.phone_local"> • <span dir="ltr" class="tabular-nums" x-text="statementCustomer.phone_local"></span></span>
+                                </div>
+                                <div x-show="statementCustomer && statementCustomer.address" class="text-[11px] text-[#64748B] dark:text-[#94A3B8]" x-text="statementCustomer.address"></div>
+                            </div>
+
+                            <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3.5">
+                                <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي عليه / له</div>
+                                <div class="text-xs font-extrabold text-[#E11D48] dark:text-rose-400 tabular-nums mt-1">
+                                    عليه: <span x-text="formatMoney(statementData.summary ? statementData.summary.total_debit : 0)">0</span> ر.ي
+                                </div>
+                                <div class="text-xs font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums mt-0.5">
+                                    له: <span x-text="formatMoney(statementData.summary ? statementData.summary.total_credit : 0)">0</span> ر.ي
+                                </div>
+                            </div>
+
+                            <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3.5">
+                                <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">الرصيد النهائي</div>
+                                <div class="mt-1.5">
+                                    <span
+                                        class="inline-flex px-2.5 py-1 rounded-full text-xs font-extrabold tabular-nums"
+                                        :class="formatBalanceBadgeClass(statementData.summary ? statementData.summary.current_balance : 0)"
+                                        x-text="formatBalanceLabel(statementData.summary ? statementData.summary.current_balance : 0)"
+                                    ></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div x-show="!statementData.entries || statementData.entries.length === 0" class="py-10 text-center text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">
+                            لا توجد حركات مسجلة ضمن معايير البحث المحددة.
+                        </div>
+
+                        {{-- Ledger Rows (RTL Right Accent Border) --}}
+                        <div x-show="statementData.entries && statementData.entries.length > 0" class="space-y-2">
+                            <template x-for="entry in statementData.entries" :key="entry.id">
+                                <div
+                                    @click="openLedgerEntryReceiptModal(entry)"
+                                    class="jawas-ledger-card rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-white dark:bg-[#1A222C] p-3.5 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                                    :class="[
+                                        entry.entry_type === 'opening_balance'
+                                            ? 'jawas-ledger-opening'
+                                            : (entry.entry_type === 'payment' || Number(entry.credit) > 0 ? 'jawas-ledger-payment' : 'jawas-ledger-invoice'),
+                                        (entry.invoice || entry.payment) ? 'cursor-pointer hover:bg-[#F8FAFC] dark:hover:bg-[#2A3748]' : ''
+                                    ]"
+                                >
+                                    <div class="min-w-0 space-y-1">
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            <span class="text-xs font-extrabold text-[#1C2434] dark:text-white" x-text="entry.type_label || 'حركة مالية'"></span>
+                                            <span x-show="entry.reference_number" class="px-2 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#313D4A] text-[10.5px] font-bold tabular-nums text-[#1C2434] dark:text-slate-200" dir="ltr" x-text="entry.reference_number"></span>
+                                            <span class="text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums" x-text="formatDateTime(entry.device_created_at || entry.created_at)"></span>
+                                        </div>
+                                        <p x-show="entry.note" class="text-[11.5px] text-[#64748B] dark:text-[#94A3B8]" x-text="entry.note"></p>
+                                    </div>
+
+                                    <div class="flex items-center justify-between sm:justify-end gap-4 shrink-0 tabular-nums">
+                                        <div class="text-right sm:text-left">
+                                            <div
+                                                class="text-xs font-extrabold"
+                                                :class="Number(entry.debit) > 0 ? 'text-[#E11D48] dark:text-rose-400' : 'text-[#059669] dark:text-[#10B981]'"
+                                            >
+                                                <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span>
+                                                <span class="text-[10.5px]">ر.ي</span>
+                                            </div>
+                                            <div x-show="entry.currency_code && entry.currency_code !== 'YER'" class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">
+                                                <span x-text="formatMoney(entry.amount_original)"></span> <span dir="ltr" x-text="entry.currency_code"></span>
+                                            </div>
+                                        </div>
+                                        <div class="text-left border-r border-[#E2E8F0] dark:border-[#2E3A47] pr-3">
+                                            <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">الرصيد بعد</div>
+                                            <div class="text-xs font-extrabold text-[#1C2434] dark:text-white" x-text="formatBalanceLabel(entry.balance_after)"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </div>
+
+    {{-- Modal: Official Invoice / Payment Archive Detail & Print Modal --}}
+    <div x-cloak x-show="archiveDetailModalOpen" class="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
+        <div @click="archiveDetailModalOpen = false" class="fixed inset-0 bg-slate-950/60 admin-modal-backdrop no-print"></div>
+        <div
+            :id="printTarget === 'transaction' ? 'jawas-admin-print-root' : null"
+            class="jawas-admin-print-area relative z-10 w-full sm:max-w-xl max-h-[90vh] flex flex-col bg-white dark:bg-[#24303F] rounded-t-2xl sm:rounded-2xl border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl overflow-hidden"
+        >
+            <div class="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#2E3A47] flex items-center justify-between gap-2 shrink-0 no-print">
+                <h3 class="text-base font-extrabold text-[#1C2434] dark:text-white" x-text="archiveDetailType === 'invoice' ? 'معاينة وطباعة الفاتورة' : 'معاينة وطباعة سند القبض'"></h3>
+                <div class="flex items-center gap-2">
+                    <button
+                        type="button"
+                        @click="printAdminDocument('transaction')"
+                        class="admin-tap h-9 px-3.5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                    >
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
+                        </svg>
+                        <span>طباعة رسمية</span>
+                    </button>
+                    <button type="button" @click="archiveDetailModalOpen = false" class="w-9 h-9 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] flex items-center justify-center">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-6 space-y-4 jawas-admin-print-area">
+                <div class="border-b-2 border-[#1C2434] dark:border-[#2E3A47] pb-3 flex items-center justify-between">
+                    <div>
+                        <div class="text-base font-extrabold text-[#1C2434] dark:text-white">شركة جواس للتوزيع والمبيعات</div>
+                        <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="archiveDetailType === 'invoice' ? 'فاتورة بيع ضريبية / رسمية' : 'سند قبض نقدي رسمي'"></div>
+                    </div>
+                    <div class="text-left tabular-nums">
+                        <div class="text-sm font-extrabold text-[#1C2434] dark:text-white" dir="ltr" x-text="archiveDetailItem ? (archiveDetailItem.invoice_number || archiveDetailItem.receipt_number || '') : ''"></div>
+                        <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8]" x-text="archiveDetailItem ? formatDateTime(archiveDetailItem.issued_at || archiveDetailItem.paid_at) : ''"></div>
+                    </div>
+                </div>
+
+                <div x-show="archiveDetailLoading" class="py-8 text-center text-xs font-bold text-[#64748B]">جاري تحميل التفاصيل...</div>
+
+                {{-- Invoice Detail Body --}}
+                <template x-if="!archiveDetailLoading && archiveDetailType === 'invoice' && archiveDetailItem">
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-3 gap-3 text-xs rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3.5">
+                            <div>
+                                <div class="text-[#64748B] dark:text-[#94A3B8] font-bold">البقالة</div>
+                                <div class="font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="archiveDetailItem.customer_name"></div>
+                            </div>
+                            <div>
+                                <div class="text-[#64748B] dark:text-[#94A3B8] font-bold">المنطقة</div>
+                                <div class="font-bold text-[#1C2434] dark:text-slate-200 mt-0.5" x-text="archiveDetailItem.region_name || '—'"></div>
+                            </div>
+                            <div>
+                                <div class="text-[#64748B] dark:text-[#94A3B8] font-bold">الموزع</div>
+                                <div class="font-bold text-[#1C2434] dark:text-slate-200 mt-0.5" x-text="archiveDetailItem.distributor_name"></div>
+                            </div>
+                        </div>
+
+                        <div x-show="Number(archiveDetailItem.print_count || 0) > 1" class="rounded-lg bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 px-3 py-2 text-[11px] font-extrabold text-[#E11D48] dark:text-rose-300 tabular-nums">
+                            تنبيه رقابي: تمت طباعة هذه الفاتورة <span x-text="archiveDetailItem.print_count"></span> مرات.
+                        </div>
+
+                        <div class="rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] overflow-hidden">
+                            <table class="w-full text-right text-xs">
+                                <thead class="bg-[#F7F9FC] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] border-b border-[#E2E8F0] dark:border-[#2E3A47]">
+                                    <tr>
+                                        <th class="py-2.5 px-3 font-bold">الصنف</th>
+                                        <th class="py-2.5 px-3 font-bold text-center">الكمية</th>
+                                        <th class="py-2.5 px-3 font-bold text-left">الإجمالي</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-[#E2E8F0] dark:divide-[#2E3A47]">
+                                    <template x-for="(item, idx) in (archiveDetailItem.items || [])" :key="item.id || idx">
+                                        <tr>
+                                            <td class="py-2.5 px-3 font-bold text-[#1C2434] dark:text-white">
+                                                <div x-text="item.product_name"></div>
+                                                <div x-show="item.is_clearance || Number(item.discount_amount) > 0" class="text-[10px] font-bold text-[#059669]">
+                                                    تصفية — خصم <span x-text="formatMoney(item.discount_amount)"></span> ر.ي
+                                                </div>
+                                            </td>
+                                            <td class="py-2.5 px-3 text-center font-semibold tabular-nums text-[#64748B] dark:text-slate-300" x-text="formatNotificationItemQty(item)"></td>
+                                            <td class="py-2.5 px-3 text-left font-extrabold tabular-nums text-[#1C2434] dark:text-white" x-text="formatMoney(item.line_total) + ' ر.ي'"></td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2.5 text-center tabular-nums">
+                            <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3">
+                                <div class="text-[11px] font-bold text-[#64748B]">الإجمالي</div>
+                                <div class="text-sm font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="formatMoney(archiveDetailItem.total_amount) + ' ر.ي'"></div>
+                            </div>
+                            <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3">
+                                <div class="text-[11px] font-bold text-[#64748B]">المدفوع</div>
+                                <div class="text-sm font-extrabold text-[#059669] dark:text-[#10B981] mt-0.5" x-text="formatMoney(archiveDetailItem.paid_amount) + ' ر.ي'"></div>
+                            </div>
+                            <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3">
+                                <div class="text-[11px] font-bold text-[#64748B]">المتبقي الآجل</div>
+                                <div class="text-sm font-extrabold mt-0.5" :class="Number(archiveDetailItem.remaining_amount) > 0 ? 'text-[#E11D48]' : 'text-[#059669]'" x-text="formatMoney(archiveDetailItem.remaining_amount) + ' ر.ي'"></div>
+                            </div>
+                        </div>
+
+                        <div x-show="archiveDetailItem.notes" class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3 text-xs text-[#64748B] dark:text-slate-300">
+                            ملاحظات: <strong class="text-[#1C2434] dark:text-white" x-text="archiveDetailItem.notes"></strong>
+                        </div>
+                    </div>
+                </template>
+
+                {{-- Payment Receipt Detail Body --}}
+                <template x-if="!archiveDetailLoading && archiveDetailType === 'payment' && archiveDetailItem">
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-2 gap-3 text-xs rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-4">
+                            <div>
+                                <div class="text-[#64748B] dark:text-[#94A3B8] font-bold">وصلنا من البقالة</div>
+                                <div class="font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="archiveDetailItem.customer_name"></div>
+                                <div x-show="archiveDetailItem.region_name" class="text-[11px] text-[#64748B]" x-text="archiveDetailItem.region_name"></div>
+                            </div>
+                            <div>
+                                <div class="text-[#64748B] dark:text-[#94A3B8] font-bold">جهة الاستلام</div>
+                                <div class="font-extrabold mt-0.5" :class="archiveDetailItem.is_office_payment ? 'text-[#3C50E0] dark:text-indigo-400' : 'text-[#1C2434] dark:text-white'" x-text="archiveDetailItem.distributor_name"></div>
+                                <div x-show="archiveDetailItem.invoice_number" class="text-[11px] text-[#64748B] tabular-nums" dir="ltr" x-text="'مرتبط بفاتورة: ' + archiveDetailItem.invoice_number"></div>
+                            </div>
+                        </div>
+
+                        <div class="rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] p-4 space-y-2 text-xs tabular-nums">
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold text-[#64748B]">المبلغ المستلم بالعملة:</span>
+                                <span class="text-sm font-extrabold text-[#1C2434] dark:text-white">
+                                    <span x-text="formatMoney(archiveDetailItem.amount)"></span> <span dir="ltr" x-text="archiveDetailItem.currency_code"></span>
+                                </span>
+                            </div>
+                            <div x-show="archiveDetailItem.currency_code !== 'YER'" class="flex items-center justify-between">
+                                <span class="font-bold text-[#64748B]">سعر الصرف المعتمد:</span>
+                                <span class="font-bold text-[#1C2434] dark:text-slate-200" x-text="archiveDetailItem.exchange_rate"></span>
+                            </div>
+                            <div class="flex items-center justify-between pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
+                                <span class="font-extrabold text-[#1C2434] dark:text-white">المبلغ المعتمد بالريال اليمني:</span>
+                                <span class="text-base font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(archiveDetailItem.amount_yer) + ' ر.ي'"></span>
+                            </div>
+                        </div>
+
+                        <div x-show="archiveDetailItem.notes" class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3 text-xs text-[#64748B] dark:text-slate-300">
+                            البيان / الملاحظات: <strong class="text-[#1C2434] dark:text-white" x-text="archiveDetailItem.notes"></strong>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script>
@@ -1779,6 +2347,58 @@
                 distributors: [],
                 recentActivity: [],
                 activityFilter: 'all',
+                customers: [],
+                recentPayments: [],
+                auditLogs: [],
+                printTarget: '',
+
+                customerSearch: '',
+                customerRegionFilter: '',
+                customerBalanceFilter: 'all',
+                customerActiveFilter: 'all',
+                customerModalOpen: false,
+                customerSubmitting: false,
+                customerFormError: '',
+                customerForm: { id: null, name: '', region_id: '', phone_local: '', address: '', opening_balance: '0', is_active: true },
+
+                officePaymentModalOpen: false,
+                officePaymentTarget: null,
+                officePaymentSubmitting: false,
+                officePaymentError: '',
+                officePaymentForm: { amount: '', currency_code: 'YER', notes: '' },
+
+                customerStatementModalOpen: false,
+                statementLoading: false,
+                statementOfflineMode: false,
+                statementCustomer: null,
+                statementData: null,
+                statementFilters: { type: '', from_date: '', to_date: '' },
+
+                txSubTab: 'invoices',
+                txLoading: false,
+                txArchiveInvoices: null,
+                txArchivePayments: null,
+                txPagination: { current_page: 1, per_page: 40, total: 0, last_page: 1 },
+                txFilters: {
+                    search: '',
+                    distributor_id: '',
+                    region_id: '',
+                    payment_type: '',
+                    currency_code: '',
+                    reprinted_only: false,
+                    date_from: '',
+                    date_to: ''
+                },
+                archiveDetailModalOpen: false,
+                archiveDetailType: 'invoice',
+                archiveDetailItem: null,
+                archiveDetailLoading: false,
+
+                auditLoading: false,
+                auditArchiveItems: null,
+                auditActionTypes: [],
+                auditPagination: { current_page: 1, per_page: 50, total: 0, last_page: 1 },
+                auditFilters: { search: '', action: '', severity: '', user_id: '', date_from: '', date_to: '' },
 
                 productSearch: '',
                 productFilter: 'all',
@@ -1905,6 +2525,12 @@
                     if (this.activeTab === 'cycles') {
                         return 'الدورات والعُهد';
                     }
+                    if (this.activeTab === 'transactions') {
+                        return 'الفواتير وسندات القبض';
+                    }
+                    if (this.activeTab === 'customers') {
+                        return 'البقالات والمديونيات';
+                    }
                     if (this.activeTab === 'products') {
                         return 'المنتجات والأسعار';
                     }
@@ -1917,12 +2543,21 @@
                     if (this.activeTab === 'distributors') {
                         return 'الموزعون الميدانيون';
                     }
+                    if (this.activeTab === 'auditLogs') {
+                        return 'سجل التدقيق والتنبيهات';
+                    }
                     return 'لوحة التحكم';
                 },
 
                 get activePageSubtitle() {
                     if (this.activeTab === 'cycles') {
                         return 'مراجعة العهد والفواتير وتصفية دورات الموزعين';
+                    }
+                    if (this.activeTab === 'transactions') {
+                        return 'الأرشيف الكامل لفواتير البيع وسندات القبض والطباعة الرسمية';
+                    }
+                    if (this.activeTab === 'customers') {
+                        return 'إدارة البقالات وكشوف الحسابات والتسديد المباشر';
                     }
                     if (this.activeTab === 'products') {
                         return 'إدارة الأصناف والتسعير وعروض التصفية';
@@ -1935,6 +2570,9 @@
                     }
                     if (this.activeTab === 'distributors') {
                         return 'إدارة الحسابات، خطوط السير، وأجهزة الدخول';
+                    }
+                    if (this.activeTab === 'auditLogs') {
+                        return 'متابعة الأحداث الأمنية والتنبيهات الحرجة';
                     }
                     return 'المؤشرات المباشرة، المديونيات، والتنبيهات';
                 },
@@ -2053,6 +2691,14 @@
                         this.productSearch = this.headerQuickSearch;
                     } else if (this.activeTab === 'cycles') {
                         this.cycleSearch = this.headerQuickSearch;
+                    } else if (this.activeTab === 'customers') {
+                        this.customerSearch = this.headerQuickSearch;
+                    } else if (this.activeTab === 'transactions') {
+                        this.txFilters.search = this.headerQuickSearch;
+                        this.applyTransactionFilters(1);
+                    } else if (this.activeTab === 'auditLogs') {
+                        this.auditFilters.search = this.headerQuickSearch;
+                        this.loadAuditLogsFromServer(1);
                     }
                 },
 
@@ -2133,13 +2779,16 @@
                     };
                     this.longestOpenCycles = Array.isArray(snap.longest_open_cycles) ? snap.longest_open_cycles : [];
                     this.recentInvoices = Array.isArray(snap.recent_invoices) ? snap.recent_invoices : [];
+                    this.recentPayments = Array.isArray(snap.recent_payments) ? snap.recent_payments : [];
                     this.categories = Array.isArray(snap.categories) ? snap.categories : [];
+                    this.customers = Array.isArray(snap.customers) ? snap.customers : [];
                     this.products = Array.isArray(snap.products) ? snap.products : [];
                     this.currencies = Array.isArray(snap.currencies) ? snap.currencies : [];
                     this.settlementCycles = Array.isArray(snap.settlement_cycles) ? snap.settlement_cycles : [];
                     this.regions = Array.isArray(snap.regions) ? snap.regions : [];
                     this.distributors = Array.isArray(snap.distributors) ? snap.distributors : [];
                     this.recentActivity = Array.isArray(snap.recent_activity) ? snap.recent_activity : [];
+                    this.auditLogs = Array.isArray(snap.audit_logs) ? snap.audit_logs : [];
                 },
 
                 persistLocalSnapshot: function () {
@@ -2150,13 +2799,16 @@
                         charts: this.charts,
                         longest_open_cycles: this.longestOpenCycles,
                         recent_invoices: this.recentInvoices,
+                        recent_payments: this.recentPayments,
                         categories: this.categories,
+                        customers: this.customers,
                         products: this.products,
                         currencies: this.currencies,
                         settlement_cycles: this.settlementCycles,
                         regions: this.regions,
                         distributors: this.distributors,
-                        recent_activity: this.recentActivity
+                        recent_activity: this.recentActivity,
+                        audit_logs: this.auditLogs
                     };
                     return window.JawasAdminOffline.saveSnapshot(snap);
                 },
@@ -3455,6 +4107,1009 @@
                     this.distributorFilter = 'all';
                     this.distributorSearch = (cycle && cycle.distributor_name) ? cycle.distributor_name : '';
                     this.activeTab = 'distributors';
+                },
+
+                /* ---------------- Batch 3: Customers, Statement, Direct Office Payment ---------------- */
+                formatBalanceLabel: function (val) {
+                    var n = Math.round((Number(val) || 0) * 100) / 100;
+                    if (n > 0.009) {
+                        return 'عليه ' + this.formatMoney(n) + ' ر.ي';
+                    }
+                    if (n < -0.009) {
+                        return 'له ' + this.formatMoney(Math.abs(n)) + ' ر.ي';
+                    }
+                    return 'خالص';
+                },
+
+                formatBalanceBadgeClass: function (val) {
+                    var n = Math.round((Number(val) || 0) * 100) / 100;
+                    if (n > 0.009) {
+                        return 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300';
+                    }
+                    if (n < -0.009) {
+                        return 'bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300';
+                    }
+                    return 'bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981]';
+                },
+
+                get filteredCustomers() {
+                    var q = window.JawasAdminApi.normalizeArabicText(this.customerSearch || '');
+                    var regFilter = String(this.customerRegionFilter || '').trim();
+                    var balFilter = this.customerBalanceFilter;
+                    var actFilter = this.customerActiveFilter;
+
+                    return (this.customers || []).filter(function (c) {
+                        if (regFilter !== '' && String(c.region_id || '') !== regFilter) {
+                            return false;
+                        }
+                        if (actFilter === 'active' && !c.is_active) {
+                            return false;
+                        }
+                        if (actFilter === 'inactive' && c.is_active) {
+                            return false;
+                        }
+                        var bal = Number(c.current_balance) || 0;
+                        if (balFilter === 'debt' && bal <= 0.009) {
+                            return false;
+                        }
+                        if (balFilter === 'credit' && bal >= -0.009) {
+                            return false;
+                        }
+                        if (balFilter === 'settled' && Math.abs(bal) > 0.009) {
+                            return false;
+                        }
+                        if (q !== '') {
+                            var hay = window.JawasAdminApi.normalizeArabicText(
+                                (c.name || '') + ' ' + (c.phone || '') + ' ' + (c.phone_local || '') + ' ' + (c.address || '') + ' ' + (c.region_name || '')
+                            );
+                            if (hay.indexOf(q) === -1) {
+                                return false;
+                            }
+                        }
+                        return true;
+                    });
+                },
+
+                get customerSummaryStats() {
+                    var list = this.filteredCustomers;
+                    var totalDebt = 0;
+                    var indebtedCount = 0;
+                    var totalCredit = 0;
+
+                    for (var i = 0; i < list.length; i++) {
+                        var bal = Number(list[i].current_balance) || 0;
+                        if (bal > 0.009) {
+                            totalDebt += bal;
+                            indebtedCount++;
+                        } else if (bal < -0.009) {
+                            totalCredit += Math.abs(bal);
+                        }
+                    }
+
+                    return {
+                        total_debt_yer: Math.round(totalDebt * 100) / 100,
+                        indebted_customers_count: indebtedCount,
+                        total_credit_yer: Math.round(totalCredit * 100) / 100
+                    };
+                },
+
+                normalizeLocalYemeniPhoneInput: function (raw) {
+                    var str = String(raw || '').trim();
+                    if (!str) {
+                        return '';
+                    }
+                    var western = window.JawasAdminApi.toWesternDigits(str).replace(/\D/g, '');
+                    if (western.indexOf('00967') === 0) {
+                        western = western.slice(5);
+                    } else if (western.indexOf('967') === 0 && western.length === 12) {
+                        western = western.slice(3);
+                    }
+                    return western;
+                },
+
+                openCreateCustomerModal: function () {
+                    this.customerFormError = '';
+                    var defaultReg = (this.regions && this.regions.length > 0) ? String(this.regions[0].id) : '';
+                    this.customerForm = {
+                        id: null,
+                        name: '',
+                        region_id: defaultReg,
+                        phone_local: '',
+                        address: '',
+                        opening_balance: '0',
+                        is_active: true
+                    };
+                    this.customerModalOpen = true;
+                },
+
+                openEditCustomerModal: function (cust) {
+                    this.customerFormError = '';
+                    this.customerForm = {
+                        id: cust.id,
+                        name: cust.name || '',
+                        region_id: cust.region_id ? String(cust.region_id) : '',
+                        phone_local: cust.phone_local || '',
+                        address: cust.address || '',
+                        opening_balance: '0',
+                        is_active: Boolean(cust.is_active)
+                    };
+                    this.customerModalOpen = true;
+                },
+
+                submitSaveCustomer: function () {
+                    var self = this;
+                    var cleanName = String(this.customerForm.name || '').trim();
+                    var rawRegion = String(this.customerForm.region_id || '').trim();
+                    var cleanPhone = this.normalizeLocalYemeniPhoneInput(this.customerForm.phone_local);
+                    var cleanAddress = String(this.customerForm.address || '').trim();
+                    var openingBalance = Number(this.customerForm.opening_balance) || 0;
+
+                    if (cleanName.length < 2) {
+                        this.customerFormError = 'اسم البقالة / العميل مطلوب ويجب ألا يقل عن حرفين.';
+                        return;
+                    }
+                    if (!rawRegion) {
+                        this.customerFormError = 'يرجى تحديد المنطقة.';
+                        return;
+                    }
+                    if (cleanPhone !== '' && !/^\d{9}$/.test(cleanPhone)) {
+                        this.customerFormError = 'رقم الهاتف يجب أن يتكون من 9 أرقام يمنية صحيحة.';
+                        return;
+                    }
+                    if (!this.customerForm.id && openingBalance < 0) {
+                        this.customerFormError = 'الرصيد الافتتاحي لا يمكن أن يكون سالباً.';
+                        return;
+                    }
+
+                    var matchedRegion = (this.regions || []).find(function (r) {
+                        return String(r.id) === rawRegion;
+                    });
+
+                    var queueCustomerOffline = function () {
+                        var isEdit = Boolean(self.customerForm.id);
+                        var clientUuid = window.JawasAdminApi.generateUuid();
+                        var payload = {
+                            name: cleanName,
+                            phone: cleanPhone || null,
+                            address: cleanAddress || null,
+                            is_active: Boolean(self.customerForm.is_active)
+                        };
+                        if (rawRegion.indexOf('offline_') === 0) {
+                            payload.region_client_uuid = rawRegion.slice('offline_'.length);
+                        } else {
+                            payload.region_id = Number(rawRegion);
+                        }
+
+                        if (!isEdit) {
+                            payload.opening_balance = Math.round(openingBalance * 100) / 100;
+                            self.customers.unshift({
+                                id: 'offline_' + clientUuid,
+                                client_uuid: clientUuid,
+                                name: cleanName,
+                                phone: cleanPhone ? ('967' + cleanPhone) : null,
+                                phone_local: cleanPhone || null,
+                                region_id: rawRegion,
+                                region_name: matchedRegion ? matchedRegion.name : '',
+                                address: cleanAddress || null,
+                                current_balance: String(payload.opening_balance.toFixed(2)),
+                                balance_status: payload.opening_balance > 0 ? 'debt' : 'settled',
+                                is_active: Boolean(self.customerForm.is_active),
+                                invoices_count: 0,
+                                payments_count: 0,
+                                pending_sync: true
+                            });
+                            window.JawasAdminOffline.enqueueOperation('customer.create', payload, 'إضافة بقالة: ' + cleanName, clientUuid);
+                        } else {
+                            var target = (self.customers || []).find(function (c) {
+                                return String(c.id) === String(self.customerForm.id);
+                            });
+                            if (target) {
+                                target.name = cleanName;
+                                target.phone = cleanPhone ? ('967' + cleanPhone) : null;
+                                target.phone_local = cleanPhone || null;
+                                target.region_id = rawRegion;
+                                target.region_name = matchedRegion ? matchedRegion.name : target.region_name;
+                                target.address = cleanAddress || null;
+                                target.is_active = Boolean(self.customerForm.is_active);
+                                target.pending_sync = true;
+                            }
+                            if (String(self.customerForm.id).indexOf('offline_') === 0) {
+                                payload.customer_client_uuid = String(self.customerForm.id).slice('offline_'.length);
+                            } else {
+                                payload.customer_id = Number(self.customerForm.id);
+                            }
+                            window.JawasAdminOffline.enqueueOperation('customer.update', payload, 'تعديل بقالة: ' + cleanName, clientUuid);
+                        }
+
+                        self.persistLocalSnapshot();
+                        self.customerSubmitting = false;
+                        self.customerModalOpen = false;
+                        self.notify('تم حفظ البقالة أوفلاين وستُزامن عند عودة الاتصال.', 'warning');
+                    };
+
+                    this.customerFormError = '';
+                    this.customerSubmitting = true;
+
+                    if (!this.isOnline || rawRegion.indexOf('offline_') === 0 || (this.customerForm.id && String(this.customerForm.id).indexOf('offline_') === 0)) {
+                        queueCustomerOffline();
+                        return;
+                    }
+
+                    var promise = this.customerForm.id
+                        ? window.JawasAdminApi.updateCustomer(this.customerForm.id, {
+                            name: cleanName,
+                            region_id: Number(rawRegion),
+                            phone: cleanPhone || null,
+                            address: cleanAddress || null,
+                            is_active: Boolean(this.customerForm.is_active),
+                            device_created_at: window.JawasAdminApi.nowAdenIso()
+                        })
+                        : window.JawasAdminApi.createCustomer({
+                            client_uuid: window.JawasAdminApi.generateUuid(),
+                            name: cleanName,
+                            region_id: Number(rawRegion),
+                            phone: cleanPhone || null,
+                            address: cleanAddress || null,
+                            opening_balance: Math.round(openingBalance * 100) / 100,
+                            is_active: Boolean(this.customerForm.is_active),
+                            device_created_at: window.JawasAdminApi.nowAdenIso()
+                        });
+
+                    promise.then(function (res) {
+                        self.customerSubmitting = false;
+                        if (res.isNetworkError) {
+                            queueCustomerOffline();
+                            return;
+                        }
+                        if (!res.ok) {
+                            self.customerFormError = res.message || 'تعذر حفظ بيانات البقالة.';
+                            return;
+                        }
+                        if (res.data) {
+                            var idx = self.customers.findIndex(function (c) {
+                                return Number(c.id) === Number(res.data.id);
+                            });
+                            if (idx >= 0) {
+                                self.customers.splice(idx, 1, res.data);
+                            } else {
+                                self.customers.unshift(res.data);
+                            }
+                            self.persistLocalSnapshot();
+                        }
+                        self.customerModalOpen = false;
+                        self.notify(res.message || 'تم حفظ بيانات البقالة بنجاح ✓', 'success');
+                        self.refreshBootstrap(false);
+                    });
+                },
+
+                submitToggleCustomer: function (cust) {
+                    var self = this;
+                    var nextState = !Boolean(cust.is_active);
+                    var label = nextState ? 'تفعيل' : 'تعطيل';
+
+                    var queueToggleOffline = function () {
+                        var clientUuid = window.JawasAdminApi.generateUuid();
+                        cust.is_active = nextState;
+                        cust.pending_sync = true;
+                        var payload = {};
+                        if (String(cust.id).indexOf('offline_') === 0) {
+                            payload.customer_client_uuid = String(cust.id).slice('offline_'.length);
+                        } else {
+                            payload.customer_id = Number(cust.id);
+                        }
+                        window.JawasAdminOffline.enqueueOperation('customer.toggle', payload, label + ' بقالة: ' + cust.name, clientUuid);
+                        self.persistLocalSnapshot();
+                        self.notify('تم حفظ تغيير الحالة أوفلاين.', 'warning');
+                    };
+
+                    if (!this.isOnline || String(cust.id).indexOf('offline_') === 0) {
+                        queueToggleOffline();
+                        return;
+                    }
+
+                    window.JawasAdminApi.toggleCustomer(cust.id, { device_created_at: window.JawasAdminApi.nowAdenIso() }).then(function (res) {
+                        if (res.isNetworkError) {
+                            queueToggleOffline();
+                            return;
+                        }
+                        if (!res.ok) {
+                            self.notify(res.message || 'تعذر تغيير حالة البقالة.', 'error');
+                            return;
+                        }
+                        if (res.data) {
+                            cust.is_active = Boolean(res.data.is_active);
+                            self.persistLocalSnapshot();
+                        }
+                        self.notify(res.message || 'تم تحديث حالة البقالة ✓', 'success');
+                    });
+                },
+
+                openOfficePaymentModal: function (cust) {
+                    if (!cust || cust.pending_sync) {
+                        this.notify('يرجى مزامنة البقالة أولاً قبل تسجيل تسديد مباشر.', 'warning');
+                        return;
+                    }
+                    this.officePaymentTarget = cust;
+                    this.officePaymentError = '';
+                    var defaultCurr = 'YER';
+                    var activeCurrencies = (this.currencies || []).filter(function (c) { return c.is_active; });
+                    if (activeCurrencies.length > 0 && !activeCurrencies.some(function (c) { return c.code === 'YER'; })) {
+                        defaultCurr = activeCurrencies[0].code;
+                    }
+                    this.officePaymentForm = {
+                        amount: '',
+                        currency_code: defaultCurr,
+                        notes: ''
+                    };
+                    this.officePaymentModalOpen = true;
+                },
+
+                get computedOfficePaymentYer() {
+                    var amount = Number(this.officePaymentForm.amount) || 0;
+                    var code = String(this.officePaymentForm.currency_code || 'YER').toUpperCase();
+                    var cur = (this.currencies || []).find(function (c) { return String(c.code).toUpperCase() === code; });
+                    var rate = cur ? (Number(cur.exchange_rate) || 1) : 1;
+                    return Math.round(amount * rate * 100) / 100;
+                },
+
+                submitOfficePayment: function () {
+                    var self = this;
+                    if (!this.isOnline) {
+                        this.officePaymentError = 'التسديد المباشر في الإدارة يتطلب اتصالاً مباشراً بالإنترنت.';
+                        return;
+                    }
+                    if (!this.officePaymentTarget) {
+                        return;
+                    }
+                    var amount = Number(this.officePaymentForm.amount) || 0;
+                    if (amount <= 0) {
+                        this.officePaymentError = 'يرجى إدخال مبلغ سداد أكبر من صفر.';
+                        return;
+                    }
+
+                    this.officePaymentError = '';
+                    this.officePaymentSubmitting = true;
+
+                    window.JawasAdminApi.recordOfficePayment(this.officePaymentTarget.id, {
+                        amount: amount,
+                        currency_code: this.officePaymentForm.currency_code,
+                        notes: this.officePaymentForm.notes || null
+                    }).then(function (res) {
+                        self.officePaymentSubmitting = false;
+                        if (!res.ok) {
+                            self.officePaymentError = res.message || 'تعذر اعتماد سند التسديد المباشر.';
+                            return;
+                        }
+                        self.officePaymentModalOpen = false;
+                        if (res.data && res.data.customer) {
+                            var idx = self.customers.findIndex(function (c) {
+                                return Number(c.id) === Number(res.data.customer.id);
+                            });
+                            if (idx >= 0) {
+                                self.customers.splice(idx, 1, res.data.customer);
+                            }
+                            if (self.statementCustomer && Number(self.statementCustomer.id) === Number(res.data.customer.id)) {
+                                self.statementCustomer = res.data.customer;
+                            }
+                        }
+                        if (res.data && res.data.payment) {
+                            self.recentPayments.unshift(res.data.payment);
+                        }
+                        self.persistLocalSnapshot();
+                        self.notify('تم تسجيل سند التسديد المباشر بنجاح ✓', 'success');
+                        self.refreshBootstrap(false);
+                        if (self.customerStatementModalOpen && self.statementCustomer) {
+                            self.loadCustomerStatement();
+                        }
+                        if (res.data && res.data.payment) {
+                            self.openArchivePaymentModal(res.data.payment);
+                        }
+                    });
+                },
+
+                openCustomerStatementById: function (customerId) {
+                    var found = (this.customers || []).find(function (c) {
+                        return Number(c.id) === Number(customerId);
+                    });
+                    if (!found) {
+                        found = {
+                            id: Number(customerId),
+                            name: 'كشف حساب البقالة #' + customerId,
+                            region_name: '',
+                            current_balance: 0
+                        };
+                    }
+                    this.openCustomerStatementModal(found);
+                },
+
+                openCustomerStatementModal: function (cust) {
+                    this.statementCustomer = cust;
+                    this.statementFilters = { type: '', from_date: '', to_date: '' };
+                    this.statementOfflineMode = false;
+                    this.customerStatementModalOpen = true;
+                    this.loadCustomerStatement();
+                },
+
+                loadCustomerStatement: function () {
+                    var self = this;
+                    if (!this.statementCustomer) {
+                        return;
+                    }
+                    if (!this.isOnline) {
+                        this.statementOfflineMode = true;
+                        this.statementData = this.buildOfflineCustomerStatement(this.statementCustomer);
+                        return;
+                    }
+
+                    this.statementLoading = true;
+                    this.statementOfflineMode = false;
+
+                    window.JawasAdminApi.fetchCustomerStatement(this.statementCustomer.id, {
+                        type: this.statementFilters.type || '',
+                        from_date: this.statementFilters.from_date || '',
+                        to_date: this.statementFilters.to_date || '',
+                        per_page: 200
+                    }).then(function (res) {
+                        self.statementLoading = false;
+                        if (res.isNetworkError || !res.ok || !res.data) {
+                            self.statementOfflineMode = true;
+                            self.statementData = self.buildOfflineCustomerStatement(self.statementCustomer);
+                            return;
+                        }
+                        self.statementData = res.data;
+                        if (res.data.customer) {
+                            self.statementCustomer = Object.assign({}, self.statementCustomer, res.data.customer);
+                        }
+                    });
+                },
+
+                buildOfflineCustomerStatement: function (cust) {
+                    var cid = Number(cust.id);
+                    var items = [];
+                    var typeFilter = this.statementFilters.type;
+                    var totalDebit = 0;
+                    var totalCredit = 0;
+
+                    (this.recentInvoices || []).forEach(function (inv) {
+                        if (Number(inv.customer_id) !== cid) {
+                            return;
+                        }
+                        var amt = Number(inv.total_amount) || 0;
+                        totalDebit += amt;
+                        if (typeFilter === '' || typeFilter === 'invoice') {
+                            items.push({
+                                id: 'inv-' + inv.id,
+                                entry_type: 'invoice',
+                                type_label: 'فاتورة بيع',
+                                reference_number: inv.invoice_number,
+                                debit: amt.toFixed(2),
+                                credit: '0.00',
+                                balance_after: cust.current_balance || '0.00',
+                                currency_code: inv.currency_code || 'YER',
+                                amount_original: amt.toFixed(2),
+                                note: inv.notes || ('بواسطة ' + (inv.distributor_name || '')),
+                                created_at: inv.issued_at,
+                                invoice: inv
+                            });
+                        }
+                    });
+
+                    (this.recentPayments || []).forEach(function (pay) {
+                        if (Number(pay.customer_id) !== cid) {
+                            return;
+                        }
+                        var amtYer = Number(pay.amount_yer) || 0;
+                        totalCredit += amtYer;
+                        if (typeFilter === '' || typeFilter === 'payment') {
+                            items.push({
+                                id: 'pay-' + pay.id,
+                                entry_type: 'payment',
+                                type_label: 'سند قبض',
+                                reference_number: pay.receipt_number,
+                                debit: '0.00',
+                                credit: amtYer.toFixed(2),
+                                balance_after: cust.current_balance || '0.00',
+                                currency_code: pay.currency_code || 'YER',
+                                amount_original: String(pay.amount || 0),
+                                note: pay.notes || pay.distributor_name || '',
+                                created_at: pay.paid_at,
+                                payment: pay
+                            });
+                        }
+                    });
+
+                    items.sort(function (a, b) {
+                        return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+                    });
+
+                    return {
+                        summary: {
+                            total_debit: totalDebit.toFixed(2),
+                            total_credit: totalCredit.toFixed(2),
+                            current_balance: cust.current_balance || '0.00',
+                            entries_count: items.length
+                        },
+                        entries: items
+                    };
+                },
+
+                openLedgerEntryReceiptModal: function (entry) {
+                    if (!entry) {
+                        return;
+                    }
+                    if (entry.entry_type === 'invoice' && entry.reference_id) {
+                        if (this.isOnline) {
+                            this.openArchiveInvoiceModal({ id: entry.reference_id, invoice_number: entry.reference_number });
+                            return;
+                        }
+                        if (entry.invoice) {
+                            this.openArchiveInvoiceModal(entry.invoice);
+                        }
+                    } else if (entry.entry_type === 'payment' && entry.reference_id) {
+                        if (this.isOnline) {
+                            this.openArchivePaymentModal({ id: entry.reference_id, receipt_number: entry.reference_number });
+                            return;
+                        }
+                        if (entry.payment) {
+                            this.openArchivePaymentModal(entry.payment);
+                        }
+                    }
+                },
+
+                /* ---------------- Batch 3: Invoices & Payments Archive ---------------- */
+                openTransactionsTab: function () {
+                    this.activeTab = 'transactions';
+                    this.applyTransactionFilters(1);
+                },
+
+                switchTransactionSubTab: function (subTab) {
+                    this.txSubTab = subTab;
+                    this.applyTransactionFilters(1);
+                },
+
+                resetTransactionFilters: function () {
+                    this.txFilters = {
+                        search: '',
+                        distributor_id: '',
+                        region_id: '',
+                        payment_type: '',
+                        currency_code: '',
+                        reprinted_only: false,
+                        date_from: '',
+                        date_to: ''
+                    };
+                    this.applyTransactionFilters(1);
+                },
+
+                applyTransactionFilters: function (page) {
+                    var self = this;
+                    var targetPage = page || 1;
+                    if (!this.isOnline) {
+                        this.txArchiveInvoices = null;
+                        this.txArchivePayments = null;
+                        this.txPagination = { current_page: 1, per_page: 40, total: 0, last_page: 1 };
+                        return;
+                    }
+
+                    this.txLoading = true;
+                    var params = Object.assign({}, this.txFilters, { page: targetPage, per_page: 40 });
+                    if (this.txSubTab === 'invoices') {
+                        window.JawasAdminApi.fetchInvoices(params).then(function (res) {
+                            self.txLoading = false;
+                            if (res.ok && res.data) {
+                                self.txArchiveInvoices = res.data;
+                                self.txPagination = res.data.pagination || { current_page: 1, per_page: 40, total: 0, last_page: 1 };
+                            }
+                        });
+                    } else {
+                        window.JawasAdminApi.fetchPayments(params).then(function (res) {
+                            self.txLoading = false;
+                            if (res.ok && res.data) {
+                                self.txArchivePayments = res.data;
+                                self.txPagination = res.data.pagination || { current_page: 1, per_page: 40, total: 0, last_page: 1 };
+                            }
+                        });
+                    }
+                },
+
+                get filteredOfflineInvoices() {
+                    var q = window.JawasAdminApi.normalizeArabicText(this.txFilters.search || '');
+                    var distId = String(this.txFilters.distributor_id || '');
+                    var regId = String(this.txFilters.region_id || '');
+                    var payType = String(this.txFilters.payment_type || '');
+                    var curr = String(this.txFilters.currency_code || '');
+                    var repOnly = Boolean(this.txFilters.reprinted_only);
+                    var dateFrom = String(this.txFilters.date_from || '');
+                    var dateTo = String(this.txFilters.date_to || '');
+
+                    return (this.recentInvoices || []).filter(function (inv) {
+                        if (distId !== '' && distId !== 'office' && String(inv.distributor_id) !== distId) {
+                            return false;
+                        }
+                        if (regId !== '' && String(inv.region_id || '') !== regId) {
+                            return false;
+                        }
+                        if (payType !== '' && String(inv.payment_type) !== payType) {
+                            return false;
+                        }
+                        if (curr !== '' && String(inv.currency_code || 'YER') !== curr) {
+                            return false;
+                        }
+                        if (repOnly && Number(inv.print_count || 0) <= 1) {
+                            return false;
+                        }
+                        var dayStr = String(inv.issued_at || '').slice(0, 10);
+                        if (dateFrom !== '' && dayStr && dayStr < dateFrom) {
+                            return false;
+                        }
+                        if (dateTo !== '' && dayStr && dayStr > dateTo) {
+                            return false;
+                        }
+                        if (q !== '') {
+                            var hay = window.JawasAdminApi.normalizeArabicText(
+                                (inv.invoice_number || '') + ' ' + (inv.customer_name || '') + ' ' + (inv.distributor_name || '')
+                            );
+                            if (hay.indexOf(q) === -1) {
+                                return false;
+                            }
+                        }
+                        return true;
+                    });
+                },
+
+                get filteredOfflinePayments() {
+                    var q = window.JawasAdminApi.normalizeArabicText(this.txFilters.search || '');
+                    var distId = String(this.txFilters.distributor_id || '');
+                    var regId = String(this.txFilters.region_id || '');
+                    var curr = String(this.txFilters.currency_code || '');
+                    var repOnly = Boolean(this.txFilters.reprinted_only);
+                    var dateFrom = String(this.txFilters.date_from || '');
+                    var dateTo = String(this.txFilters.date_to || '');
+
+                    return (this.recentPayments || []).filter(function (pay) {
+                        if (distId === 'office' && !pay.is_office_payment) {
+                            return false;
+                        }
+                        if (distId !== '' && distId !== 'office' && String(pay.distributor_id || '') !== distId) {
+                            return false;
+                        }
+                        if (regId !== '' && String(pay.region_id || '') !== regId) {
+                            return false;
+                        }
+                        if (curr !== '' && String(pay.currency_code || 'YER') !== curr) {
+                            return false;
+                        }
+                        if (repOnly && Number(pay.print_count || 0) <= 1) {
+                            return false;
+                        }
+                        var dayStr = String(pay.paid_at || '').slice(0, 10);
+                        if (dateFrom !== '' && dayStr && dayStr < dateFrom) {
+                            return false;
+                        }
+                        if (dateTo !== '' && dayStr && dayStr > dateTo) {
+                            return false;
+                        }
+                        if (q !== '') {
+                            var hay = window.JawasAdminApi.normalizeArabicText(
+                                (pay.receipt_number || '') + ' ' + (pay.customer_name || '') + ' ' + (pay.distributor_name || '')
+                            );
+                            if (hay.indexOf(q) === -1) {
+                                return false;
+                            }
+                        }
+                        return true;
+                    });
+                },
+
+                get displayedInvoices() {
+                    if (this.isOnline && this.txArchiveInvoices && Array.isArray(this.txArchiveInvoices.items)) {
+                        return this.txArchiveInvoices.items;
+                    }
+                    return this.filteredOfflineInvoices;
+                },
+
+                get displayedInvoiceSummary() {
+                    if (this.isOnline && this.txArchiveInvoices && this.txArchiveInvoices.summary) {
+                        return this.txArchiveInvoices.summary;
+                    }
+                    var list = this.filteredOfflineInvoices;
+                    var sales = 0;
+                    var paid = 0;
+                    var credit = 0;
+                    for (var i = 0; i < list.length; i++) {
+                        sales += Number(list[i].total_amount) || 0;
+                        paid += Number(list[i].paid_amount) || 0;
+                        credit += Number(list[i].remaining_amount) || 0;
+                    }
+                    return {
+                        count: list.length,
+                        total_sales_yer: Math.round(sales * 100) / 100,
+                        total_paid_yer: Math.round(paid * 100) / 100,
+                        total_credit_yer: Math.round(credit * 100) / 100
+                    };
+                },
+
+                get displayedPayments() {
+                    if (this.isOnline && this.txArchivePayments && Array.isArray(this.txArchivePayments.items)) {
+                        return this.txArchivePayments.items;
+                    }
+                    return this.filteredOfflinePayments;
+                },
+
+                get displayedPaymentSummary() {
+                    if (this.isOnline && this.txArchivePayments && this.txArchivePayments.summary) {
+                        return this.txArchivePayments.summary;
+                    }
+                    var list = this.filteredOfflinePayments;
+                    var totalYer = 0;
+                    var currMap = {};
+                    for (var i = 0; i < list.length; i++) {
+                        var amtYer = Number(list[i].amount_yer) || 0;
+                        var code = String(list[i].currency_code || 'YER');
+                        totalYer += amtYer;
+                        if (!currMap[code]) {
+                            currMap[code] = { currency_code: code, total_original: 0, total_yer: 0, count: 0 };
+                        }
+                        currMap[code].total_original += Number(list[i].amount) || 0;
+                        currMap[code].total_yer += amtYer;
+                        currMap[code].count++;
+                    }
+                    return {
+                        count: list.length,
+                        total_amount_yer: Math.round(totalYer * 100) / 100,
+                        by_currency: Object.keys(currMap).map(function (k) { return currMap[k]; })
+                    };
+                },
+
+                openArchiveInvoiceModal: function (inv) {
+                    var self = this;
+                    this.archiveDetailType = 'invoice';
+                    this.archiveDetailItem = inv;
+                    this.archiveDetailLoading = false;
+                    this.archiveDetailModalOpen = true;
+
+                    if (this.isOnline && inv && inv.id && (!Array.isArray(inv.items) || inv.items.length === 0)) {
+                        this.archiveDetailLoading = true;
+                        window.JawasAdminApi.fetchInvoiceDetail(inv.id).then(function (res) {
+                            self.archiveDetailLoading = false;
+                            if (res.ok && res.data) {
+                                self.archiveDetailItem = res.data;
+                            }
+                        });
+                    }
+                },
+
+                openArchivePaymentModal: function (pay) {
+                    var self = this;
+                    this.archiveDetailType = 'payment';
+                    this.archiveDetailItem = pay;
+                    this.archiveDetailLoading = false;
+                    this.archiveDetailModalOpen = true;
+
+                    if (this.isOnline && pay && pay.id && !pay.amount_yer) {
+                        this.archiveDetailLoading = true;
+                        window.JawasAdminApi.fetchPaymentDetail(pay.id).then(function (res) {
+                            self.archiveDetailLoading = false;
+                            if (res.ok && res.data) {
+                                self.archiveDetailItem = res.data;
+                            }
+                        });
+                    }
+                },
+
+                /* ---------------- Batch 3: Audit Logs Center ---------------- */
+                openAuditLogsTab: function () {
+                    this.activeTab = 'auditLogs';
+                    this.loadAuditLogsFromServer(1);
+                },
+
+                loadAuditLogsFromServer: function (page) {
+                    var self = this;
+                    if (!this.isOnline) {
+                        this.auditArchiveItems = null;
+                        this.auditPagination = { current_page: 1, per_page: 50, total: 0, last_page: 1 };
+                        return;
+                    }
+                    this.auditLoading = true;
+                    window.JawasAdminApi.fetchAuditLogs({
+                        search: this.auditFilters.search || '',
+                        action: this.auditFilters.action || '',
+                        severity: this.auditFilters.severity || '',
+                        user_id: this.auditFilters.user_id || '',
+                        date_from: this.auditFilters.date_from || '',
+                        date_to: this.auditFilters.date_to || '',
+                        page: page || 1,
+                        per_page: 50
+                    }).then(function (res) {
+                        self.auditLoading = false;
+                        if (res.ok && res.data) {
+                            self.auditArchiveItems = res.data.items || [];
+                            if (Array.isArray(res.data.action_types)) {
+                                self.auditActionTypes = res.data.action_types;
+                            }
+                            self.auditPagination = res.data.pagination || { current_page: 1, per_page: 50, total: 0, last_page: 1 };
+                        }
+                    });
+                },
+
+                get availableAuditActions() {
+                    if (Array.isArray(this.auditActionTypes) && this.auditActionTypes.length > 0) {
+                        return this.auditActionTypes;
+                    }
+                    var map = {};
+                    (this.auditLogs || []).forEach(function (l) {
+                        if (l.action && !map[l.action]) {
+                            map[l.action] = { value: l.action, label: l.action_label || l.action };
+                        }
+                    });
+                    return Object.keys(map).map(function (k) { return map[k]; });
+                },
+
+                get displayedAuditLogs() {
+                    if (this.isOnline && Array.isArray(this.auditArchiveItems)) {
+                        return this.auditArchiveItems;
+                    }
+                    var q = window.JawasAdminApi.normalizeArabicText(this.auditFilters.search || '');
+                    var act = String(this.auditFilters.action || '');
+                    var sev = String(this.auditFilters.severity || '');
+                    var dateFrom = String(this.auditFilters.date_from || '');
+                    var dateTo = String(this.auditFilters.date_to || '');
+
+                    return (this.auditLogs || []).filter(function (log) {
+                        if (act !== '' && String(log.action) !== act) {
+                            return false;
+                        }
+                        var logSev = log.severity || (log.is_red_flag ? 'danger' : 'normal');
+                        if (sev !== '' && logSev !== sev) {
+                            return false;
+                        }
+                        var dayStr = String(log.created_at || '').slice(0, 10);
+                        if (dateFrom !== '' && dayStr && dayStr < dateFrom) {
+                            return false;
+                        }
+                        if (dateTo !== '' && dayStr && dayStr > dateTo) {
+                            return false;
+                        }
+                        if (q !== '') {
+                            var hay = window.JawasAdminApi.normalizeArabicText(
+                                (log.action_label || '') + ' ' + (log.summary || '') + ' ' + (log.actor_name || '') + ' ' + (log.entity_type || '')
+                            );
+                            if (hay.indexOf(q) === -1) {
+                                return false;
+                            }
+                        }
+                        return true;
+                    });
+                },
+
+                /* ---------------- Batch 3: UTF-8 BOM CSV Exports & Official Print ---------------- */
+                exportCustomersCsv: function () {
+                    var self = this;
+                    var rows = (this.filteredCustomers || []).map(function (c) {
+                        return [
+                            c.id,
+                            c.name || '',
+                            c.region_name || '',
+                            c.phone_local || c.phone || '',
+                            c.address || '',
+                            self.formatBalanceLabel(c.current_balance),
+                            Number(c.invoices_count || 0),
+                            Number(c.payments_count || 0),
+                            c.is_active ? 'مفعلة' : 'معطلة'
+                        ];
+                    });
+                    window.JawasAdminApi.exportCsv(
+                        'jawas-customers.csv',
+                        ['المعرف', 'اسم البقالة', 'المنطقة', 'الهاتف', 'العنوان', 'الرصيد', 'الفواتير', 'السندات', 'الحالة'],
+                        rows
+                    );
+                },
+
+                exportCustomerStatementCsv: function () {
+                    var self = this;
+                    if (!this.statementCustomer || !this.statementData) {
+                        return;
+                    }
+                    var rows = (this.statementData.entries || []).map(function (e) {
+                        return [
+                            self.formatDateTime(e.device_created_at || e.created_at),
+                            e.type_label || '',
+                            e.reference_number || '',
+                            Number(e.debit || 0),
+                            Number(e.credit || 0),
+                            self.formatBalanceLabel(e.balance_after),
+                            e.note || ''
+                        ];
+                    });
+                    window.JawasAdminApi.exportCsv(
+                        'jawas-statement-' + this.statementCustomer.id + '.csv',
+                        ['التاريخ', 'النوع', 'المرجع', 'عليه (ر.ي)', 'له (ر.ي)', 'الرصيد بعد الحركة', 'ملاحظات'],
+                        rows
+                    );
+                },
+
+                exportTransactionsCsv: function () {
+                    var self = this;
+                    if (this.txSubTab === 'invoices') {
+                        var invRows = (this.displayedInvoices || []).map(function (inv) {
+                            return [
+                                inv.invoice_number,
+                                inv.customer_name || '',
+                                inv.region_name || '',
+                                inv.distributor_name || '',
+                                inv.payment_type === 'cash' ? 'نقدي' : (inv.payment_type === 'partial' ? 'دفع جزئي' : 'آجل'),
+                                Number(inv.total_amount || 0),
+                                Number(inv.paid_amount || 0),
+                                Number(inv.remaining_amount || 0),
+                                Number(inv.print_count || 0),
+                                self.formatDateTime(inv.issued_at)
+                            ];
+                        });
+                        window.JawasAdminApi.exportCsv(
+                            'jawas-invoices.csv',
+                            ['رقم الفاتورة', 'البقالة', 'المنطقة', 'الموزع', 'طريقة الدفع', 'الإجمالي (ر.ي)', 'المدفوع (ر.ي)', 'المتبقي (ر.ي)', 'عدد الطباعات', 'التاريخ'],
+                            invRows
+                        );
+                    } else {
+                        var payRows = (this.displayedPayments || []).map(function (pay) {
+                            return [
+                                pay.receipt_number,
+                                pay.customer_name || '',
+                                pay.region_name || '',
+                                pay.distributor_name || '',
+                                pay.currency_code || 'YER',
+                                Number(pay.amount || 0),
+                                Number(pay.exchange_rate || 1),
+                                Number(pay.amount_yer || 0),
+                                pay.notes || '',
+                                self.formatDateTime(pay.paid_at)
+                            ];
+                        });
+                        window.JawasAdminApi.exportCsv(
+                            'jawas-payments.csv',
+                            ['رقم السند', 'البقالة', 'المنطقة', 'جهة التحصيل', 'العملة', 'المبلغ', 'سعر الصرف', 'المعادل (ر.ي)', 'ملاحظات', 'التاريخ'],
+                            payRows
+                        );
+                    }
+                },
+
+                exportAuditLogsCsv: function () {
+                    var self = this;
+                    var rows = (this.displayedAuditLogs || []).map(function (log) {
+                        return [
+                            log.id,
+                            log.severity_label || (log.is_red_flag ? 'حرج' : 'عادي'),
+                            log.action_label || log.action || '',
+                            log.summary || '',
+                            log.actor_name || 'النظام',
+                            (log.entity_type || '') + (log.entity_id ? ' #' + log.entity_id : ''),
+                            self.formatDateTime(log.created_at)
+                        ];
+                    });
+                    window.JawasAdminApi.exportCsv(
+                        'jawas-audit-logs.csv',
+                        ['المعرف', 'الدرجة', 'الحدث', 'التفاصيل', 'المنفذ', 'الكيان', 'التاريخ'],
+                        rows
+                    );
+                },
+
+                printAdminDocument: function (target) {
+                    var self = this;
+                    this.printTarget = target;
+                    var cleanup = function () {
+                        document.body.classList.remove('jawas-admin-printing');
+                        self.printTarget = '';
+                        window.removeEventListener('afterprint', cleanup);
+                    };
+                    window.addEventListener('afterprint', cleanup);
+                    this.$nextTick(function () {
+                        document.body.classList.add('jawas-admin-printing');
+                        try {
+                            window.print();
+                        } finally {
+                            setTimeout(cleanup, 1000);
+                        }
+                    });
                 },
 
                 formatMoney: function (val) {

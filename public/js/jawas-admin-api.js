@@ -404,6 +404,117 @@
             });
         },
 
+        fetchCustomers: function (params) {
+            var q = [];
+            if (params) {
+                ['search', 'region_id', 'balance_status', 'is_active'].forEach(function (k) {
+                    if (params[k] !== undefined && params[k] !== null && String(params[k]).trim() !== '') {
+                        q.push(k + '=' + encodeURIComponent(String(params[k])));
+                    }
+                });
+            }
+            return request('GET', '/customers' + (q.length > 0 ? '?' + q.join('&') : ''));
+        },
+
+        createCustomer: function (payload) {
+            return request('POST', '/customers', payload);
+        },
+
+        updateCustomer: function (customerId, payload) {
+            return request('PUT', '/customers/' + encodeURIComponent(String(customerId)), payload);
+        },
+
+        toggleCustomer: function (customerId, payload) {
+            return request('PATCH', '/customers/' + encodeURIComponent(String(customerId)) + '/toggle', payload || {});
+        },
+
+        fetchCustomerStatement: function (customerId, params) {
+            var q = [];
+            if (params) {
+                ['from_date', 'to_date', 'type', 'per_page', 'page'].forEach(function (k) {
+                    if (params[k] !== undefined && params[k] !== null && String(params[k]).trim() !== '') {
+                        q.push(k + '=' + encodeURIComponent(String(params[k])));
+                    }
+                });
+            }
+            return request('GET', '/customers/' + encodeURIComponent(String(customerId)) + '/statement' + (q.length > 0 ? '?' + q.join('&') : ''));
+        },
+
+        recordOfficePayment: function (customerId, payload) {
+            return request('POST', '/customers/' + encodeURIComponent(String(customerId)) + '/office-payment', payload);
+        },
+
+        fetchInvoices: function (params) {
+            var q = [];
+            if (params) {
+                ['distributor_id', 'region_id', 'payment_type', 'currency_code', 'reprinted_only', 'date_from', 'date_to', 'search', 'per_page', 'page'].forEach(function (k) {
+                    if (params[k] !== undefined && params[k] !== null && String(params[k]).trim() !== '' && params[k] !== false) {
+                        q.push(k + '=' + encodeURIComponent(String(params[k])));
+                    }
+                });
+            }
+            return request('GET', '/invoices' + (q.length > 0 ? '?' + q.join('&') : ''));
+        },
+
+        fetchInvoiceDetail: function (invoiceId) {
+            return request('GET', '/invoices/' + encodeURIComponent(String(invoiceId)));
+        },
+
+        fetchPayments: function (params) {
+            var q = [];
+            if (params) {
+                ['distributor_id', 'region_id', 'currency_code', 'reprinted_only', 'date_from', 'date_to', 'search', 'per_page', 'page'].forEach(function (k) {
+                    if (params[k] !== undefined && params[k] !== null && String(params[k]).trim() !== '' && params[k] !== false) {
+                        q.push(k + '=' + encodeURIComponent(String(params[k])));
+                    }
+                });
+            }
+            return request('GET', '/payments' + (q.length > 0 ? '?' + q.join('&') : ''));
+        },
+
+        fetchPaymentDetail: function (paymentId) {
+            return request('GET', '/payments/' + encodeURIComponent(String(paymentId)));
+        },
+
+        fetchAuditLogs: function (params) {
+            var q = [];
+            if (params) {
+                ['search', 'action', 'severity', 'user_id', 'date_from', 'date_to', 'per_page', 'page'].forEach(function (k) {
+                    if (params[k] !== undefined && params[k] !== null && String(params[k]).trim() !== '') {
+                        q.push(k + '=' + encodeURIComponent(String(params[k])));
+                    }
+                });
+            }
+            return request('GET', '/audit-logs' + (q.length > 0 ? '?' + q.join('&') : ''));
+        },
+
+        exportCsv: function (filename, headers, rows) {
+            var escapeCell = function (val) {
+                if (val === null || val === undefined) {
+                    return '""';
+                }
+                var s = String(val).replace(/\r\n|\r|\n/g, ' ');
+                return '"' + s.replace(/"/g, '""') + '"';
+            };
+            var lines = [];
+            lines.push(headers.map(escapeCell).join(','));
+            (rows || []).forEach(function (row) {
+                lines.push((row || []).map(escapeCell).join(','));
+            });
+            var csvContent = '\uFEFF' + lines.join('\r\n');
+            var blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            var url = URL.createObjectURL(blob);
+            var link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(function () {
+                URL.revokeObjectURL(url);
+            }, 1000);
+        },
+
         syncBatch: function (operations, includeBootstrap) {
             return request('POST', '/sync', {
                 include_bootstrap: includeBootstrap !== false,

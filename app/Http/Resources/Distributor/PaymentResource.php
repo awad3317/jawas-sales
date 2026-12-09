@@ -29,7 +29,10 @@ class PaymentResource extends JsonResource
             'customer_address' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->address),
             'customer_phone_local' => $this->whenLoaded('customer', fn (): ?string => Customer::formatLocalPhone($this->customer?->phone)),
             'customer_balance' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->current_balance),
-            'distributor_name' => $this->whenLoaded('distributor', fn (): ?string => $this->distributor?->name),
+            'distributor_name' => $this->whenLoaded(
+                'distributor',
+                fn (): ?string => $this->distributor?->name ?? ($this->distributor_id === null ? 'الإدارة (مباشر)' : null)
+            ),
             'settlement_cycle_id' => $this->settlement_cycle_id,
             'invoice_id' => $this->invoice_id,
             'invoice_number' => $this->whenLoaded('invoice', fn (): ?string => $this->invoice?->invoice_number),

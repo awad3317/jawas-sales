@@ -358,7 +358,8 @@
                             : (seg.is_other ? 'border-t border-[#E2E8F0]/70 dark:border-[#2E3A47] pt-2 mt-1 hover:bg-[#F7F9FC] dark:hover:bg-[#1A222C]' : 'hover:bg-[#F7F9FC] dark:hover:bg-[#1A222C]')"
                         @mouseenter="hoveredDebtIndex = idx"
                         @mouseleave="hoveredDebtIndex = null"
-                        @click="hoveredDebtIndex = (hoveredDebtIndex === idx ? null : idx)"
+                        :title="seg.is_other ? '' : 'عرض كشف حساب البقالة'"
+                        @click="seg.is_other || !seg.customer_id ? (hoveredDebtIndex = (hoveredDebtIndex === idx ? null : idx)) : openCustomerStatementById(seg.customer_id)"
                     >
                         <div class="flex items-center gap-1.5 min-w-0">
                             <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="'background-color:' + seg.color"></span>
@@ -576,7 +577,7 @@
                     </span>
                 </div>
 
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1.5 flex-wrap">
                     <button
                         type="button"
                         @click="activityFilter = 'all'"
@@ -593,6 +594,11 @@
                             ? 'bg-[#E11D48] text-white'
                             : 'bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8]'"
                     >التنبيهات فقط</button>
+                    <button
+                        type="button"
+                        @click="openAuditLogsTab()"
+                        class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981] hover:bg-[#059669] hover:text-white transition"
+                    >عرض كل السجل</button>
                 </div>
             </div>
 

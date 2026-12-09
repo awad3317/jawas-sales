@@ -105,13 +105,16 @@
             },
             longest_open_cycles: Array.isArray(snapshot.longest_open_cycles) ? snapshot.longest_open_cycles : [],
             recent_invoices: Array.isArray(snapshot.recent_invoices) ? snapshot.recent_invoices : [],
+            recent_payments: Array.isArray(snapshot.recent_payments) ? snapshot.recent_payments : [],
             categories: Array.isArray(snapshot.categories) ? snapshot.categories : [],
+            customers: Array.isArray(snapshot.customers) ? snapshot.customers : [],
             products: Array.isArray(snapshot.products) ? snapshot.products : [],
             currencies: Array.isArray(snapshot.currencies) ? snapshot.currencies : [],
             settlement_cycles: Array.isArray(snapshot.settlement_cycles) ? snapshot.settlement_cycles : [],
             regions: Array.isArray(snapshot.regions) ? snapshot.regions : [],
             distributors: Array.isArray(snapshot.distributors) ? snapshot.distributors : [],
-            recent_activity: Array.isArray(snapshot.recent_activity) ? snapshot.recent_activity : []
+            recent_activity: Array.isArray(snapshot.recent_activity) ? snapshot.recent_activity : [],
+            audit_logs: Array.isArray(snapshot.audit_logs) ? snapshot.audit_logs : []
         });
     }
 

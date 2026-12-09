@@ -4,11 +4,11 @@ namespace App\Services\Admin;
 
 use App\Http\Resources\Admin\AdminAuditLogResource;
 use App\Http\Resources\Admin\AdminCurrencyResource;
+use App\Http\Resources\Admin\AdminCustomerResource;
 use App\Http\Resources\Admin\AdminDistributorResource;
 use App\Http\Resources\Admin\AdminProductResource;
 use App\Http\Resources\Admin\AdminProfileResource;
 use App\Http\Resources\Admin\AdminRegionResource;
-use App\Http\Resources\Distributor\InvoiceItemResource;
 use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\Custody;
@@ -30,6 +30,9 @@ class AdminBootstrapService
         public AdminProductService $productService,
         public AdminCurrencyService $currencyService,
         public AdminCycleService $cycleService,
+        public AdminCustomerService $customerService,
+        public AdminTransactionService $transactionService,
+        public AdminAuditLogService $auditLogService,
     ) {}
 
     /**
@@ -103,7 +106,9 @@ class AdminBootstrapService
         $debtByRegion = $this->buildDebtByRegion($regions);
         $topDebtBreakdown = $this->buildTopDebtCustomers($totalCustomerDebt);
         $longestOpenCycles = $this->buildLongestOpenCycles($now, $regions);
-        $recentInvoices = $this->buildRecentInvoices($now);
+        $recentInvoices = $this->transactionService->getBootstrapInvoices(40);
+        $recentPayments = $this->transactionService->getBootstrapPayments(40);
+        $auditLogs = $this->auditLogService->getBootstrapLogs(50);
 
         $categories = Category::query()
             ->where('is_active', true)
@@ -113,6 +118,7 @@ class AdminBootstrapService
         $products = $this->productService->listProducts();
         $currencies = $this->currencyService->listCurrencies();
         $settlementCycles = $this->cycleService->listBootstrapCycles();
+        $customers = $this->customerService->listCustomers();
 
         return [
             'admin' => (new AdminProfileResource($admin))->resolve(),
@@ -139,16 +145,19 @@ class AdminBootstrapService
             ],
             'longest_open_cycles' => $longestOpenCycles,
             'recent_invoices' => $recentInvoices,
+            'recent_payments' => $recentPayments,
             'categories' => $categories->map(static fn (Category $cat): array => [
                 'id' => (int) $cat->id,
                 'name' => (string) $cat->name,
             ])->values()->all(),
+            'customers' => AdminCustomerResource::collection($customers)->resolve(),
             'products' => AdminProductResource::collection($products)->resolve(),
             'currencies' => AdminCurrencyResource::collection($currencies)->resolve(),
             'settlement_cycles' => $settlementCycles,
             'regions' => AdminRegionResource::collection($regions)->resolve(),
             'distributors' => AdminDistributorResource::collection($distributors)->resolve(),
             'recent_activity' => AdminAuditLogResource::collection($recentActivity)->resolve(),
+            'audit_logs' => $auditLogs,
         ];
     }
 
@@ -431,75 +440,6 @@ class AdminBootstrapService
                 'invoices_count' => (int) ($invoiceStats?->cnt ?? 0),
                 'total_sales_yer' => round((float) ($invoiceStats?->total_sales ?? 0.0), 2),
                 'total_collections_yer' => round((float) ($paymentTotals->get($cycle->id) ?? 0.0), 2),
-            ];
-        })->values()->all();
-    }
-
-    /**
-     * Load the latest 20 distributor invoices ordered newest-first with full line items for Bell notifications.
-     *
-     * @return list<array<string, mixed>>
-     */
-    protected function buildRecentInvoices(CarbonInterface $now): array
-    {
-        $invoices = Invoice::query()
-            ->with([
-                'customer:id,name,region_id',
-                'customer.region:id,name',
-                'distributor:id,name',
-                'items.product:id,name,small_unit_name,large_unit_name,units_per_carton,carton_price,small_unit_price',
-            ])
-            ->orderByDesc('id')
-            ->limit(20)
-            ->get();
-
-        return $invoices->map(static function (Invoice $invoice) use ($now): array {
-            $totalAmount = round((float) $invoice->grand_total_base, 2);
-            $paidAmount = round((float) $invoice->paid_amount_base, 2);
-            $remainingAmount = round(max(0.0, $totalAmount - $paidAmount), 2);
-            $paymentType = $remainingAmount <= 0.0
-                ? 'cash'
-                : ($paidAmount > 0.0 ? 'partial' : 'credit');
-
-            $issuedAt = ($invoice->device_created_at ?? $invoice->created_at ?? $now)
-                ->copy()
-                ->setTimezone('Asia/Aden')
-                ->toIso8601String();
-
-            $items = $invoice->items->map(static function ($item): array {
-                $resolved = (new InvoiceItemResource($item))->resolve();
-
-                return [
-                    'id' => (int) ($resolved['id'] ?? $item->id),
-                    'product_name' => (string) ($resolved['product_name'] ?? "صنف #{$item->product_id}"),
-                    'cartons_qty' => (int) ($resolved['cartons_qty'] ?? 0),
-                    'small_units_qty' => (int) ($resolved['small_units_qty'] ?? 0),
-                    'small_unit_name' => (string) ($resolved['small_unit_name'] ?? 'حبة'),
-                    'large_unit_name' => (string) ($resolved['large_unit_name'] ?? 'كرتون'),
-                    'line_total' => round((float) ($resolved['line_total_base'] ?? $item->line_total_base ?? 0.0), 2),
-                ];
-            })->values()->all();
-
-            $rawNotes = $invoice->getAttribute('notes');
-
-            return [
-                'id' => (int) $invoice->id,
-                'invoice_number' => (string) $invoice->invoice_number,
-                'distributor_id' => (int) $invoice->distributor_id,
-                'distributor_name' => $invoice->distributor?->name ?? 'موزع غير معروف',
-                'customer_id' => (int) $invoice->customer_id,
-                'customer_name' => $invoice->customer?->name ?? 'بقالة غير معروفة',
-                'region_name' => $invoice->customer?->region?->name,
-                'currency_code' => (string) ($invoice->currency_code ?: 'YER'),
-                'total_amount' => $totalAmount,
-                'paid_amount' => $paidAmount,
-                'remaining_amount' => $remainingAmount,
-                'payment_type' => $paymentType,
-                'notes' => $rawNotes !== null ? (string) $rawNotes : null,
-                'print_count' => (int) ($invoice->print_count ?? 0),
-                'issued_at' => $issuedAt,
-                'items_count' => count($items),
-                'items' => $items,
             ];
         })->values()->all();
     }

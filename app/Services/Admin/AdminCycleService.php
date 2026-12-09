@@ -124,6 +124,7 @@ class AdminCycleService
                         'product_name' => $product?->name ?? "صنف #{$item->product_id}",
                         'small_unit_name' => $product?->small_unit_name ?? 'باكت',
                         'large_unit_name' => $product?->large_unit_name ?? 'كرتون',
+                        'units_per_carton' => max(1, (int) ($product?->units_per_carton ?? 1)),
                         'cartons_qty' => (int) $item->cartons_qty,
                         'small_units_qty' => (int) $item->small_units_qty,
                         'base_units_qty' => (int) $item->base_units_qty,

@@ -310,6 +310,7 @@ class AdminTransactionService
                 'small_units_qty' => (int) ($resolved['small_units_qty'] ?? 0),
                 'small_unit_name' => (string) ($resolved['small_unit_name'] ?? 'حبة'),
                 'large_unit_name' => (string) ($resolved['large_unit_name'] ?? 'كرتون'),
+                'units_per_carton' => (int) ($resolved['units_per_carton'] ?? 1),
                 'carton_price' => round((float) ($resolved['carton_price'] ?? 0), 2),
                 'small_unit_price' => round((float) ($resolved['small_unit_price'] ?? 0), 2),
                 'is_clearance' => (bool) ($resolved['is_clearance'] ?? false),

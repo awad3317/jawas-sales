@@ -475,16 +475,170 @@ class AdminPolishAndCarryoverTest extends TestCase
         $this->assertNull($closeRes->json('data.opened_cycle'));
     }
 
+    public function test_carton_only_product_creation_update_and_distributor_custody_invoice_flows(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+        $adminToken = $admin->createToken('admin-carton-only')->plainTextToken;
+
+        $ahmad = User::query()->where('phone', '967770000002')->firstOrFail();
+        $ahmadToken = $ahmad->createToken('ahmad-carton-only', ['distributor'])->plainTextToken;
+
+        // 1. Admin creates a carton-only product (units_per_carton = 1, small_unit_name = 'كرتون', small_unit_price = carton_price)
+        $createRes = $this->withToken($adminToken)
+            ->postJson('/api/v1/admin/products', [
+                'client_uuid' => (string) Str::uuid(),
+                'name' => 'مياه شملان (كرتون فقط)',
+                'sku' => 'SHM-CTN-001',
+                'units_per_carton' => 1,
+                'small_unit_name' => 'كرتون',
+                'large_unit_name' => 'كرتون',
+                'carton_price' => 4500,
+                'small_unit_price' => 4500,
+                'is_active' => true,
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.units_per_carton', 1)
+            ->assertJsonPath('data.small_unit_name', 'كرتون')
+            ->assertJsonPath('data.carton_price', '4500.00')
+            ->assertJsonPath('data.small_unit_price', '4500.00');
+
+        $productId = (int) $createRes->json('data.id');
+
+        // 2. Updating carton price maintains carton-only invariant cleanly
+        $this->withToken($adminToken)
+            ->putJson("/api/v1/admin/products/{$productId}", [
+                'name' => 'مياه شملان (كرتون فقط)',
+                'sku' => 'SHM-CTN-001',
+                'units_per_carton' => 1,
+                'small_unit_name' => 'كرتون',
+                'large_unit_name' => 'كرتون',
+                'carton_price' => 4800,
+                'small_unit_price' => 4800,
+                'is_active' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.units_per_carton', 1)
+            ->assertJsonPath('data.carton_price', '4800.00')
+            ->assertJsonPath('data.small_unit_price', '4800.00');
+
+        // 3. Distributor receives custody of 4 cartons (small_units_qty = 0) and sees clean "4 كرتون" stock
+        Auth::forgetGuards();
+        $this->withToken($ahmadToken)
+            ->post('/api/v1/distributor/custodies', [
+                'client_uuid' => (string) Str::uuid(),
+                'paper_invoice_number' => 'CTN-ONLY-101',
+                'paper_invoice_total' => '19200.00', // 4 * 4800
+                'device_created_at' => now('Asia/Aden')->toIso8601String(),
+                'paper_photo' => UploadedFile::fake()->image('ctn101.png', 200, 200),
+                'items' => [
+                    ['product_id' => $productId, 'cartons_qty' => 4, 'small_units_qty' => 0],
+                ],
+            ], ['Accept' => 'application/json'])
+            ->assertStatus(201)
+            ->assertJsonPath('data.items.0.units_per_carton', 1)
+            ->assertJsonPath('data.items.0.cartons_qty', 4)
+            ->assertJsonPath('data.items.0.small_units_qty', 0);
+
+        $bootRes = $this->withToken($ahmadToken)
+            ->getJson('/api/v1/distributor/bootstrap')
+            ->assertOk();
+
+        $stockEntry = collect($bootRes->json('data.van_stocks'))
+            ->firstWhere('product_id', $productId);
+        $this->assertNotNull($stockEntry);
+        $this->assertSame(1, (int) ($stockEntry['units_per_carton'] ?? 0));
+        $this->assertSame(4, (int) ($stockEntry['cartons'] ?? 0));
+        $this->assertSame(0, (int) ($stockEntry['packets'] ?? 0));
+        $this->assertSame('4 كرتون', (string) ($stockEntry['formatted'] ?? ''));
+
+        // 4. Distributor sells 2 cartons (small_units_qty = 0)
+        $regionId = $ahmad->assignedRegionIds()[0];
+        $customer = Customer::query()->create([
+            'client_uuid' => (string) Str::uuid(),
+            'name' => 'بقالة اختبار الكرتون',
+            'phone' => '967771239999',
+            'region_id' => $regionId,
+            'address' => 'الديس',
+            'created_by' => $ahmad->id,
+            'credit_limit' => '100000.00',
+            'current_balance' => '0.00',
+            'is_active' => true,
+            'device_created_at' => now('Asia/Aden'),
+        ]);
+
+        $invRes = $this->withToken($ahmadToken)
+            ->postJson('/api/v1/distributor/invoices', [
+                'client_uuid' => (string) Str::uuid(),
+                'customer_id' => $customer->id,
+                'items' => [
+                    ['product_id' => $productId, 'cartons_qty' => 2, 'small_units_qty' => 0],
+                ],
+                'paid_amount' => 9600,
+                'currency_code' => 'YER',
+                'payment_client_uuid' => (string) Str::uuid(),
+                'device_created_at' => now('Asia/Aden')->toIso8601String(),
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.items.0.units_per_carton', 1)
+            ->assertJsonPath('data.items.0.cartons_qty', 2)
+            ->assertJsonPath('data.items.0.small_units_qty', 0);
+
+        $invoiceId = (int) $invRes->json('data.id');
+        $this->assertSame(
+            2,
+            (int) VanStock::query()->where('distributor_id', $ahmad->id)->where('product_id', $productId)->value('quantity_base_units')
+        );
+
+        // 5. Admin invoice detail includes units_per_carton = 1 for clean print/table formatting
+        Auth::forgetGuards();
+        $this->withToken($adminToken)
+            ->getJson("/api/v1/admin/invoices/{$invoiceId}")
+            ->assertOk()
+            ->assertJsonPath('data.items.0.units_per_carton', 1)
+            ->assertJsonPath('data.items.0.cartons_qty', 2)
+            ->assertJsonPath('data.items.0.small_units_qty', 0);
+
+        // 6. Verify Distributor PWA views & SW contain carton-only guards and v15
+        $this->get('/app/pos')
+            ->assertOk()
+            ->assertSee('Number(product.units_per_carton) === 1', false);
+        $this->get('/app/custody')
+            ->assertOk()
+            ->assertSee('Number(line.units_per_carton) === 1', false);
+        $this->get('/app/inventory')
+            ->assertOk()
+            ->assertSee('isCartonOnlyStock(stock)', false);
+
+        $this->assertStringContainsString('jawas-distributor-pwa-v15', (string) file_get_contents(public_path('sw.js')));
+    }
+
     public function test_admin_shell_a4_print_12h_time_and_sw_version_render_cleanly(): void
     {
         $shellRes = $this->get('/admin')
             ->assertOk()
+            ->assertSee('assets/css/admin-overrides.css?v=10', false)
             ->assertSee('jawas-admin-print-root', false)
             ->assertSee('jawas-admin-app', false)
+            ->assertSee("activeTab === 'distributor-profile'", false)
+            ->assertSee('العودة إلى الموزعين', false)
+            ->assertSee('يُباع بالكرتون فقط (بدون تجزئة)', false)
+            ->assertSee('دورة رقم #', false)
+            ->assertSee('رقم الحساب #', false)
+            ->assertSee('في السيارة (الدورة مفتوحة)', false)
+            ->assertSee('كشف جرد ومراجعة دورة مفتوحة', false)
+            ->assertSee('formatRemainingStockAction', false)
+            ->assertSee('formatSmallUnitsCell', false)
             ->assertSee('openDistributorProfile', false)
             ->assertSee('triggerAdminPrint', false)
             ->assertSee('remaining_stock_action', false)
             ->assertSee('open_next_cycle_immediately', false)
+            ->assertDontSee('distributorProfileModalOpen', false)
+            ->assertDontSee('CYCLE #', false)
+            ->assertDontSee('ACC #', false)
             ->assertDontSee('(distributor_region)', false);
 
         $this->assertNotEmpty($shellRes->getContent());
@@ -495,7 +649,7 @@ class AdminPolishAndCarryoverTest extends TestCase
         $this->assertStringContainsString('fetchDistributorProfile', $apiJs);
 
         $swRes = $this->get('/admin/sw.js')->assertOk();
-        $this->assertStringContainsString('jawas-admin-pwa-v9', (string) $swRes->getContent());
+        $this->assertStringContainsString('jawas-admin-pwa-v10', (string) $swRes->getContent());
 
         $overridesCss = (string) file_get_contents(public_path('assets/css/admin-overrides.css'));
         $this->assertStringContainsString('#jawas-admin-print-root', $overridesCss);

@@ -363,12 +363,17 @@
 
                         <div class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums leading-tight truncate">
                             <span x-text="formatMoney(line.carton_price)"></span> ر.ي/<span x-text="line.large_unit_name"></span>
-                            •
-                            <span x-text="formatMoney(line.small_unit_price)"></span> ر.ي/<span x-text="line.small_unit_name"></span>
+                            <template x-if="Number(line.units_per_carton) > 1">
+                                <span>
+                                    •
+                                    <span x-text="formatMoney(line.small_unit_price)"></span> ر.ي/<span x-text="line.small_unit_name"></span>
+                                </span>
+                            </template>
+                            <span x-show="Number(line.units_per_carton) === 1" class="text-primary dark:text-dark-success-text font-bold"> • كرتون فقط</span>
                         </div>
 
-                        {{-- Two Distinct Tight Inputs: Large Unit (cartons_qty) + Small Unit (small_units_qty) --}}
-                        <div class="grid grid-cols-2 gap-2 pt-0.5">
+                        {{-- Quantity Inputs: Large Unit (always shown) + Small Unit (hidden when units_per_carton === 1) --}}
+                        <div class="grid gap-2 pt-0.5" :class="Number(line.units_per_carton) === 1 ? 'grid-cols-1' : 'grid-cols-2'">
                             <label class="jawas-custody-qty-box h-10 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2.5 flex items-center justify-between gap-1.5">
                                 <span class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" x-text="line.large_unit_name">
                                     كرتون
@@ -380,17 +385,21 @@
                                     min="0"
                                     step="1"
                                     enterkeyhint="next"
+                                    :enterkeyhint="Number(line.units_per_carton) === 1 ? 'done' : 'next'"
                                     x-model="line.cartons_qty"
                                     @focus="$event.target.select()"
                                     @input="sanitizeLineQty(line, 'cartons_qty', false)"
                                     @blur="sanitizeLineQty(line, 'cartons_qty', true)"
-                                    @keydown.enter.prevent="focusSmallUnitInput(line.product_id)"
+                                    @keydown.enter.prevent="Number(line.units_per_carton) === 1 ? handleSmallUnitEnter($event) : focusSmallUnitInput(line.product_id)"
                                     :disabled="submitting"
                                     class="w-16 h-8 bg-transparent text-center text-sm font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface focus:outline-none"
                                 >
                             </label>
 
-                            <label class="jawas-custody-qty-box h-10 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2.5 flex items-center justify-between gap-1.5">
+                            <label
+                                x-show="Number(line.units_per_carton) > 1"
+                                class="jawas-custody-qty-box h-10 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline px-2.5 flex items-center justify-between gap-1.5"
+                            >
                                 <span class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" x-text="line.small_unit_name">
                                     باكت
                                 </span>

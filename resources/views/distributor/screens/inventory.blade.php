@@ -126,7 +126,8 @@
 
                     <div class="flex items-center justify-between text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums pt-1 border-t border-light-outline-variant dark:border-dark-outline">
                         <span x-text="unitBreakdownLabel(stock)"></span>
-                        <span>إجمالي الوحدات الصغرى: <strong class="text-light-on-surface dark:text-dark-on-surface" x-text="stock.quantity_base_units"></strong></span>
+                        <span x-show="!isCartonOnlyStock(stock)">إجمالي الوحدات الصغرى: <strong class="text-light-on-surface dark:text-dark-on-surface" x-text="stock.quantity_base_units"></strong></span>
+                        <span x-show="isCartonOnlyStock(stock)" class="font-bold text-primary dark:text-dark-success-text">كرتون فقط</span>
                     </div>
                 </div>
             </template>

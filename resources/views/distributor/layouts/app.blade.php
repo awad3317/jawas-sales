@@ -46,7 +46,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=14">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=15">
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
@@ -1243,12 +1243,13 @@
                         return sections.join(' | ');
                     },
 
-                    formatReceiptItemBreakdown: function (cartons, smalls, largeName, smallName, cPrice, sPrice) {
+                    formatReceiptItemBreakdown: function (cartons, smalls, largeName, smallName, cPrice, sPrice, unitsPerCarton) {
+                        var upc = Math.max(1, Number(unitsPerCarton) || 12);
                         var parts = [];
                         if (cartons > 0) {
                             parts.push(cartons + ' ' + largeName + ' × ' + formatMoney(cPrice) + ' ر.ي');
                         }
-                        if (smalls > 0) {
+                        if (smalls > 0 && upc !== 1) {
                             parts.push(smalls + ' ' + smallName + ' × ' + formatMoney(sPrice) + ' ر.ي');
                         }
                         return parts.join(' + ');
@@ -1265,17 +1266,20 @@
 
                         var mappedItems = (invoiceData.items || []).map(function (item) {
                             var prod = self.productById(item.product_id);
-                            var upc = Math.max(1, Number(item.units_per_carton || (prod && prod.units_per_carton) || 12));
+                            var upc = Math.max(1, Number(item.units_per_carton != null ? item.units_per_carton : (prod && prod.units_per_carton != null ? prod.units_per_carton : 12)) || 12);
                             var largeName = item.large_unit_name || (prod && prod.large_unit_name) || 'كرتون';
                             var smallName = item.small_unit_name || (prod && prod.small_unit_name) || 'حبة';
 
                             var cartons = Number(item.cartons_qty) || 0;
-                            var smalls = Number(item.small_units_qty) || 0;
+                            var smalls = upc === 1 ? 0 : (Number(item.small_units_qty) || 0);
+                            if (upc === 1 && cartons === 0 && (Number(item.small_units_qty) || 0) > 0) {
+                                cartons = Number(item.small_units_qty) || 0;
+                            }
                             if (cartons === 0 && smalls === 0) {
                                 var baseUnits = Number(item.base_units_qty != null ? item.base_units_qty : item.base_units_deducted) || 0;
                                 if (baseUnits > 0) {
                                     cartons = Math.floor(baseUnits / upc);
-                                    smalls = baseUnits % upc;
+                                    smalls = upc === 1 ? 0 : (baseUnits % upc);
                                 }
                             }
 
@@ -1295,7 +1299,7 @@
                                         : (prod ? prod.small_unit_price : 0))
                             ) || 0;
 
-                            var breakdownText = self.formatReceiptItemBreakdown(cartons, smalls, largeName, smallName, cPrice, sPrice);
+                            var breakdownText = self.formatReceiptItemBreakdown(cartons, smalls, largeName, smallName, cPrice, sPrice, upc);
 
                             return {
                                 name: item.product_name || item.name || (prod && prod.name) || ('صنف #' + item.product_id),
@@ -2514,6 +2518,10 @@
                             if (!line) {
                                 return;
                             }
+                            if (Number(line.units_per_carton) === 1 && field === 'small_units_qty') {
+                                line.small_units_qty = 0;
+                                return;
+                            }
                             var raw = toWesternDigits(line[field]);
                             var digitsOnly = String(raw).replace(/[^0-9]/g, '');
                             if (digitsOnly === '') {
@@ -2526,7 +2534,7 @@
 
                         focusSmallUnitInput: function (productId) {
                             var el = document.getElementById('custody-small-unit-' + productId);
-                            if (el) {
+                            if (el && el.offsetParent !== null) {
                                 el.focus();
                                 if (typeof el.select === 'function') {
                                     el.select();
@@ -2545,14 +2553,14 @@
 
                         lineTotal: function (line) {
                             var cartons = Math.max(0, parseInt(line.cartons_qty, 10) || 0);
-                            var smallUnits = Math.max(0, parseInt(line.small_units_qty, 10) || 0);
+                            var smallUnits = Number(line.units_per_carton) === 1 ? 0 : Math.max(0, parseInt(line.small_units_qty, 10) || 0);
                             return Math.round(((cartons * line.carton_price) + (smallUnits * line.small_unit_price)) * 100) / 100;
                         },
 
                         get selectedLines() {
                             return this.lines.filter(function (line) {
                                 var cartons = Math.max(0, parseInt(line.cartons_qty, 10) || 0);
-                                var smallUnits = Math.max(0, parseInt(line.small_units_qty, 10) || 0);
+                                var smallUnits = Number(line.units_per_carton) === 1 ? 0 : Math.max(0, parseInt(line.small_units_qty, 10) || 0);
                                 return (cartons + smallUnits) >= 1;
                             });
                         },
@@ -2651,20 +2659,21 @@
                                 return {
                                     product_id: Number(line.product_id),
                                     cartons_qty: Math.max(0, parseInt(line.cartons_qty, 10) || 0),
-                                    small_units_qty: Math.max(0, parseInt(line.small_units_qty, 10) || 0)
+                                    small_units_qty: Number(line.units_per_carton) === 1 ? 0 : Math.max(0, parseInt(line.small_units_qty, 10) || 0)
                                 };
                             });
 
                             var displayItems = this.selectedLines.map(function (line, idx) {
                                 var cartons = Math.max(0, parseInt(line.cartons_qty, 10) || 0);
-                                var smallUnits = Math.max(0, parseInt(line.small_units_qty, 10) || 0);
                                 var upc = Math.max(1, Number(line.units_per_carton) || 1);
+                                var smallUnits = upc === 1 ? 0 : Math.max(0, parseInt(line.small_units_qty, 10) || 0);
                                 return {
                                     id: 'offline_citem_' + idx + '_' + line.product_id,
                                     product_id: Number(line.product_id),
                                     product_name: line.name,
                                     cartons_qty: cartons,
                                     small_units_qty: smallUnits,
+                                    units_per_carton: upc,
                                     units_per_carton_snapshot: upc,
                                     total_base_units: (cartons * upc) + smallUnits,
                                     line_total: self.lineTotal(line)
@@ -2787,13 +2796,14 @@
 
                         formatCustodyItemUnits: function (item) {
                             var prod = this.$store.ui.productById(item.product_id);
+                            var upc = Math.max(1, Number(item.units_per_carton != null ? item.units_per_carton : (item.units_per_carton_snapshot != null ? item.units_per_carton_snapshot : (prod && prod.units_per_carton != null ? prod.units_per_carton : 12))) || 12);
                             var largeName = (prod && prod.large_unit_name) || 'كرتون';
                             var smallName = (prod && prod.small_unit_name) || 'باكت';
                             var parts = [];
                             if (Number(item.cartons_qty) > 0) {
                                 parts.push(item.cartons_qty + ' ' + largeName);
                             }
-                            if (Number(item.small_units_qty) > 0) {
+                            if (Number(item.small_units_qty) > 0 && upc !== 1) {
                                 parts.push(item.small_units_qty + ' ' + smallName);
                             }
                             return parts.length > 0 ? parts.join(' و ') : ('0 ' + largeName);
@@ -2899,11 +2909,27 @@
                             return 'آجل';
                         },
 
+                        isCartonOnlyStock: function (stock) {
+                            if (!stock) {
+                                return false;
+                            }
+                            var prod = this.$store.ui.productById(stock.product_id);
+                            var upc = stock.units_per_carton != null
+                                ? Number(stock.units_per_carton)
+                                : (prod && prod.units_per_carton != null ? Number(prod.units_per_carton) : 12);
+                            return upc === 1;
+                        },
+
                         unitBreakdownLabel: function (stock) {
                             var prod = this.$store.ui.productById(stock.product_id);
                             var largeName = (prod && prod.large_unit_name) || 'كرتون';
                             var smallName = (prod && prod.small_unit_name) || 'باكت';
-                            return (Number(stock.cartons) || 0) + ' ' + largeName + ' • ' + (Number(stock.packets) || 0) + ' ' + smallName;
+                            var cartons = Number(stock.cartons) || 0;
+                            var packets = Number(stock.packets) || 0;
+                            if (this.isCartonOnlyStock(stock) || packets === 0) {
+                                return cartons + ' ' + largeName;
+                            }
+                            return cartons + ' ' + largeName + ' • ' + packets + ' ' + smallName;
                         },
 
                         formatDateLabel: formatReceiptDateTime,
@@ -3874,6 +3900,9 @@
                         },
 
                         smallUnitsQty: function (product) {
+                            if (!product || Number(product.units_per_carton) === 1) {
+                                return 0;
+                            }
                             return Math.max(0, parseInt(product.small_units_qty, 10) || 0);
                         },
 
@@ -3895,6 +3924,9 @@
                         },
 
                         canIncrementSmall: function (product) {
+                            if (!product || Number(product.units_per_carton) === 1) {
+                                return false;
+                            }
                             return (this.requestedBaseUnits(product) + 1) <= (Number(product.available_base_units) || 0);
                         },
 
@@ -3966,6 +3998,10 @@
                         },
 
                         incrementSmall: function (product) {
+                            if (Number(product.units_per_carton) === 1) {
+                                product.small_units_qty = 0;
+                                return;
+                            }
                             if (!this.canIncrementSmall(product)) {
                                 this.$store.ui.notify('الكمية المطلوبة تتجاوز مخزون السيارة المتاح (' + product.stock_badge + ')', 'warning');
                                 return;
@@ -3975,11 +4011,20 @@
                         },
 
                         decrementSmall: function (product) {
+                            if (Number(product.units_per_carton) === 1) {
+                                product.small_units_qty = 0;
+                                return;
+                            }
                             product.small_units_qty = Math.max(0, this.smallUnitsQty(product) - 1);
                             this.syncPaidWithMode();
                         },
 
                         onSmallInput: function (product) {
+                            if (Number(product.units_per_carton) === 1) {
+                                product.small_units_qty = 0;
+                                this.syncPaidWithMode();
+                                return;
+                            }
                             product.small_units_qty = Math.max(0, parseInt(toWesternDigits(product.small_units_qty), 10) || 0);
                             this.syncPaidWithMode();
                         },

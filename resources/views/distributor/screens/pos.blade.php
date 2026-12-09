@@ -239,9 +239,14 @@
                         <div class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5 tabular-nums truncate">
                             <span class="font-bold text-light-on-surface dark:text-dark-on-surface" x-text="formatMoney(effectiveCartonPrice(product))"></span>
                             /<span x-text="product.large_unit_name"></span>
-                            •
-                            <span class="font-bold text-light-on-surface dark:text-dark-on-surface" x-text="formatMoney(product.small_unit_price)"></span>
-                            /<span x-text="product.small_unit_name"></span>
+                            <template x-if="Number(product.units_per_carton) > 1">
+                                <span>
+                                    •
+                                    <span class="font-bold text-light-on-surface dark:text-dark-on-surface" x-text="formatMoney(product.small_unit_price)"></span>
+                                    /<span x-text="product.small_unit_name"></span>
+                                </span>
+                            </template>
+                            <span x-show="Number(product.units_per_carton) === 1" class="text-primary dark:text-dark-success-text font-bold"> • كرتون فقط</span>
                             <span x-show="product.sku" class="opacity-70"> • <span dir="ltr" x-text="product.sku"></span></span>
                         </div>
                     </div>
@@ -285,7 +290,7 @@
                     x-transition:enter-end="opacity-100"
                     class="px-3 pb-3 pt-2 border-t border-light-outline-variant/70 dark:border-dark-outline/70 bg-light-surface/60 dark:bg-dark-surface/40 space-y-2.5"
                 >
-                    <div class="grid grid-cols-2 gap-2.5 tabular-nums">
+                    <div class="grid gap-2.5 tabular-nums" :class="Number(product.units_per_carton) === 1 ? 'grid-cols-1' : 'grid-cols-2'">
                         {{-- Large Unit Stepper --}}
                         <div class="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-2 space-y-1.5">
                             <div class="flex items-center justify-between gap-1 text-[11px]">
@@ -332,8 +337,11 @@
                             </div>
                         </div>
 
-                        {{-- Small Unit Stepper --}}
-                        <div class="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-2 space-y-1.5">
+                        {{-- Small Unit Stepper (hidden when carton-only) --}}
+                        <div
+                            x-show="Number(product.units_per_carton) > 1"
+                            class="rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-2 space-y-1.5"
+                        >
                             <div class="flex items-center justify-between gap-1 text-[11px]">
                                 <span class="font-extrabold text-light-on-surface dark:text-dark-on-surface truncate" x-text="product.small_unit_name">باكت</span>
                                 <span class="font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
@@ -414,7 +422,8 @@
 
                     <div class="flex items-center justify-between pt-0.5 text-xs tabular-nums">
                         <div class="text-light-on-surface-variant dark:text-dark-on-surface-variant font-bold">
-                            <span>السعة: 1 <span x-text="product.large_unit_name"></span> = <span x-text="product.units_per_carton"></span> <span x-text="product.small_unit_name"></span></span>
+                            <span x-show="Number(product.units_per_carton) > 1">السعة: 1 <span x-text="product.large_unit_name"></span> = <span x-text="product.units_per_carton"></span> <span x-text="product.small_unit_name"></span></span>
+                            <span x-show="Number(product.units_per_carton) === 1">البيع بالوحدة الكبرى فقط (<span x-text="product.large_unit_name"></span>)</span>
                         </div>
 
                         <div class="flex items-center gap-2">

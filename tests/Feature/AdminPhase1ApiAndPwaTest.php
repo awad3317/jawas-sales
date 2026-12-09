@@ -585,7 +585,7 @@ class AdminPhase1ApiAndPwaTest extends TestCase
             ->assertSee('jawas-admin-offline.js', false)
             ->assertSee('jawas-admin-api.js', false)
             ->assertSee('assets/css/admin.css', false)
-            ->assertSee('assets/css/admin-overrides.css?v=9', false)
+            ->assertSee('assets/css/admin-overrides.css?v=10', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('ta-top-loader', false)
             ->assertSee('ta-sidebar', false)
@@ -663,7 +663,7 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         $this->assertStringContainsString('no-cache', (string) $swRes->headers->get('Cache-Control'));
 
         $swBody = (string) $swRes->getContent();
-        $this->assertStringContainsString('jawas-admin-pwa-v9', $swBody);
+        $this->assertStringContainsString('jawas-admin-pwa-v10', $swBody);
         $this->assertStringContainsString("key.startsWith('jawas-admin-pwa-')", $swBody);
         $this->assertStringNotContainsString('jawas-distributor-pwa-', $swBody);
 

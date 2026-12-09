@@ -157,10 +157,8 @@
                                     <div x-show="cycle.remaining_stock_action && cycle.remaining_stock_action !== 'none'" class="mt-0.5">
                                         <span
                                             class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-extrabold"
-                                            :class="cycle.remaining_stock_action === 'carry_over'
-                                                ? 'bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300'
-                                                : 'bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300'"
-                                            x-text="cycle.remaining_stock_action === 'carry_over' ? (cycle.carried_over_to_cycle_id ? ('مرحّل للدورة #' + cycle.carried_over_to_cycle_id) : 'مرحّل للدورة القادمة') : 'مرتجع للمستودع'"
+                                            :class="remainingStockBadgeClass(cycle)"
+                                            x-text="formatRemainingStockAction(cycle)"
                                         ></span>
                                     </div>
                                 </template>

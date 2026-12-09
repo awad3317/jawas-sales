@@ -278,22 +278,22 @@
             </div>
         </div>
 
-        {{-- Left Chart (4 cols): Customer Debt Distribution by Region Donut Chart --}}
+        {{-- Left Chart (4 cols): Top Indebted Stores Donut Chart --}}
         <div class="xl:col-span-4 rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between space-y-4">
             <div class="flex items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0] dark:border-[#2E3A47]">
                 <div>
-                    <h3 class="text-sm font-extrabold text-[#1C2434] dark:text-white">توزيع مديونيات البقالات حسب المنطقة</h3>
-                    <p class="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8] mt-0.5">نسبة المديونية القائمة في كل منطقة</p>
+                    <h3 class="text-sm font-extrabold text-[#1C2434] dark:text-white">أكثر البقالات مديونية</h3>
+                    <p class="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8] mt-0.5">أعلى البقالات رصيداً قائماً (عليه)</p>
                 </div>
                 <span class="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300 text-[10px] font-bold shrink-0">
                     عليه
                 </span>
             </div>
 
-            {{-- Pure SVG Donut Ring + Centered Total --}}
+            {{-- Pure SVG Donut Ring + Centered Total / Hovered Store --}}
             <div class="flex flex-col items-center justify-center py-1">
                 <div class="relative w-40 h-40 flex items-center justify-center">
-                    <svg viewBox="0 0 120 120" class="w-40 h-40 select-none" role="img" aria-label="توزيع مديونيات البقالات حسب المنطقة">
+                    <svg viewBox="0 0 120 120" class="w-40 h-40 select-none" role="img" aria-label="أكثر البقالات مديونية">
                         <circle
                             cx="60"
                             cy="60"
@@ -303,7 +303,7 @@
                             class="ta-donut-track"
                         />
                         <g transform="rotate(-90 60 60)">
-                            @for ($segIdx = 0; $segIdx < 12; $segIdx++)
+                            @for ($segIdx = 0; $segIdx < 6; $segIdx++)
                                 <circle
                                     x-show="donutSegments.length > {{ $segIdx }}"
                                     cx="60"
@@ -311,29 +311,29 @@
                                     r="42"
                                     fill="none"
                                     :stroke="donutSegments[{{ $segIdx }}] ? donutSegments[{{ $segIdx }}].color : 'transparent'"
-                                    :stroke-width="hoveredRegionIndex === {{ $segIdx }} ? 17 : 14"
+                                    :stroke-width="hoveredDebtIndex === {{ $segIdx }} ? 17 : 14"
                                     stroke-linecap="butt"
                                     :stroke-dasharray="donutSegments[{{ $segIdx }}] ? donutSegments[{{ $segIdx }}].dashArray : '0 264'"
                                     :stroke-dashoffset="donutSegments[{{ $segIdx }}] ? donutSegments[{{ $segIdx }}].dashOffset : '0'"
-                                    :opacity="hoveredRegionIndex === null || hoveredRegionIndex === {{ $segIdx }} ? '1' : '0.4'"
+                                    :opacity="hoveredDebtIndex === null || hoveredDebtIndex === {{ $segIdx }} ? '1' : '0.4'"
                                     class="ta-donut-segment cursor-pointer"
-                                    @mouseenter="hoveredRegionIndex = {{ $segIdx }}"
-                                    @mouseleave="hoveredRegionIndex = null"
-                                    @click="hoveredRegionIndex = (hoveredRegionIndex === {{ $segIdx }} ? null : {{ $segIdx }})"
+                                    @mouseenter="hoveredDebtIndex = {{ $segIdx }}"
+                                    @mouseleave="hoveredDebtIndex = null"
+                                    @click="hoveredDebtIndex = (hoveredDebtIndex === {{ $segIdx }} ? null : {{ $segIdx }})"
                                 />
                             @endfor
                         </g>
                     </svg>
 
                     <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-5 pointer-events-none">
-                        <template x-if="hoveredRegionSegment !== null">
+                        <template x-if="hoveredDebtSegment !== null">
                             <div class="space-y-0.5">
-                                <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8] truncate max-w-[92px]" x-text="hoveredRegionSegment.region_name"></div>
-                                <div class="text-sm font-extrabold text-[#1C2434] dark:text-white tabular-nums leading-tight" x-text="formatMoney(hoveredRegionSegment.total_debt_yer)"></div>
-                                <div class="text-[10px] font-bold text-[#10B981] tabular-nums" x-text="hoveredRegionSegment.percentage + '%'"></div>
+                                <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8] truncate max-w-[92px]" x-text="hoveredDebtSegment.customer_name"></div>
+                                <div class="text-sm font-extrabold text-[#1C2434] dark:text-white tabular-nums leading-tight" x-text="formatMoney(hoveredDebtSegment.current_balance)"></div>
+                                <div class="text-[10px] font-bold tabular-nums" :style="'color:' + hoveredDebtSegment.color" x-text="hoveredDebtSegment.percentage + '% • ر.ي'"></div>
                             </div>
                         </template>
-                        <template x-if="hoveredRegionSegment === null">
+                        <template x-if="hoveredDebtSegment === null">
                             <div class="space-y-0.5">
                                 <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي الديون</div>
                                 <div class="text-sm font-extrabold text-[#1C2434] dark:text-white tabular-nums leading-tight" x-text="formatMoney(kpis.total_customer_debt_yer)">0</div>
@@ -344,28 +344,42 @@
                 </div>
             </div>
 
-            {{-- Region Breakdown Legend --}}
+            {{-- Ranked Top Indebted Stores Legend --}}
             <div x-show="donutSegments.length === 0" class="py-3 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
                 لا توجد مديونيات قائمة على البقالات حالياً
             </div>
 
-            <div x-show="donutSegments.length > 0" class="space-y-2 max-h-44 overflow-y-auto pr-0.5">
-                <template x-for="(seg, idx) in donutSegments" :key="seg.region_id">
+            <div x-show="donutSegments.length > 0" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+                <template x-for="(seg, idx) in donutSegments" :key="seg.key">
                     <div
                         class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-xs transition cursor-pointer"
-                        :class="hoveredRegionIndex === idx ? 'bg-[#EFF4FB] dark:bg-[#313D4A]' : 'hover:bg-[#F7F9FC] dark:hover:bg-[#1A222C]'"
-                        @mouseenter="hoveredRegionIndex = idx"
-                        @mouseleave="hoveredRegionIndex = null"
-                        @click="hoveredRegionIndex = (hoveredRegionIndex === idx ? null : idx)"
+                        :class="hoveredDebtIndex === idx
+                            ? 'bg-[#EFF4FB] dark:bg-[#313D4A]'
+                            : (seg.is_other ? 'border-t border-[#E2E8F0]/70 dark:border-[#2E3A47] pt-2 mt-1 hover:bg-[#F7F9FC] dark:hover:bg-[#1A222C]' : 'hover:bg-[#F7F9FC] dark:hover:bg-[#1A222C]')"
+                        @mouseenter="hoveredDebtIndex = idx"
+                        @mouseleave="hoveredDebtIndex = null"
+                        @click="hoveredDebtIndex = (hoveredDebtIndex === idx ? null : idx)"
                     >
-                        <div class="flex items-center gap-2 min-w-0">
+                        <div class="flex items-center gap-1.5 min-w-0">
                             <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="'background-color:' + seg.color"></span>
-                            <span class="font-bold text-[#1C2434] dark:text-white truncate" x-text="seg.region_name"></span>
-                            <span class="text-[10px] text-[#64748B] dark:text-[#94A3B8] shrink-0 tabular-nums">(<span x-text="seg.customers_with_debt_count"></span>)</span>
+                            <span
+                                class="truncate"
+                                :class="seg.is_other ? 'font-semibold text-[#64748B] dark:text-[#94A3B8]' : 'font-bold text-[#1C2434] dark:text-white'"
+                                x-text="seg.customer_name"
+                            ></span>
+                            <span
+                                x-show="!seg.is_other && seg.region_name"
+                                class="px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#313D4A] text-[10px] font-semibold text-[#64748B] dark:text-[#94A3B8] shrink-0"
+                                x-text="seg.region_name"
+                            ></span>
                         </div>
                         <div class="flex items-center gap-2 shrink-0 tabular-nums">
                             <span class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="seg.percentage + '%'"></span>
-                            <span class="font-extrabold text-[#1C2434] dark:text-slate-100" x-text="formatMoney(seg.total_debt_yer) + ' ر.ي'"></span>
+                            <span
+                                class="font-extrabold"
+                                :class="seg.is_other ? 'text-[#64748B] dark:text-slate-300' : 'text-[#1C2434] dark:text-slate-100'"
+                                x-text="formatMoney(seg.current_balance) + ' ر.ي'"
+                            ></span>
                         </div>
                     </div>
                 </template>

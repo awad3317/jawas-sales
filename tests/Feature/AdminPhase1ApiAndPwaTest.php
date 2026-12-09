@@ -113,6 +113,8 @@ class AdminPhase1ApiAndPwaTest extends TestCase
                     'charts' => [
                         'sales_vs_collections_7d',
                         'debt_by_region',
+                        'top_debt_customers',
+                        'other_debt_summary' => ['customers_count', 'total_debt_yer', 'percentage'],
                     ],
                     'longest_open_cycles',
                     'regions' => [
@@ -241,6 +243,23 @@ class AdminPhase1ApiAndPwaTest extends TestCase
             ->where('status', 'open')
             ->update(['opened_at' => $nowAden->copy()->subDays(2)->subHours(1)]);
 
+        // Seed additional active customers with balances to guarantee >5 indebted stores for top 5 + "other_debt_summary" verification
+        foreach ([95000.00, 82000.00, 18000.00, 12000.00, 7500.00] as $idx => $balance) {
+            Customer::query()->create([
+                'client_uuid' => (string) Str::uuid(),
+                'name' => 'بقالة اختبار المديونية '.($idx + 1),
+                'phone' => '96777999000'.($idx + 1),
+                'region_id' => $region->id,
+                'address' => 'شارع الاختبار',
+                'created_by' => $distributor2->id,
+                'credit_limit' => '200000.00',
+                'current_balance' => number_format($balance, 2, '.', ''),
+                'is_active' => true,
+                'device_created_at' => $nowAden,
+                'synced_at' => $nowAden,
+            ]);
+        }
+
         $res = $this->withToken($token)
             ->getJson('/api/v1/admin/bootstrap')
             ->assertOk()
@@ -270,6 +289,31 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         }
         $pctSum = array_sum(array_column($debtByRegion, 'percentage'));
         $this->assertEqualsWithDelta(100.0, $pctSum, 0.5);
+
+        // 2b. Top 5 indebted customers sorted DESC + other_debt_summary reconciling with total debt
+        $topDebtCustomers = $res->json('data.charts.top_debt_customers');
+        $otherSummary = $res->json('data.charts.other_debt_summary');
+        $this->assertCount(5, $topDebtCustomers);
+        $this->assertSame('بقالة اختبار المديونية 1', $topDebtCustomers[0]['customer_name']);
+        $this->assertEquals(95000.0, (float) $topDebtCustomers[0]['current_balance']);
+        $this->assertSame($region->name, $topDebtCustomers[0]['region_name']);
+        $this->assertArrayHasKey('phone', $topDebtCustomers[0]);
+        $this->assertArrayHasKey('percentage', $topDebtCustomers[0]);
+
+        for ($i = 0; $i < count($topDebtCustomers) - 1; $i++) {
+            $this->assertGreaterThanOrEqual(
+                $topDebtCustomers[$i + 1]['current_balance'],
+                $topDebtCustomers[$i]['current_balance']
+            );
+        }
+
+        $this->assertGreaterThan(0, (int) ($otherSummary['customers_count'] ?? 0));
+        $this->assertGreaterThan(0.0, (float) ($otherSummary['total_debt_yer'] ?? 0));
+        $this->assertGreaterThan(0.0, (float) ($otherSummary['percentage'] ?? 0));
+
+        $topSum = array_sum(array_column($topDebtCustomers, 'current_balance'));
+        $totalKpiDebt = (float) $res->json('data.kpis.total_customer_debt_yer');
+        $this->assertEqualsWithDelta($totalKpiDebt, $topSum + (float) $otherSummary['total_debt_yer'], 0.05);
 
         // 3. Longest open cycles sorted oldest opened_at ASC (danger >= 5d first, warning >= 2d second)
         $openCycles = $res->json('data.longest_open_cycles');
@@ -500,14 +544,15 @@ class AdminPhase1ApiAndPwaTest extends TestCase
             ->assertSee('jawas-admin-offline.js', false)
             ->assertSee('jawas-admin-api.js', false)
             ->assertSee('assets/css/admin.css', false)
-            ->assertSee('assets/css/admin-overrides.css?v=3', false)
+            ->assertSee('assets/css/admin-overrides.css?v=4', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('ta-top-loader', false)
             ->assertSee('ta-sidebar', false)
             ->assertSee('xl:grid-cols-4', false)
             ->assertSee('دورات التصفية المفتوحة', false)
             ->assertSee('حركة المبيعات مقابل التحصيلات (آخر 7 أيام)', false)
-            ->assertSee('توزيع مديونيات البقالات حسب المنطقة', false)
+            ->assertSee('أكثر البقالات مديونية', false)
+            ->assertSee('أعلى البقالات رصيداً قائماً (عليه)', false)
             ->assertSee('أطول دورات التصفية المفتوحة (موزعون بانتظار التصفية)', false)
             ->assertSee('ملف الموزع', false)
             ->assertSee('notificationsOpen', false)
@@ -559,7 +604,7 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         $this->assertStringContainsString('no-cache', (string) $swRes->headers->get('Cache-Control'));
 
         $swBody = (string) $swRes->getContent();
-        $this->assertStringContainsString('jawas-admin-pwa-v3', $swBody);
+        $this->assertStringContainsString('jawas-admin-pwa-v4', $swBody);
         $this->assertStringContainsString("key.startsWith('jawas-admin-pwa-')", $swBody);
         $this->assertStringNotContainsString('jawas-distributor-pwa-', $swBody);
 
@@ -567,6 +612,8 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         $adminOfflineJs = (string) file_get_contents(public_path('js/jawas-admin-offline.js'));
         $this->assertStringContainsString('jawas_admin_db_v1', $adminOfflineJs);
         $this->assertStringContainsString('sales_vs_collections_7d', $adminOfflineJs);
+        $this->assertStringContainsString('top_debt_customers', $adminOfflineJs);
+        $this->assertStringContainsString('other_debt_summary', $adminOfflineJs);
         $this->assertStringContainsString('longest_open_cycles', $adminOfflineJs);
     }
 }

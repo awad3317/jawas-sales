@@ -94,6 +94,7 @@ class AdminBootstrapService
 
         $salesVsCollections7d = $this->buildSevenDaySalesVsCollections($now);
         $debtByRegion = $this->buildDebtByRegion($regions);
+        $topDebtBreakdown = $this->buildTopDebtCustomers($totalCustomerDebt);
         $longestOpenCycles = $this->buildLongestOpenCycles($now, $regions);
 
         return [
@@ -116,6 +117,8 @@ class AdminBootstrapService
             'charts' => [
                 'sales_vs_collections_7d' => $salesVsCollections7d,
                 'debt_by_region' => $debtByRegion,
+                'top_debt_customers' => $topDebtBreakdown['top_debt_customers'],
+                'other_debt_summary' => $topDebtBreakdown['other_debt_summary'],
             ],
             'longest_open_cycles' => $longestOpenCycles,
             'regions' => AdminRegionResource::collection($regions)->resolve(),
@@ -245,6 +248,69 @@ class AdminBootstrapService
 
             return $item;
         }, $prepared);
+    }
+
+    /**
+     * Load the top 5 most indebted active stores plus aggregated summary of remaining stores.
+     *
+     * @return array{
+     *     top_debt_customers: list<array<string, mixed>>,
+     *     other_debt_summary: array{customers_count: int, total_debt_yer: float, percentage: float}
+     * }
+     */
+    protected function buildTopDebtCustomers(float $totalCustomerDebt): array
+    {
+        $topFive = Customer::query()
+            ->with('region:id,name')
+            ->where('is_active', true)
+            ->where('current_balance', '>', 0)
+            ->orderByDesc('current_balance')
+            ->orderBy('id')
+            ->limit(5)
+            ->get(['id', 'name', 'phone', 'region_id', 'current_balance']);
+
+        $topDebtCustomers = $topFive->map(static function (Customer $customer) use ($totalCustomerDebt): array {
+            $balance = round((float) $customer->current_balance, 2);
+
+            return [
+                'customer_id' => (int) $customer->id,
+                'customer_name' => (string) $customer->name,
+                'phone' => Customer::formatLocalPhone($customer->phone),
+                'region_id' => $customer->region_id !== null ? (int) $customer->region_id : null,
+                'region_name' => $customer->region?->name ?? 'غير محددة',
+                'current_balance' => $balance,
+                'percentage' => $totalCustomerDebt > 0
+                    ? round(($balance / $totalCustomerDebt) * 100, 1)
+                    : 0.0,
+            ];
+        })->values()->all();
+
+        $topIds = $topFive->pluck('id')->all();
+        $otherCustomersCount = 0;
+        $otherDebtYer = 0.0;
+
+        if (count($topIds) === 5) {
+            $otherAgg = Customer::query()
+                ->selectRaw('COUNT(*) as cnt, SUM(current_balance) as total_debt')
+                ->where('is_active', true)
+                ->where('current_balance', '>', 0)
+                ->whereNotIn('id', $topIds)
+                ->first();
+
+            $otherCustomersCount = (int) ($otherAgg?->cnt ?? 0);
+            $otherDebtYer = round((float) ($otherAgg?->total_debt ?? 0.0), 2);
+        }
+
+        return [
+            'top_debt_customers' => $topDebtCustomers,
+            'other_debt_summary' => [
+                'customers_count' => $otherCustomersCount,
+                'total_debt_yer' => $otherDebtYer,
+                'percentage' => $totalCustomerDebt > 0 && $otherDebtYer > 0
+                    ? round(($otherDebtYer / $totalCustomerDebt) * 100, 1)
+                    : 0.0,
+            ],
+        ];
     }
 
     /**

@@ -39,7 +39,7 @@
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=3">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=4">
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
@@ -872,10 +872,15 @@
                 loadingBootstrap: false,
                 syncedAt: '',
                 kpis: {},
-                charts: { sales_vs_collections_7d: [], debt_by_region: [] },
+                charts: {
+                    sales_vs_collections_7d: [],
+                    debt_by_region: [],
+                    top_debt_customers: [],
+                    other_debt_summary: { customers_count: 0, total_debt_yer: 0, percentage: 0 }
+                },
                 longestOpenCycles: [],
                 hoveredDayIndex: null,
-                hoveredRegionIndex: null,
+                hoveredDebtIndex: null,
                 regions: [],
                 distributors: [],
                 recentActivity: [],
@@ -1068,9 +1073,18 @@
                     this.syncedAt = snap.synced_at || '';
                     this.kpis = snap.kpis || {};
                     var chartsObj = snap.charts && typeof snap.charts === 'object' ? snap.charts : {};
+                    var otherSummaryObj = chartsObj.other_debt_summary && typeof chartsObj.other_debt_summary === 'object'
+                        ? chartsObj.other_debt_summary
+                        : {};
                     this.charts = {
                         sales_vs_collections_7d: Array.isArray(chartsObj.sales_vs_collections_7d) ? chartsObj.sales_vs_collections_7d : [],
-                        debt_by_region: Array.isArray(chartsObj.debt_by_region) ? chartsObj.debt_by_region : []
+                        debt_by_region: Array.isArray(chartsObj.debt_by_region) ? chartsObj.debt_by_region : [],
+                        top_debt_customers: Array.isArray(chartsObj.top_debt_customers) ? chartsObj.top_debt_customers : [],
+                        other_debt_summary: {
+                            customers_count: Number(otherSummaryObj.customers_count) || 0,
+                            total_debt_yer: Number(otherSummaryObj.total_debt_yer) || 0,
+                            percentage: Number(otherSummaryObj.percentage) || 0
+                        }
                     };
                     this.longestOpenCycles = Array.isArray(snap.longest_open_cycles) ? snap.longest_open_cycles : [];
                     this.regions = Array.isArray(snap.regions) ? snap.regions : [];
@@ -1714,40 +1728,29 @@
                 },
 
                 get donutSegments() {
-                    var rawItems = (this.charts && Array.isArray(this.charts.debt_by_region))
-                        ? this.charts.debt_by_region
+                    var topItems = (this.charts && Array.isArray(this.charts.top_debt_customers))
+                        ? this.charts.top_debt_customers.slice(0, 5)
                         : [];
-                    var items = rawItems.slice(0, 11);
-                    if (rawItems.length > 11) {
-                        var otherDebt = 0;
-                        var otherCustomers = 0;
-                        var otherPct = 0;
-                        for (var k = 11; k < rawItems.length; k++) {
-                            otherDebt += Number(rawItems[k].total_debt_yer) || 0;
-                            otherCustomers += Number(rawItems[k].customers_with_debt_count) || 0;
-                            otherPct += Number(rawItems[k].percentage) || 0;
-                        }
-                        items.push({
-                            region_id: 'others',
-                            region_name: 'مناطق أخرى',
-                            total_debt_yer: otherDebt,
-                            customers_with_debt_count: otherCustomers,
-                            percentage: Math.round(otherPct * 10) / 10
-                        });
-                    }
-                    var palette = ['#10B981', '#3C50E0', '#F59E0B', '#E11D48', '#8B5CF6', '#06B6D4', '#EC4899', '#64748B', '#14B8A6', '#F97316', '#6366F1', '#84CC16'];
+                    var otherSummary = (this.charts && this.charts.other_debt_summary && typeof this.charts.other_debt_summary === 'object')
+                        ? this.charts.other_debt_summary
+                        : { customers_count: 0, total_debt_yer: 0, percentage: 0 };
+
+                    var palette = ['#F43F5E', '#3C50E0', '#10B981', '#F59E0B', '#8B5CF6'];
                     var circumference = 2 * Math.PI * 42;
                     var offsetAccum = 0;
                     var result = [];
-                    for (var i = 0; i < items.length; i++) {
-                        var item = items[i];
+
+                    for (var i = 0; i < topItems.length; i++) {
+                        var item = topItems[i];
                         var pct = Math.max(0, Number(item.percentage) || 0);
                         var segLen = (pct / 100) * circumference;
                         result.push({
-                            region_id: item.region_id,
-                            region_name: item.region_name,
-                            total_debt_yer: Number(item.total_debt_yer) || 0,
-                            customers_with_debt_count: Number(item.customers_with_debt_count) || 0,
+                            key: 'customer-' + item.customer_id,
+                            is_other: false,
+                            customer_id: item.customer_id,
+                            customer_name: item.customer_name,
+                            region_name: item.region_name || '',
+                            current_balance: Number(item.current_balance) || 0,
                             percentage: pct,
                             color: palette[i % palette.length],
                             dashArray: segLen.toFixed(2) + ' ' + circumference.toFixed(2),
@@ -1755,14 +1758,36 @@
                         });
                         offsetAccum += segLen;
                     }
+
+                    var otherDebt = Number(otherSummary.total_debt_yer) || 0;
+                    var otherCount = Number(otherSummary.customers_count) || 0;
+                    if (otherDebt > 0 && otherCount > 0) {
+                        var otherPct = Math.max(0, Number(otherSummary.percentage) || 0);
+                        var remainingLen = Math.max(0, circumference - offsetAccum);
+                        var otherLen = remainingLen > 0 ? remainingLen : (otherPct / 100) * circumference;
+                        result.push({
+                            key: 'other-customers',
+                            is_other: true,
+                            customer_id: null,
+                            customer_name: 'بقالات أخرى (' + otherCount + ')',
+                            region_name: '',
+                            customers_count: otherCount,
+                            current_balance: otherDebt,
+                            percentage: otherPct,
+                            color: '#64748B',
+                            dashArray: otherLen.toFixed(2) + ' ' + circumference.toFixed(2),
+                            dashOffset: (-offsetAccum).toFixed(2)
+                        });
+                    }
+
                     return result;
                 },
 
-                get hoveredRegionSegment() {
-                    if (this.hoveredRegionIndex === null || this.hoveredRegionIndex === undefined) {
+                get hoveredDebtSegment() {
+                    if (this.hoveredDebtIndex === null || this.hoveredDebtIndex === undefined) {
                         return null;
                     }
-                    return this.donutSegments[this.hoveredRegionIndex] || null;
+                    return this.donutSegments[this.hoveredDebtIndex] || null;
                 },
 
                 formatCompactAmount: function (val) {

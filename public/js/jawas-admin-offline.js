@@ -90,11 +90,18 @@
             return null;
         }
         var charts = snapshot.charts && typeof snapshot.charts === 'object' ? snapshot.charts : {};
+        var otherSummary = charts.other_debt_summary && typeof charts.other_debt_summary === 'object' ? charts.other_debt_summary : {};
         return Object.assign({}, snapshot, {
             kpis: snapshot.kpis || {},
             charts: {
                 sales_vs_collections_7d: Array.isArray(charts.sales_vs_collections_7d) ? charts.sales_vs_collections_7d : [],
-                debt_by_region: Array.isArray(charts.debt_by_region) ? charts.debt_by_region : []
+                debt_by_region: Array.isArray(charts.debt_by_region) ? charts.debt_by_region : [],
+                top_debt_customers: Array.isArray(charts.top_debt_customers) ? charts.top_debt_customers : [],
+                other_debt_summary: {
+                    customers_count: Number(otherSummary.customers_count) || 0,
+                    total_debt_yer: Number(otherSummary.total_debt_yer) || 0,
+                    percentage: Number(otherSummary.percentage) || 0
+                }
             },
             longest_open_cycles: Array.isArray(snapshot.longest_open_cycles) ? snapshot.longest_open_cycles : [],
             regions: Array.isArray(snapshot.regions) ? snapshot.regions : [],

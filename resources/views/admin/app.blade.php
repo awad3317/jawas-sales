@@ -39,7 +39,7 @@
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=7">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=8">
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
@@ -51,7 +51,7 @@
     class="min-h-screen flex flex-col"
 >
     {{-- Sleek 2px Top Sync/Bootstrap Progress Bar --}}
-    <div x-cloak x-show="loadingBootstrap || syncing" class="ta-top-loader" aria-hidden="true"></div>
+    <div x-cloak x-show="loadingBootstrap || syncing || isRefreshing" class="ta-top-loader" aria-hidden="true"></div>
 
     {{-- Toast Notification --}}
     <div
@@ -129,7 +129,7 @@
                 <div class="space-y-1">
                     <button
                         type="button"
-                        @click="activeTab = 'dashboard'; sidebarOpen = false"
+                        @click="selectTab('dashboard')"
                         title="الرئيسية والمؤشرات"
                         class="ta-nav-item w-full px-3.5 py-2.5 rounded-lg text-[13px] font-bold flex items-center justify-between gap-2.5"
                         :class="activeTab === 'dashboard' ? 'ta-nav-active' : ''"
@@ -147,7 +147,7 @@
 
                     <button
                         type="button"
-                        @click="activeTab = 'cycles'; sidebarOpen = false"
+                        @click="selectTab('cycles')"
                         title="الدورات والعُهد"
                         class="ta-nav-item w-full px-3.5 py-2.5 rounded-lg text-[13px] font-bold flex items-center justify-between gap-2.5"
                         :class="activeTab === 'cycles' ? 'ta-nav-active' : ''"
@@ -168,7 +168,7 @@
 
                     <button
                         type="button"
-                        @click="openTransactionsTab(); sidebarOpen = false"
+                        @click="selectTab('transactions')"
                         title="الفواتير وسندات القبض"
                         class="ta-nav-item w-full px-3.5 py-2.5 rounded-lg text-[13px] font-bold flex items-center justify-between gap-2.5"
                         :class="activeTab === 'transactions' ? 'ta-nav-active' : ''"
@@ -183,7 +183,7 @@
 
                     <button
                         type="button"
-                        @click="activeTab = 'customers'; sidebarOpen = false"
+                        @click="selectTab('customers')"
                         title="البقالات والمديونيات"
                         class="ta-nav-item w-full px-3.5 py-2.5 rounded-lg text-[13px] font-bold flex items-center justify-between gap-2.5"
                         :class="activeTab === 'customers' ? 'ta-nav-active' : ''"
@@ -211,7 +211,7 @@
                 <div class="space-y-1">
                     <button
                         type="button"
-                        @click="activeTab = 'distributors'; sidebarOpen = false"
+                        @click="selectTab('distributors')"
                         title="الموزعون الميدانيون"
                         class="ta-nav-item w-full px-3.5 py-2.5 rounded-lg text-[13px] font-bold flex items-center justify-between gap-2.5"
                         :class="activeTab === 'distributors' ? 'ta-nav-active' : ''"
@@ -233,7 +233,7 @@
 
                     <button
                         type="button"
-                        @click="activeTab = 'regions'; sidebarOpen = false"
+                        @click="selectTab('regions')"
                         title="المناطق وخطوط السير"
                         class="ta-nav-item w-full px-3.5 py-2.5 rounded-lg text-[13px] font-bold flex items-center justify-between gap-2.5"
                         :class="activeTab === 'regions' ? 'ta-nav-active' : ''"
@@ -254,7 +254,7 @@
 
                     <button
                         type="button"
-                        @click="activeTab = 'products'; sidebarOpen = false"
+                        @click="selectTab('products')"
                         title="المنتجات والأسعار"
                         class="ta-nav-item w-full px-3.5 py-2.5 rounded-lg text-[13px] font-bold flex items-center justify-between gap-2.5"
                         :class="activeTab === 'products' ? 'ta-nav-active' : ''"
@@ -275,7 +275,7 @@
 
                     <button
                         type="button"
-                        @click="activeTab = 'currencies'; sidebarOpen = false"
+                        @click="selectTab('currencies')"
                         title="العملات وأسعار الصرف"
                         class="ta-nav-item w-full px-3.5 py-2.5 rounded-lg text-[13px] font-bold flex items-center justify-between gap-2.5"
                         :class="activeTab === 'currencies' ? 'ta-nav-active' : ''"
@@ -296,7 +296,7 @@
 
                     <button
                         type="button"
-                        @click="openAuditLogsTab(); sidebarOpen = false"
+                        @click="selectTab('auditLogs')"
                         title="سجل التدقيق والتنبيهات"
                         class="ta-nav-item w-full px-3.5 py-2.5 rounded-lg text-[13px] font-bold flex items-center justify-between gap-2.5"
                         :class="activeTab === 'auditLogs' ? 'ta-nav-active' : ''"
@@ -668,7 +668,7 @@
             <nav class="lg:hidden admin-safe-bottom-nav fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-[#24303F] border-t border-[#E2E8F0] dark:border-[#2E3A47] grid grid-cols-5 shadow-2xl">
                 <button
                     type="button"
-                    @click="activeTab = 'dashboard'"
+                    @click="selectTab('dashboard')"
                     class="relative py-2 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition"
                     :class="activeTab === 'dashboard' ? 'text-[#059669] dark:text-[#10B981]' : 'text-[#64748B] dark:text-[#94A3B8]'"
                 >
@@ -684,7 +684,7 @@
 
                 <button
                     type="button"
-                    @click="activeTab = 'cycles'"
+                    @click="selectTab('cycles')"
                     class="relative py-2 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition"
                     :class="activeTab === 'cycles' ? 'text-[#059669] dark:text-[#10B981]' : 'text-[#64748B] dark:text-[#94A3B8]'"
                 >
@@ -697,7 +697,7 @@
 
                 <button
                     type="button"
-                    @click="openTransactionsTab()"
+                    @click="selectTab('transactions')"
                     class="relative py-2 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition"
                     :class="activeTab === 'transactions' ? 'text-[#059669] dark:text-[#10B981]' : 'text-[#64748B] dark:text-[#94A3B8]'"
                 >
@@ -710,7 +710,7 @@
 
                 <button
                     type="button"
-                    @click="activeTab = 'customers'"
+                    @click="selectTab('customers')"
                     class="relative py-2 flex flex-col items-center justify-center gap-1 text-[10.5px] font-bold transition"
                     :class="activeTab === 'customers' ? 'text-[#059669] dark:text-[#10B981]' : 'text-[#64748B] dark:text-[#94A3B8]'"
                 >
@@ -2451,6 +2451,9 @@
                 outboxItems: [],
                 syncing: false,
                 outboxModalOpen: false,
+                isRefreshing: false,
+                lastAutoRefreshAt: 0,
+                lastAutoRefreshedTab: 'dashboard',
 
                 regionSearch: '',
                 regionFilter: 'all',
@@ -2481,6 +2484,17 @@
                     });
                     window.addEventListener('offline', function () {
                         self.isOnline = false;
+                    });
+
+                    document.addEventListener('visibilitychange', function () {
+                        if (document.visibilityState === 'visible') {
+                            self.isOnline = typeof navigator !== 'undefined' ? navigator.onLine !== false : true;
+                            self.refreshOnNavigation(self.activeTab, { source: 'focus' });
+                        }
+                    });
+                    window.addEventListener('focus', function () {
+                        self.isOnline = typeof navigator !== 'undefined' ? navigator.onLine !== false : true;
+                        self.refreshOnNavigation(self.activeTab, { source: 'focus' });
                     });
 
                     window.addEventListener('beforeinstallprompt', function (e) {
@@ -2639,6 +2653,7 @@
                     this.notificationsOpen = true;
                     this.profileMenuOpen = false;
                     this.markAllInvoicesAsRead(false);
+                    this.refreshOnNavigation(this.activeTab, { source: 'bell' });
                 },
 
                 closeNotificationBell: function () {
@@ -2709,7 +2724,7 @@
                     }
                     if (this.activeTab === 'dashboard') {
                         this.distributorSearch = q;
-                        this.activeTab = 'distributors';
+                        this.selectTab('distributors');
                     }
                 },
 
@@ -2777,16 +2792,31 @@
                             percentage: Number(otherSummaryObj.percentage) || 0
                         }
                     };
+                    var mergePendingOfflineItems = function (serverList, currentList) {
+                        var serverRows = Array.isArray(serverList) ? serverList : [];
+                        var outboxSet = {};
+                        (Array.isArray(self.outboxItems) ? self.outboxItems : []).forEach(function (item) {
+                            if (item && item.client_uuid) {
+                                outboxSet['offline_' + item.client_uuid] = true;
+                            }
+                        });
+                        var preserved = (Array.isArray(currentList) ? currentList : []).filter(function (row) {
+                            return row && row.pending_sync && typeof row.id === 'string' && outboxSet[row.id];
+                        });
+                        return preserved.concat(serverRows);
+                    };
+
+                    var self = this;
                     this.longestOpenCycles = Array.isArray(snap.longest_open_cycles) ? snap.longest_open_cycles : [];
                     this.recentInvoices = Array.isArray(snap.recent_invoices) ? snap.recent_invoices : [];
                     this.recentPayments = Array.isArray(snap.recent_payments) ? snap.recent_payments : [];
                     this.categories = Array.isArray(snap.categories) ? snap.categories : [];
-                    this.customers = Array.isArray(snap.customers) ? snap.customers : [];
-                    this.products = Array.isArray(snap.products) ? snap.products : [];
+                    this.customers = mergePendingOfflineItems(snap.customers, this.customers);
+                    this.products = mergePendingOfflineItems(snap.products, this.products);
                     this.currencies = Array.isArray(snap.currencies) ? snap.currencies : [];
-                    this.settlementCycles = Array.isArray(snap.settlement_cycles) ? snap.settlement_cycles : [];
-                    this.regions = Array.isArray(snap.regions) ? snap.regions : [];
-                    this.distributors = Array.isArray(snap.distributors) ? snap.distributors : [];
+                    this.settlementCycles = mergePendingOfflineItems(snap.settlement_cycles, this.settlementCycles);
+                    this.regions = mergePendingOfflineItems(snap.regions, this.regions);
+                    this.distributors = mergePendingOfflineItems(snap.distributors, this.distributors);
                     this.recentActivity = Array.isArray(snap.recent_activity) ? snap.recent_activity : [];
                     this.auditLogs = Array.isArray(snap.audit_logs) ? snap.audit_logs : [];
                 },
@@ -2813,22 +2843,152 @@
                     return window.JawasAdminOffline.saveSnapshot(snap);
                 },
 
-                refreshBootstrap: function (showToast) {
+                selectTab: function (tab) {
+                    if (!tab) {
+                        return Promise.resolve();
+                    }
+                    this.activeTab = tab;
+                    this.sidebarOpen = false;
+                    return this.refreshOnNavigation(tab, { source: 'tab' });
+                },
+
+                switchCycleFilter: function (filter) {
+                    this.cycleFilter = filter || 'open';
+                    return this.refreshOnNavigation('cycles', { source: 'filter' });
+                },
+
+                refreshOnNavigation: function (targetTab, options) {
                     var self = this;
+                    var opts = (typeof options === 'object' && options !== null) ? options : {};
+                    var tab = targetTab || this.activeTab || 'dashboard';
+                    var source = opts.source || 'tab';
+
+                    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                        this.isOnline = false;
+                        return Promise.resolve();
+                    }
+
+                    if (!this.authenticated || !this.isOnline || !window.JawasAdminApi || !window.JawasAdminApi.getToken()) {
+                        return Promise.resolve();
+                    }
+
+                    if (this.isRefreshing || this.syncing || this.loadingBootstrap) {
+                        return Promise.resolve();
+                    }
+
+                    var nowMs = Date.now();
+                    var elapsed = nowMs - (Number(this.lastAutoRefreshAt) || 0);
+                    var isDifferentTab = tab !== this.lastAutoRefreshedTab;
+
+                    if (source === 'focus') {
+                        if (elapsed < 4000) {
+                            return Promise.resolve();
+                        }
+                    } else if (source === 'bell') {
+                        if (elapsed < 3000) {
+                            return Promise.resolve();
+                        }
+                    } else if (source === 'filter' || source === 'subtab') {
+                        if (elapsed < 2000) {
+                            return Promise.resolve();
+                        }
+                    } else if (!isDifferentTab && elapsed < 3000) {
+                        return Promise.resolve();
+                    }
+
+                    this.lastAutoRefreshAt = nowMs;
+                    this.lastAutoRefreshedTab = tab;
+                    this.isRefreshing = true;
+
+                    var jobs = [this.refreshBootstrap({ silent: true })];
+
+                    if (tab === 'transactions') {
+                        jobs.push(this.applyTransactionFilters(this.txPagination.current_page || 1, { silent: true }));
+                    } else if (tab === 'auditLogs') {
+                        jobs.push(this.loadAuditLogsFromServer(this.auditPagination.current_page || 1, { silent: true }));
+                    }
+
+                    if (this.cycleAuditModalOpen && this.selectedCycleDetail && this.selectedCycleDetail.cycle && this.selectedCycleDetail.cycle.id) {
+                        jobs.push(this.refreshOpenCycleDetailSilently());
+                    }
+
+                    if (this.customerStatementModalOpen && this.statementCustomer && this.statementCustomer.id) {
+                        jobs.push(this.loadCustomerStatement({ silent: true }));
+                    }
+
+                    return Promise.all(jobs).catch(function () {
+                        // Silently retain cached snapshot if background network calls fail
+                    }).finally(function () {
+                        self.isRefreshing = false;
+                    });
+                },
+
+                refreshOpenCycleDetailSilently: function () {
+                    var self = this;
+                    if (!this.isOnline || !this.selectedCycleDetail || !this.selectedCycleDetail.cycle || !this.selectedCycleDetail.cycle.id) {
+                        return Promise.resolve();
+                    }
+                    return window.JawasAdminApi.fetchCycleDetail(this.selectedCycleDetail.cycle.id).then(function (res) {
+                        if (res.ok && res.data && self.cycleAuditModalOpen) {
+                            self.selectedCycleDetail = res.data;
+                            self.cycleDetailOfflineMode = false;
+                        }
+                    }).catch(function () {});
+                },
+
+                refreshBootstrap: function (options) {
+                    var self = this;
+                    var opts = (typeof options === 'object' && options !== null)
+                        ? options
+                        : { showToast: Boolean(options), silent: !options };
+
                     if (!this.authenticated) {
                         return Promise.resolve();
                     }
+
+                    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                        this.isOnline = false;
+                        return Promise.resolve();
+                    }
+
                     this.loadingBootstrap = true;
-                    return window.JawasAdminApi.fetchBootstrap().then(function (res) {
+                    var hasPendingOutbox = (this.outboxItems || []).some(function (item) {
+                        return item && item.status === 'pending';
+                    });
+
+                    var bootstrapPromise = hasPendingOutbox
+                        ? window.JawasAdminOffline.flushOutbox(false).then(function (syncRes) {
+                            self.loadOutbox();
+                            if (syncRes && syncRes.ok && syncRes.bootstrap) {
+                                return { ok: true, isNetworkError: false, data: syncRes.bootstrap, syncedFirst: true };
+                            }
+                            return window.JawasAdminApi.fetchBootstrap();
+                        })
+                        : window.JawasAdminApi.fetchBootstrap();
+
+                    return bootstrapPromise.then(function (res) {
                         self.loadingBootstrap = false;
-                        if (res.ok && res.data) {
+                        if (res && res.ok && res.data) {
+                            self.lastAutoRefreshAt = Date.now();
+                            self.lastAutoRefreshedTab = self.activeTab || 'dashboard';
                             self.applySnapshot(res.data);
-                            window.JawasAdminOffline.saveSnapshot(res.data);
-                            if (showToast) {
+                            if (!res.syncedFirst) {
+                                window.JawasAdminOffline.saveSnapshot(res.data);
+                            }
+                            if (opts.showToast) {
                                 self.notify('تم تحديث بيانات الإدارة بنجاح ✓', 'success');
                             }
-                        } else if (showToast && !res.isNetworkError) {
-                            self.notify(res.message || 'تعذر تحديث البيانات.', 'error');
+                        } else if (res && res.isNetworkError) {
+                            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                                self.isOnline = false;
+                            }
+                        } else if (opts.showToast && !opts.silent) {
+                            self.notify((res && res.message) ? res.message : 'تعذر تحديث البيانات.', 'error');
+                        }
+                    }).catch(function () {
+                        self.loadingBootstrap = false;
+                        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                            self.isOnline = false;
                         }
                     });
                 },
@@ -4106,7 +4266,7 @@
                 openDistributorFromCycle: function (cycle) {
                     this.distributorFilter = 'all';
                     this.distributorSearch = (cycle && cycle.distributor_name) ? cycle.distributor_name : '';
-                    this.activeTab = 'distributors';
+                    this.selectTab('distributors');
                 },
 
                 /* ---------------- Batch 3: Customers, Statement, Direct Office Payment ---------------- */
@@ -4530,21 +4690,24 @@
                     this.loadCustomerStatement();
                 },
 
-                loadCustomerStatement: function () {
+                loadCustomerStatement: function (options) {
                     var self = this;
+                    var isSilent = Boolean(options && options.silent);
                     if (!this.statementCustomer) {
-                        return;
+                        return Promise.resolve();
                     }
                     if (!this.isOnline) {
                         this.statementOfflineMode = true;
                         this.statementData = this.buildOfflineCustomerStatement(this.statementCustomer);
-                        return;
+                        return Promise.resolve();
                     }
 
-                    this.statementLoading = true;
+                    if (!isSilent || !this.statementData) {
+                        this.statementLoading = true;
+                    }
                     this.statementOfflineMode = false;
 
-                    window.JawasAdminApi.fetchCustomerStatement(this.statementCustomer.id, {
+                    return window.JawasAdminApi.fetchCustomerStatement(this.statementCustomer.id, {
                         type: this.statementFilters.type || '',
                         from_date: this.statementFilters.from_date || '',
                         to_date: this.statementFilters.to_date || '',
@@ -4552,14 +4715,18 @@
                     }).then(function (res) {
                         self.statementLoading = false;
                         if (res.isNetworkError || !res.ok || !res.data) {
-                            self.statementOfflineMode = true;
-                            self.statementData = self.buildOfflineCustomerStatement(self.statementCustomer);
+                            if (!isSilent || !self.statementData) {
+                                self.statementOfflineMode = true;
+                                self.statementData = self.buildOfflineCustomerStatement(self.statementCustomer);
+                            }
                             return;
                         }
                         self.statementData = res.data;
                         if (res.data.customer) {
                             self.statementCustomer = Object.assign({}, self.statementCustomer, res.data.customer);
                         }
+                    }).catch(function () {
+                        self.statementLoading = false;
                     });
                 },
 
@@ -4658,13 +4825,13 @@
 
                 /* ---------------- Batch 3: Invoices & Payments Archive ---------------- */
                 openTransactionsTab: function () {
-                    this.activeTab = 'transactions';
-                    this.applyTransactionFilters(1);
+                    return this.selectTab('transactions');
                 },
 
                 switchTransactionSubTab: function (subTab) {
                     this.txSubTab = subTab;
-                    this.applyTransactionFilters(1);
+                    this.applyTransactionFilters(1, { silent: false });
+                    this.refreshOnNavigation('transactions', { source: 'subtab' });
                 },
 
                 resetTransactionFilters: function () {
@@ -4681,35 +4848,45 @@
                     this.applyTransactionFilters(1);
                 },
 
-                applyTransactionFilters: function (page) {
+                applyTransactionFilters: function (page, options) {
                     var self = this;
+                    var isSilent = Boolean(options && options.silent);
                     var targetPage = page || 1;
                     if (!this.isOnline) {
                         this.txArchiveInvoices = null;
                         this.txArchivePayments = null;
                         this.txPagination = { current_page: 1, per_page: 40, total: 0, last_page: 1 };
-                        return;
+                        return Promise.resolve();
                     }
 
-                    this.txLoading = true;
+                    var hasCachedRows = this.txSubTab === 'invoices'
+                        ? (this.displayedInvoices && this.displayedInvoices.length > 0)
+                        : (this.displayedPayments && this.displayedPayments.length > 0);
+                    if (!isSilent && !hasCachedRows) {
+                        this.txLoading = true;
+                    }
+
                     var params = Object.assign({}, this.txFilters, { page: targetPage, per_page: 40 });
                     if (this.txSubTab === 'invoices') {
-                        window.JawasAdminApi.fetchInvoices(params).then(function (res) {
+                        return window.JawasAdminApi.fetchInvoices(params).then(function (res) {
                             self.txLoading = false;
                             if (res.ok && res.data) {
                                 self.txArchiveInvoices = res.data;
                                 self.txPagination = res.data.pagination || { current_page: 1, per_page: 40, total: 0, last_page: 1 };
                             }
-                        });
-                    } else {
-                        window.JawasAdminApi.fetchPayments(params).then(function (res) {
+                        }).catch(function () {
                             self.txLoading = false;
-                            if (res.ok && res.data) {
-                                self.txArchivePayments = res.data;
-                                self.txPagination = res.data.pagination || { current_page: 1, per_page: 40, total: 0, last_page: 1 };
-                            }
                         });
                     }
+                    return window.JawasAdminApi.fetchPayments(params).then(function (res) {
+                        self.txLoading = false;
+                        if (res.ok && res.data) {
+                            self.txArchivePayments = res.data;
+                            self.txPagination = res.data.pagination || { current_page: 1, per_page: 40, total: 0, last_page: 1 };
+                        }
+                    }).catch(function () {
+                        self.txLoading = false;
+                    });
                 },
 
                 get filteredOfflineInvoices() {
@@ -4899,19 +5076,22 @@
 
                 /* ---------------- Batch 3: Audit Logs Center ---------------- */
                 openAuditLogsTab: function () {
-                    this.activeTab = 'auditLogs';
-                    this.loadAuditLogsFromServer(1);
+                    return this.selectTab('auditLogs');
                 },
 
-                loadAuditLogsFromServer: function (page) {
+                loadAuditLogsFromServer: function (page, options) {
                     var self = this;
+                    var isSilent = Boolean(options && options.silent);
                     if (!this.isOnline) {
                         this.auditArchiveItems = null;
                         this.auditPagination = { current_page: 1, per_page: 50, total: 0, last_page: 1 };
-                        return;
+                        return Promise.resolve();
                     }
-                    this.auditLoading = true;
-                    window.JawasAdminApi.fetchAuditLogs({
+                    var hasCachedRows = this.displayedAuditLogs && this.displayedAuditLogs.length > 0;
+                    if (!isSilent && !hasCachedRows) {
+                        this.auditLoading = true;
+                    }
+                    return window.JawasAdminApi.fetchAuditLogs({
                         search: this.auditFilters.search || '',
                         action: this.auditFilters.action || '',
                         severity: this.auditFilters.severity || '',
@@ -4929,6 +5109,8 @@
                             }
                             self.auditPagination = res.data.pagination || { current_page: 1, per_page: 50, total: 0, last_page: 1 };
                         }
+                    }).catch(function () {
+                        self.auditLoading = false;
                     });
                 },
 

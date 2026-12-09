@@ -655,7 +655,7 @@
             <div class="space-y-2.5">
                 <button
                     type="button"
-                    @click="activeTab = 'distributors'; openCreateDistributorModal()"
+                    @click="selectTab('distributors'); openCreateDistributorModal()"
                     class="admin-tap w-full p-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] hover:border-[#059669] dark:hover:border-[#10B981] bg-[#F8FAFC] dark:bg-[#1A222C] flex items-center gap-3 text-right transition"
                 >
                     <span class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981] flex items-center justify-center shrink-0">
@@ -677,7 +677,7 @@
 
                 <button
                     type="button"
-                    @click="activeTab = 'regions'; openCreateRegionModal()"
+                    @click="selectTab('regions'); openCreateRegionModal()"
                     class="admin-tap w-full p-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] hover:border-[#3C50E0] dark:hover:border-indigo-400 bg-[#F8FAFC] dark:bg-[#1A222C] flex items-center gap-3 text-right transition"
                 >
                     <span class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-[#3C50E0]/15 text-[#3C50E0] dark:text-indigo-400 flex items-center justify-center shrink-0">
@@ -697,7 +697,7 @@
 
                 <button
                     type="button"
-                    @click="activeTab = 'distributors'"
+                    @click="selectTab('distributors')"
                     class="admin-tap w-full p-3 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] hover:border-[#D97706] bg-[#F8FAFC] dark:bg-[#1A222C] flex items-center gap-3 text-right transition"
                 >
                     <span class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-400 flex items-center justify-center shrink-0">

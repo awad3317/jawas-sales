@@ -21,7 +21,7 @@
             <div class="inline-flex rounded-xl bg-[#F1F5F9] dark:bg-[#1A222C] p-1 border border-[#E2E8F0] dark:border-[#2E3A47]">
                 <button
                     type="button"
-                    @click="cycleFilter = 'open'"
+                    @click="switchCycleFilter('open')"
                     class="px-3 h-8 rounded-lg text-xs font-bold transition tabular-nums"
                     :class="cycleFilter === 'open'
                         ? 'bg-white dark:bg-[#24303F] text-[#059669] dark:text-[#10B981] shadow-xs'
@@ -29,7 +29,7 @@
                 >الدورات المفتوحة (<span x-text="openCyclesCount">0</span>)</button>
                 <button
                     type="button"
-                    @click="cycleFilter = 'closed'"
+                    @click="switchCycleFilter('closed')"
                     class="px-3 h-8 rounded-lg text-xs font-bold transition"
                     :class="cycleFilter === 'closed'
                         ? 'bg-white dark:bg-[#24303F] text-[#1C2434] dark:text-white shadow-xs'
@@ -37,7 +37,7 @@
                 >الدورات المغلقة</button>
                 <button
                     type="button"
-                    @click="cycleFilter = 'all'"
+                    @click="switchCycleFilter('all')"
                     class="px-3 h-8 rounded-lg text-xs font-bold transition"
                     :class="cycleFilter === 'all'
                         ? 'bg-white dark:bg-[#24303F] text-[#1C2434] dark:text-white shadow-xs'

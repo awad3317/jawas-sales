@@ -64,6 +64,7 @@ Route::prefix('v1/admin')->name('api.v1.admin.')->group(function (): void {
 
         Route::get('/distributors', [AdminDistributorController::class, 'index'])->name('distributors.index');
         Route::post('/distributors', [AdminDistributorController::class, 'store'])->name('distributors.store');
+        Route::get('/distributors/{distributor}/profile', [AdminDistributorController::class, 'profile'])->name('distributors.profile');
         Route::put('/distributors/{distributor}', [AdminDistributorController::class, 'update'])->name('distributors.update');
         Route::patch('/distributors/{distributor}/toggle', [AdminDistributorController::class, 'toggle'])->name('distributors.toggle');
         Route::put('/distributors/{distributor}/regions', [AdminDistributorController::class, 'assignRegions'])->name('distributors.regions');

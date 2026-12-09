@@ -361,6 +361,7 @@ class AdminPhase2ApiAndPwaTest extends TestCase
         $closeRes = $this->withToken($adminToken)
             ->postJson("/api/v1/admin/cycles/{$cycleId}/close", [
                 'actual_cash_yer' => 6000,
+                'remaining_stock_action' => 'return_to_warehouse',
                 'notes' => 'تم التسوية مع تسجيل عجز 600 ر.ي وإرجاع 1 كرتون',
             ])
             ->assertOk()
@@ -380,8 +381,8 @@ class AdminPhase2ApiAndPwaTest extends TestCase
 
         $this->assertDatabaseHas('stock_movements', [
             'settlement_cycle_id' => $cycleId,
-            'movement_type' => 'settlement_carryover',
-            'reference_type' => 'settlement_cycle',
+            'movement_type' => 'return_in',
+            'reference_type' => 'settlement_cycle_return',
             'reference_id' => $cycleId,
             'balance_after' => 0,
         ]);
@@ -512,7 +513,7 @@ class AdminPhase2ApiAndPwaTest extends TestCase
     {
         $shellRes = $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=8', false)
+            ->assertSee('assets/css/admin-overrides.css?v=9', false)
             ->assertSee('المنتجات والأسعار', false)
             ->assertSee('العملات وأسعار الصرف', false)
             ->assertSee('الدورات والعُهد', false)
@@ -526,7 +527,7 @@ class AdminPhase2ApiAndPwaTest extends TestCase
         $this->assertNotEmpty($shellRes->getContent());
 
         $swRes = $this->get('/admin/sw.js')->assertOk();
-        $this->assertStringContainsString('jawas-admin-pwa-v8', (string) $swRes->getContent());
+        $this->assertStringContainsString('jawas-admin-pwa-v9', (string) $swRes->getContent());
 
         $offlineJs = (string) file_get_contents(public_path('js/jawas-admin-offline.js'));
         $this->assertStringContainsString('products', $offlineJs);

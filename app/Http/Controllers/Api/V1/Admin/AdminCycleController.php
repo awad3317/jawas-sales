@@ -73,9 +73,13 @@ class AdminCycleController extends Controller
             return ApiResponseClass::sendValidationError($e->domainMessage, $e->errors(), 422);
         }
 
+        $message = isset($detail['opened_cycle'])
+            ? 'تم اعتماد التصفية وإغلاق الدورة وفتح الدورة الجديدة بالبضاعة المرحّلة بنجاح.'
+            : 'تم اعتماد التصفية وإغلاق الدورة بنجاح.';
+
         return ApiResponseClass::sendResponse(
             $detail,
-            'تم اعتماد التصفية وإغلاق الدورة بنجاح.',
+            $message,
             200
         );
     }

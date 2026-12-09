@@ -3,11 +3,17 @@
 namespace App\Services\Admin;
 
 use App\Exceptions\DomainValidationException;
+use App\Http\Resources\Admin\AdminDistributorResource;
 use App\Models\AdminSyncLog;
 use App\Models\AuditLog;
+use App\Models\Custody;
 use App\Models\Customer;
+use App\Models\Invoice;
+use App\Models\Payment;
 use App\Models\Region;
+use App\Models\SettlementCycle;
 use App\Models\User;
+use App\Models\VanStock;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +21,11 @@ use Illuminate\Support\Facades\Hash;
 
 class AdminDistributorService
 {
+    public function __construct(
+        public AdminCycleService $cycleService,
+        public AdminTransactionService $transactionService,
+    ) {}
+
     /**
      * List all field distributors with assigned routes, open cycle summary, and route store counts (zero N+1).
      *
@@ -392,6 +403,254 @@ class AdminDistributorService
         ]);
 
         return $this->hydrateCustomerCounts(new Collection([$distributor]))->firstOrFail();
+    }
+
+    /**
+     * Build a complete operational and financial distributor profile with zero N+1 queries.
+     *
+     * @return array<string, mixed>
+     */
+    public function getProfile(User $distributor): array
+    {
+        $this->ensureTargetIsDistributor($distributor);
+
+        $now = now('Asia/Aden');
+        $loadedDistributor = $this->loadDistributorRelations($distributor);
+        $distributorArray = (new AdminDistributorResource($loadedDistributor))->resolve();
+        $distributorArray['regions'] = $distributorArray['assigned_regions'] ?? [];
+        $distributorArray['created_at'] = $loadedDistributor->created_at?->copy()->setTimezone('Asia/Aden')->toIso8601String();
+
+        $cycles = SettlementCycle::query()
+            ->with([
+                'distributor:id,name,phone,region_id',
+                'distributor.assignedRegions:id,name',
+                'closedByUser:id,name',
+            ])
+            ->where('distributor_id', $loadedDistributor->id)
+            ->orderByRaw("CASE WHEN status = 'open' THEN 0 ELSE 1 END ASC")
+            ->orderByDesc('id')
+            ->limit(15)
+            ->get();
+
+        $cyclesHistory = $this->cycleService->formatCycleSummaries($cycles, $now);
+
+        /** @var SettlementCycle|null $activeCycleModel */
+        $activeCycleModel = $cycles->firstWhere('status', 'open');
+        $activeCycleSummary = null;
+        if ($activeCycleModel !== null) {
+            foreach ($cyclesHistory as $cItem) {
+                if ((int) $cItem['id'] === (int) $activeCycleModel->id) {
+                    $activeCycleSummary = $cItem;
+                    break;
+                }
+            }
+        }
+
+        $pendingCarryover = null;
+        if ($activeCycleModel === null) {
+            /** @var SettlementCycle|null $pendingCycle */
+            $pendingCycle = SettlementCycle::query()
+                ->where('distributor_id', $loadedDistributor->id)
+                ->where('status', 'closed')
+                ->where('remaining_stock_action', 'carry_over')
+                ->whereNull('carried_over_to_cycle_id')
+                ->orderByDesc('id')
+                ->first();
+
+            if ($pendingCycle !== null) {
+                $pendingCarryover = [
+                    'from_cycle_id' => (int) $pendingCycle->id,
+                    'closed_at' => $pendingCycle->closed_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
+                    'value_yer' => round((float) $pendingCycle->remaining_stock_value_yer, 2),
+                    'items' => is_array($pendingCycle->remaining_stock_snapshot) ? $pendingCycle->remaining_stock_snapshot : [],
+                ];
+            }
+        }
+
+        $vanStocksRows = VanStock::query()
+            ->with('product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,carton_price,small_unit_price')
+            ->where('distributor_id', $loadedDistributor->id)
+            ->where('quantity_base_units', '>', 0)
+            ->orderBy('product_id')
+            ->get();
+        $vanSnapshot = $this->cycleService->buildVanStockSnapshot($vanStocksRows);
+
+        // Current Cycle Financial Stats
+        $currentStats = [
+            'total_custodies_yer' => 0.0,
+            'carried_over_value_yer' => 0.0,
+            'total_sales_yer' => 0.0,
+            'cash_sales_yer' => 0.0,
+            'credit_sales_yer' => 0.0,
+            'payments_collected_yer' => 0.0,
+            'expected_cash_yer' => 0.0,
+            'invoices_count' => 0,
+            'payments_count' => 0,
+            'currency_breakdown' => [],
+        ];
+
+        if ($activeCycleModel !== null) {
+            $cycleCustodiesYer = (float) Custody::query()
+                ->where('settlement_cycle_id', $activeCycleModel->id)
+                ->sum('calculated_total');
+            $carriedInYer = $activeCycleModel->carried_over_from_cycle_id !== null
+                ? (float) (SettlementCycle::query()->whereKey($activeCycleModel->carried_over_from_cycle_id)->value('remaining_stock_value_yer') ?? 0.0)
+                : 0.0;
+
+            $cycleInvoices = Invoice::query()
+                ->where('settlement_cycle_id', $activeCycleModel->id)
+                ->get(['id', 'currency_code', 'grand_total_base', 'paid_amount_base', 'paid_amount_original', 'remaining_credit_base']);
+            $cyclePayments = Payment::query()
+                ->where('settlement_cycle_id', $activeCycleModel->id)
+                ->get(['id', 'invoice_id', 'currency_code', 'amount_original', 'amount_base']);
+
+            $paidSales = (float) $cycleInvoices->sum('paid_amount_base');
+            $linkedPayments = (float) $cyclePayments->whereNotNull('invoice_id')->sum('amount_base');
+            $standalonePayments = (float) $cyclePayments->whereNull('invoice_id')->sum('amount_base');
+            $expectedCash = round(max($paidSales, $linkedPayments) + $standalonePayments, 2);
+
+            $currentStats = [
+                'total_custodies_yer' => round($cycleCustodiesYer, 2),
+                'carried_over_value_yer' => round($carriedInYer, 2),
+                'total_sales_yer' => round((float) $cycleInvoices->sum('grand_total_base'), 2),
+                'cash_sales_yer' => round($paidSales, 2),
+                'credit_sales_yer' => round((float) $cycleInvoices->sum('remaining_credit_base'), 2),
+                'payments_collected_yer' => $expectedCash,
+                'expected_cash_yer' => $expectedCash,
+                'invoices_count' => $cycleInvoices->count(),
+                'payments_count' => $cyclePayments->count(),
+                'currency_breakdown' => $this->cycleService->buildCurrencyBreakdown($cycleInvoices, $cyclePayments),
+            ];
+        }
+
+        // Lifetime Financial Aggregates (Constant O(1) queries)
+        $lifetimeInvAgg = Invoice::query()
+            ->where('distributor_id', $loadedDistributor->id)
+            ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(grand_total_base), 0) as total_sales, COALESCE(SUM(paid_amount_base), 0) as paid_sales')
+            ->first();
+        $lifetimePayAgg = Payment::query()
+            ->where('distributor_id', $loadedDistributor->id)
+            ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(amount_base), 0) as total_payments, COALESCE(SUM(CASE WHEN invoice_id IS NOT NULL THEN amount_base ELSE 0 END), 0) as linked_payments, COALESCE(SUM(CASE WHEN invoice_id IS NULL THEN amount_base ELSE 0 END), 0) as standalone_payments')
+            ->first();
+        $lifetimeCycleAgg = SettlementCycle::query()
+            ->where('distributor_id', $loadedDistributor->id)
+            ->selectRaw("COUNT(*) as total_cnt, SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END) as closed_cnt")
+            ->first();
+
+        $lifetimeCollections = round(
+            max((float) ($lifetimeInvAgg?->paid_sales ?? 0.0), (float) ($lifetimePayAgg?->linked_payments ?? 0.0))
+                + (float) ($lifetimePayAgg?->standalone_payments ?? 0.0),
+            2
+        );
+
+        $lifetimeStats = [
+            'total_sales_yer' => round((float) ($lifetimeInvAgg?->total_sales ?? 0.0), 2),
+            'total_collections_yer' => $lifetimeCollections,
+            'total_invoices_count' => (int) ($lifetimeInvAgg?->cnt ?? 0),
+            'total_payments_count' => (int) ($lifetimePayAgg?->cnt ?? 0),
+            'total_cycles_count' => (int) ($lifetimeCycleAgg?->total_cnt ?? 0),
+            'closed_cycles_count' => (int) ($lifetimeCycleAgg?->closed_cnt ?? 0),
+        ];
+
+        // Recent Custodies (15)
+        $recentCustodies = Custody::query()
+            ->with(['items.product:id,name,small_unit_name,large_unit_name,units_per_carton'])
+            ->where('distributor_id', $loadedDistributor->id)
+            ->orderByDesc('device_created_at')
+            ->orderByDesc('id')
+            ->limit(15)
+            ->get()
+            ->map(static function (Custody $custody): array {
+                return [
+                    'id' => (int) $custody->id,
+                    'settlement_cycle_id' => (int) $custody->settlement_cycle_id,
+                    'paper_invoice_number' => (string) $custody->paper_invoice_number,
+                    'paper_invoice_total' => round((float) $custody->paper_invoice_total, 2),
+                    'calculated_total' => round((float) $custody->calculated_total, 2),
+                    'is_matched' => (bool) $custody->is_matched,
+                    'paper_photo_url' => $custody->paper_photo_path ? "/api/v1/admin/custodies/{$custody->id}/photo" : null,
+                    'items_count' => $custody->items->count(),
+                    'device_created_at' => $custody->device_created_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
+                ];
+            })
+            ->values()
+            ->all();
+
+        // Recent Invoices (20) & Payments (20)
+        $recentInvoices = Invoice::query()
+            ->with([
+                'customer:id,name,phone,region_id,address,current_balance',
+                'customer.region:id,name',
+                'distributor:id,name',
+                'items.product:id,name,sku,small_unit_name,large_unit_name,units_per_carton,carton_price,small_unit_price',
+            ])
+            ->where('distributor_id', $loadedDistributor->id)
+            ->orderByDesc('id')
+            ->limit(20)
+            ->get()
+            ->map(fn (Invoice $inv): array => $this->transactionService->formatInvoiceItem($inv, $now))
+            ->values()
+            ->all();
+
+        $recentPayments = Payment::query()
+            ->with([
+                'customer:id,name,phone,region_id,address,current_balance',
+                'customer.region:id,name',
+                'distributor:id,name',
+                'currency:code,name_ar,symbol',
+                'invoice:id,invoice_number',
+            ])
+            ->where('distributor_id', $loadedDistributor->id)
+            ->orderByDesc('id')
+            ->limit(20)
+            ->get()
+            ->map(fn (Payment $pay): array => $this->transactionService->formatPaymentItem($pay, $now))
+            ->values()
+            ->all();
+
+        // Route Customers ordered by highest balance
+        $assignedRegionIds = $loadedDistributor->assignedRegions->pluck('id')->all();
+        $routeCustomers = $assignedRegionIds === []
+            ? []
+            : Customer::query()
+                ->with('region:id,name')
+                ->whereIn('region_id', $assignedRegionIds)
+                ->orderByDesc('current_balance')
+                ->orderBy('name')
+                ->get()
+                ->map(static function (Customer $customer): array {
+                    $bal = round((float) $customer->current_balance, 2);
+
+                    return [
+                        'id' => (int) $customer->id,
+                        'name' => (string) $customer->name,
+                        'phone_local' => Customer::formatLocalPhone($customer->phone),
+                        'region_id' => $customer->region_id !== null ? (int) $customer->region_id : null,
+                        'region_name' => $customer->region?->name,
+                        'current_balance' => number_format($bal, 2, '.', ''),
+                        'balance_status' => $bal > 0.009 ? 'debt' : ($bal < -0.009 ? 'credit' : 'settled'),
+                        'is_active' => (bool) $customer->is_active,
+                    ];
+                })
+                ->values()
+                ->all();
+
+        return [
+            'distributor' => $distributorArray,
+            'active_cycle' => $activeCycleSummary,
+            'pending_carryover' => $pendingCarryover,
+            'van_stocks' => $vanSnapshot['items'],
+            'total_van_stock_value_yer' => $vanSnapshot['total_value_yer'],
+            'stats' => [
+                'current_cycle' => $currentStats,
+                'lifetime' => $lifetimeStats,
+            ],
+            'recent_custodies' => $recentCustodies,
+            'recent_invoices' => $recentInvoices,
+            'recent_payments' => $recentPayments,
+            'cycles_history' => $cyclesHistory,
+            'route_customers' => $routeCustomers,
+        ];
     }
 
     /**

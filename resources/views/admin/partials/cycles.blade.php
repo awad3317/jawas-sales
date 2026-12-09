@@ -87,6 +87,11 @@
                                     <span class="px-1.5 py-0.5 rounded bg-[#EFF4FB] dark:bg-[#313D4A] text-[10.5px] font-extrabold text-[#1C2434] dark:text-white tabular-nums" dir="ltr" x-text="'#' + cycle.id"></span>
                                     <span class="font-extrabold text-sm text-[#1C2434] dark:text-white" x-text="cycle.distributor_name"></span>
                                     <span
+                                        x-show="cycle.carried_over_from_cycle_id"
+                                        class="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300 text-[10px] font-bold tabular-nums"
+                                        x-text="'مرحّل من #' + cycle.carried_over_from_cycle_id"
+                                    ></span>
+                                    <span
                                         x-show="cycle.pending_sync"
                                         class="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[10px] font-bold"
                                     >بانتظار المزامنة</span>
@@ -148,6 +153,15 @@
                                     >
                                         المُسلّم: <span x-text="formatMoney(cycle.actual_cash_yer)"></span>
                                         <span x-show="Number(cycle.cash_variance_yer || 0) !== 0" x-text="' (' + (Number(cycle.cash_variance_yer) < 0 ? 'عجز ' : 'زيادة ') + formatMoney(Math.abs(Number(cycle.cash_variance_yer))) + ')'"></span>
+                                    </div>
+                                    <div x-show="cycle.remaining_stock_action && cycle.remaining_stock_action !== 'none'" class="mt-0.5">
+                                        <span
+                                            class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-extrabold"
+                                            :class="cycle.remaining_stock_action === 'carry_over'
+                                                ? 'bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300'
+                                                : 'bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300'"
+                                            x-text="cycle.remaining_stock_action === 'carry_over' ? (cycle.carried_over_to_cycle_id ? ('مرحّل للدورة #' + cycle.carried_over_to_cycle_id) : 'مرحّل للدورة القادمة') : 'مرتجع للمستودع'"
+                                        ></span>
                                     </div>
                                 </template>
                             </td>

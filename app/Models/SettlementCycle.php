@@ -17,6 +17,11 @@ class SettlementCycle extends Model
         'expected_cash',
         'received_cash',
         'cash_variance',
+        'remaining_stock_action',
+        'remaining_stock_value_yer',
+        'remaining_stock_snapshot',
+        'carried_over_from_cycle_id',
+        'carried_over_to_cycle_id',
         'notes',
     ];
 
@@ -31,7 +36,19 @@ class SettlementCycle extends Model
             'expected_cash' => 'decimal:2',
             'received_cash' => 'decimal:2',
             'cash_variance' => 'decimal:2',
+            'remaining_stock_value_yer' => 'decimal:2',
+            'remaining_stock_snapshot' => 'array',
         ];
+    }
+
+    public function carriedOverFromCycle(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'carried_over_from_cycle_id');
+    }
+
+    public function carriedOverToCycle(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'carried_over_to_cycle_id');
     }
 
     public function distributor(): BelongsTo

@@ -63,7 +63,7 @@
                 <thead>
                     <tr class="bg-[#F7F9FC] dark:bg-[#313D4A] border-b border-[#E2E8F0] dark:border-[#2E3A47] text-xs font-semibold text-[#64748B] dark:text-slate-300">
                         <th class="py-3.5 px-4">الموزع والهاتف</th>
-                        <th class="py-3.5 px-4">مناطق خط السير (distributor_region)</th>
+                        <th class="py-3.5 px-4">مناطق خط السير</th>
                         <th class="py-3.5 px-4">قفل الجهاز والدورة</th>
                         <th class="py-3.5 px-4 text-center">الحالة</th>
                         <th class="py-3.5 px-4 text-left">الإجراءات</th>
@@ -74,7 +74,17 @@
                         <tr class="hover:bg-[#F8FAFC] dark:hover:bg-[#2A3748] transition-colors">
                             <td class="py-3.5 px-4">
                                 <div class="flex items-center gap-2 flex-wrap">
-                                    <span class="font-extrabold text-sm text-[#1C2434] dark:text-white" x-text="dist.name"></span>
+                                    <button
+                                        type="button"
+                                        @click="openDistributorProfile(dist)"
+                                        class="group inline-flex items-center gap-1.5 font-extrabold text-sm text-[#1C2434] dark:text-white hover:text-[#059669] dark:hover:text-[#10B981] hover:underline text-right"
+                                        title="فتح الملف التشغيلي والمالي للموزع"
+                                    >
+                                        <span x-text="dist.name"></span>
+                                        <svg class="w-3.5 h-3.5 opacity-60 group-hover:opacity-100 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6" />
+                                        </svg>
+                                    </button>
                                     <span
                                         x-show="dist.pending_sync"
                                         class="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[10px] font-bold"
@@ -126,6 +136,12 @@
 
                             <td class="py-3.5 px-4">
                                 <div class="flex items-center justify-end gap-1.5 flex-wrap">
+                                    <button
+                                        type="button"
+                                        @click="openDistributorProfile(dist)"
+                                        class="admin-tap px-2.5 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 hover:bg-[#059669] hover:text-white text-[#059669] dark:text-[#10B981] font-extrabold"
+                                    >الملف</button>
+
                                     <button
                                         type="button"
                                         x-show="dist.active_cycle && String(dist.active_cycle.id).indexOf('offline_') !== 0"
@@ -180,7 +196,16 @@
                 <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
                         <div class="flex items-center gap-2 flex-wrap">
-                            <h3 class="text-sm font-extrabold text-[#1C2434] dark:text-white" x-text="dist.name"></h3>
+                            <button
+                                type="button"
+                                @click="openDistributorProfile(dist)"
+                                class="inline-flex items-center gap-1 text-sm font-extrabold text-[#1C2434] dark:text-white hover:text-[#059669] dark:hover:text-[#10B981] hover:underline text-right"
+                            >
+                                <span x-text="dist.name"></span>
+                                <svg class="w-3.5 h-3.5 opacity-60 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 18l-6-6 6-6" />
+                                </svg>
+                            </button>
                             <span
                                 x-show="dist.pending_sync"
                                 class="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[10px] font-bold"
@@ -230,7 +255,13 @@
                     </template>
                 </div>
 
-                <div class="pt-2.5 border-t border-[#E2E8F0] dark:border-[#2E3A47] grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div class="pt-2.5 border-t border-[#E2E8F0] dark:border-[#2E3A47] grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    <button
+                        type="button"
+                        @click="openDistributorProfile(dist)"
+                        class="admin-tap h-9 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981] text-[11px] font-extrabold"
+                    >الملف</button>
+
                     <button
                         type="button"
                         x-show="dist.active_cycle && String(dist.active_cycle.id).indexOf('offline_') !== 0"

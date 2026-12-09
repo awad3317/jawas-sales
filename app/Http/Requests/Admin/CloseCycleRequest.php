@@ -21,6 +21,11 @@ class CloseCycleRequest extends FormRequest
             $trimmed = trim($this->input('notes'));
             $this->merge(['notes' => $trimmed === '' ? null : $trimmed]);
         }
+
+        if ($this->has('remaining_stock_action') && is_string($this->input('remaining_stock_action'))) {
+            $trimmedAction = strtolower(trim($this->input('remaining_stock_action')));
+            $this->merge(['remaining_stock_action' => $trimmedAction === '' ? null : $trimmedAction]);
+        }
     }
 
     /**
@@ -30,6 +35,8 @@ class CloseCycleRequest extends FormRequest
     {
         return [
             'actual_cash_yer' => ['required', 'numeric', 'min:0', 'max:99999999999'],
+            'remaining_stock_action' => ['nullable', 'string', 'in:none,return_to_warehouse,carry_over'],
+            'open_next_cycle_immediately' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:500'],
         ];
     }
@@ -43,6 +50,7 @@ class CloseCycleRequest extends FormRequest
             'actual_cash_yer.required' => 'يرجى إدخال مبلغ النقد الفعلي المُسلّم بالريال اليمني.',
             'actual_cash_yer.numeric' => 'مبلغ النقد الفعلي يجب أن يكون رقماً صحيحاً.',
             'actual_cash_yer.min' => 'مبلغ النقد الفعلي لا يمكن أن يكون بالسالب.',
+            'remaining_stock_action.in' => 'إجراء المخزون المتبقي يجب أن يكون إرجاعاً للمستودع أو ترحيلاً للدورة القادمة.',
             'notes.max' => 'الملاحظات يجب ألا تتجاوز 500 حرف.',
         ];
     }

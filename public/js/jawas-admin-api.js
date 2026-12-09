@@ -130,6 +130,44 @@
             pad(aden.getUTCSeconds()) + '+03:00';
     }
 
+    /**
+     * Format an ISO timestamp in Asia/Aden 12-hour Arabic format (DD/MM/YYYY • hh:mm صباحاً/مساءً).
+     */
+    function formatDateTime12h(isoStr) {
+        if (!isoStr) {
+            return '';
+        }
+        try {
+            var d = new Date(isoStr);
+            if (isNaN(d.getTime())) {
+                return String(isoStr);
+            }
+            var parts = new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Asia/Aden',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                hourCycle: 'h23'
+            }).formatToParts(d);
+            var map = {};
+            parts.forEach(function (p) {
+                map[p.type] = p.value;
+            });
+            var h24 = Number(map.hour || '0');
+            var period = h24 >= 12 ? 'مساءً' : 'صباحاً';
+            var h12Num = h24 % 12;
+            if (h12Num === 0) {
+                h12Num = 12;
+            }
+            var h12 = String(h12Num).padStart(2, '0');
+            return map.day + '/' + map.month + '/' + map.year + ' • ' + h12 + ':' + map.minute + ' ' + period;
+        } catch (err) {
+            return String(isoStr);
+        }
+    }
+
     function getToken() {
         return safeGet(TOKEN_KEY) || '';
     }
@@ -257,6 +295,7 @@
         formatLocalPhone: formatLocalPhone,
         generateUuid: generateUuid,
         nowAdenIso: nowAdenIso,
+        formatDateTime: formatDateTime12h,
 
         login: function (identifier, password) {
             return request('POST', '/auth/login', {
@@ -308,6 +347,10 @@
 
         createDistributor: function (payload) {
             return request('POST', '/distributors', payload);
+        },
+
+        fetchDistributorProfile: function (distId) {
+            return request('GET', '/distributors/' + encodeURIComponent(String(distId)) + '/profile');
         },
 
         updateDistributor: function (distId, payload) {

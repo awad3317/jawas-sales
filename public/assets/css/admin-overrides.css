@@ -269,70 +269,64 @@ html.dark .jawas-ledger-opening,
     border-right-color: #64748B !important;
 }
 
-/* Official Admin Print Stylesheet (Customer Statements, Invoices, Payment Receipts) */
+/* Official Admin A4 Print Stylesheet (Invoices, Receipts, Customer Statements, Cycle Settlements) */
 @media print {
     @page {
-        size: auto;
-        margin: 12mm;
+        size: A4 portrait;
+        margin: 12mm 14mm;
     }
 
     html,
     body {
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
         background: #ffffff !important;
         color: #0f172a !important;
         direction: rtl !important;
-        height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    #jawas-admin-app {
+        display: none !important;
+    }
+
+    #jawas-admin-print-root {
+        display: block !important;
+        width: 100% !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
         overflow: visible !important;
+        font-family: 'Cairo', ui-sans-serif, system-ui, sans-serif !important;
     }
 
-    body.jawas-admin-printing * {
-        visibility: hidden !important;
-    }
-
-    body.jawas-admin-printing #jawas-admin-print-root,
-    body.jawas-admin-printing #jawas-admin-print-root * {
+    #jawas-admin-print-root * {
         visibility: visible !important;
     }
 
-    body.jawas-admin-printing .fixed {
-        position: static !important;
-        padding: 0 !important;
-        margin: 0 !important;
-        display: block !important;
-    }
-
-    body.jawas-admin-printing #jawas-admin-print-root {
-        position: absolute !important;
-        inset: 0 !important;
-        top: 0 !important;
-        right: 0 !important;
-        left: 0 !important;
+    #jawas-admin-print-root table {
         width: 100% !important;
-        max-width: none !important;
-        max-height: none !important;
-        height: auto !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        overflow: visible !important;
-        background: #ffffff !important;
-        color: #0f172a !important;
-        box-shadow: none !important;
-        border: none !important;
+        border-collapse: collapse !important;
+        page-break-inside: auto !important;
     }
 
-    body.jawas-admin-printing #jawas-admin-print-root .jawas-admin-print-area {
-        background: #ffffff !important;
-        color: #0f172a !important;
-        border-color: #cbd5e1 !important;
-        box-shadow: none !important;
-        max-height: none !important;
-        overflow: visible !important;
+    #jawas-admin-print-root thead {
+        display: table-header-group !important;
     }
 
-    .no-print,
-    body.jawas-admin-printing .no-print,
-    body.jawas-admin-printing #jawas-admin-print-root .no-print {
+    #jawas-admin-print-root tr,
+    #jawas-admin-print-root .a4-avoid-break {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+
+    .no-print {
         display: none !important;
-        visibility: hidden !important;
     }
 }

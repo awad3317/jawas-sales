@@ -43,6 +43,7 @@ class AdminAuditLogResource extends JsonResource
             'currency_updated' => 'تحديث سعر صرف عملة',
             'cycle_opened' => 'فتح دورة تصفية جديدة',
             'cycle_closed' => 'تصفية وإغلاق دورة',
+            'cycle_stock_carried_over' => 'ترحيل مخزون للدورة الجديدة',
             'customer_created' => 'إضافة بقالة جديدة',
             'customer_updated' => 'تعديل بيانات بقالة',
             'customer_toggled' => 'تغيير حالة بقالة',

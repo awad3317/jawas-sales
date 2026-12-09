@@ -137,4 +137,19 @@ class AdminDistributorController extends Controller
             200
         );
     }
+
+    public function profile(User $distributor): JsonResponse
+    {
+        try {
+            $profile = $this->distributorService->getProfile($distributor);
+        } catch (DomainValidationException $e) {
+            return ApiResponseClass::sendValidationError($e->domainMessage, $e->errors(), 422);
+        }
+
+        return ApiResponseClass::sendResponse(
+            $profile,
+            'تم جلب الملف التشغيلي والمالي للموزع بنجاح.',
+            200
+        );
+    }
 }

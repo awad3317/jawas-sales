@@ -87,6 +87,7 @@ class AdminCycleService
             'distributor:id,name,phone,region_id',
             'distributor.assignedRegions:id,name',
             'closedByUser:id,name',
+            'carriedOverFromCycle:id,opened_at,closed_at,remaining_stock_value_yer,remaining_stock_snapshot',
         ]);
 
         $summary = $this->formatCycleSummaries(collect([$cycle]), $now)[0];
@@ -146,59 +147,46 @@ class AdminCycleService
             ->orderByDesc('id')
             ->get();
 
-        $currenciesByCode = Currency::query()->get()->keyBy('code');
-
-        $currencyBuckets = [];
-        foreach ($payments as $payment) {
-            $code = (string) ($payment->currency_code ?: 'YER');
-            if (! isset($currencyBuckets[$code])) {
-                $curr = $currenciesByCode->get($code);
-                $currencyBuckets[$code] = [
-                    'currency_code' => $code,
-                    'name_ar' => $curr?->name_ar ?? $code,
-                    'symbol' => $curr?->symbol ?? $code,
-                    'total_original' => 0.0,
-                    'total_base_yer' => 0.0,
-                    'transactions_count' => 0,
-                ];
-            }
-            $currencyBuckets[$code]['total_original'] = round($currencyBuckets[$code]['total_original'] + (float) $payment->amount_original, 2);
-            $currencyBuckets[$code]['total_base_yer'] = round($currencyBuckets[$code]['total_base_yer'] + (float) $payment->amount_base, 2);
-            $currencyBuckets[$code]['transactions_count']++;
-        }
-
-        // Capture any cash-paid invoice that had no corresponding linked Payment row (e.g. direct fixture seeding)
-        $paymentLinkedInvoiceIds = $payments->pluck('invoice_id')->filter()->flip();
-        foreach ($invoices as $invoice) {
-            if ((float) $invoice->paid_amount_base > 0.0 && ! $paymentLinkedInvoiceIds->has($invoice->id)) {
-                $code = (string) ($invoice->currency_code ?: 'YER');
-                if (! isset($currencyBuckets[$code])) {
-                    $curr = $currenciesByCode->get($code);
-                    $currencyBuckets[$code] = [
-                        'currency_code' => $code,
-                        'name_ar' => $curr?->name_ar ?? $code,
-                        'symbol' => $curr?->symbol ?? $code,
-                        'total_original' => 0.0,
-                        'total_base_yer' => 0.0,
-                        'transactions_count' => 0,
-                    ];
-                }
-                $currencyBuckets[$code]['total_original'] = round($currencyBuckets[$code]['total_original'] + (float) $invoice->paid_amount_original, 2);
-                $currencyBuckets[$code]['total_base_yer'] = round($currencyBuckets[$code]['total_base_yer'] + (float) $invoice->paid_amount_base, 2);
-                $currencyBuckets[$code]['transactions_count']++;
-            }
-        }
+        $currencyBuckets = $this->buildCurrencyBreakdown($invoices, $payments);
 
         $cashSalesYer = round((float) $invoices->sum('paid_amount_base'), 2);
         $creditSalesYer = round((float) $invoices->sum('remaining_credit_base'), 2);
         $debtCollectionsYer = round((float) $payments->whereNull('invoice_id')->sum('amount_base'), 2);
+        $totalCustodiesYer = round((float) $custodies->sum('calculated_total'), 2);
+        $carriedOverInValueYer = $cycle->carriedOverFromCycle !== null
+            ? round((float) $cycle->carriedOverFromCycle->remaining_stock_value_yer, 2)
+            : 0.0;
+        $remainingVanValueYer = round(collect($vanStocks)->sum(fn (array $item): float => (float) ($item['estimated_value_yer'] ?? 0)), 2);
+
+        $carriedOverFromInfo = null;
+        if ($cycle->carriedOverFromCycle !== null) {
+            $sourceCycle = $cycle->carriedOverFromCycle;
+            $carriedOverFromInfo = [
+                'cycle_id' => (int) $sourceCycle->id,
+                'closed_at' => $sourceCycle->closed_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
+                'value_yer' => round((float) $sourceCycle->remaining_stock_value_yer, 2),
+                'items' => is_array($sourceCycle->remaining_stock_snapshot) ? $sourceCycle->remaining_stock_snapshot : [],
+            ];
+        }
 
         return [
             'cycle' => $summary,
             'custodies' => $formattedCustodies,
             'van_stocks' => $vanStocks,
+            'carried_over_from_cycle' => $carriedOverFromInfo,
+            'remaining_stock_action' => (string) ($cycle->remaining_stock_action ?? 'none'),
+            'remaining_stock_value_yer' => round((float) ($cycle->remaining_stock_value_yer ?? 0), 2),
+            'remaining_stock_snapshot' => is_array($cycle->remaining_stock_snapshot) ? $cycle->remaining_stock_snapshot : [],
+            'carried_over_to_cycle_id' => $cycle->carried_over_to_cycle_id !== null ? (int) $cycle->carried_over_to_cycle_id : null,
+            'inventory_reconciliation' => [
+                'total_received_custodies_yer' => $totalCustodiesYer,
+                'carried_over_in_value_yer' => $carriedOverInValueYer,
+                'total_stock_charged_yer' => round($totalCustodiesYer + $carriedOverInValueYer, 2),
+                'total_sales_yer' => $summary['total_sales_yer'],
+                'remaining_van_stock_value_yer' => $remainingVanValueYer,
+            ],
             'financial_summary' => [
-                'total_custodies_value_yer' => round((float) $custodies->sum('calculated_total'), 2),
+                'total_custodies_value_yer' => $totalCustodiesYer,
                 'total_sales_yer' => $summary['total_sales_yer'],
                 'cash_sales_yer' => $cashSalesYer,
                 'credit_sales_yer' => $creditSalesYer,
@@ -207,7 +195,7 @@ class AdminCycleService
                 'expected_cash_yer' => $summary['expected_cash_yer'],
                 'actual_cash_yer' => $summary['actual_cash_yer'],
                 'cash_variance_yer' => $summary['cash_variance_yer'],
-                'currency_breakdown' => array_values($currencyBuckets),
+                'currency_breakdown' => $currencyBuckets,
             ],
             'recent_invoices' => $invoices->take(30)->map(static fn (Invoice $inv): array => [
                 'id' => (int) $inv->id,
@@ -299,6 +287,16 @@ class AdminCycleService
             $openedAt = ! empty($data['device_created_at']) ? $this->parseTimestamp($data['device_created_at']) : $now;
             $notes = isset($data['notes']) && trim((string) $data['notes']) !== '' ? trim((string) $data['notes']) : null;
 
+            /** @var SettlementCycle|null $pendingCarryoverCycle */
+            $pendingCarryoverCycle = SettlementCycle::query()
+                ->where('distributor_id', $distributor->id)
+                ->where('status', 'closed')
+                ->where('remaining_stock_action', 'carry_over')
+                ->whereNull('carried_over_to_cycle_id')
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->first();
+
             $cycle = SettlementCycle::query()->create([
                 'distributor_id' => $distributor->id,
                 'status' => 'open',
@@ -306,8 +304,81 @@ class AdminCycleService
                 'expected_cash' => '0.00',
                 'received_cash' => '0.00',
                 'cash_variance' => '0.00',
+                'carried_over_from_cycle_id' => $pendingCarryoverCycle?->id,
                 'notes' => $notes,
             ]);
+
+            if ($pendingCarryoverCycle !== null) {
+                $carryItems = is_array($pendingCarryoverCycle->remaining_stock_snapshot)
+                    ? $pendingCarryoverCycle->remaining_stock_snapshot
+                    : [];
+
+                foreach ($carryItems as $carryItem) {
+                    $productId = (int) ($carryItem['product_id'] ?? 0);
+                    $qty = (int) ($carryItem['total_small_units'] ?? $carryItem['quantity_base_units'] ?? 0);
+                    if ($productId <= 0 || $qty <= 0) {
+                        continue;
+                    }
+
+                    /** @var VanStock|null $existingStock */
+                    $existingStock = VanStock::query()
+                        ->where('distributor_id', $distributor->id)
+                        ->where('product_id', $productId)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($existingStock !== null) {
+                        $newBalance = (int) $existingStock->quantity_base_units + $qty;
+                        $existingStock->update([
+                            'quantity_base_units' => $newBalance,
+                            'updated_at' => $now,
+                        ]);
+                    } else {
+                        $newBalance = $qty;
+                        VanStock::query()->create([
+                            'distributor_id' => $distributor->id,
+                            'product_id' => $productId,
+                            'quantity_base_units' => $newBalance,
+                            'updated_at' => $now,
+                        ]);
+                    }
+
+                    StockMovement::query()->create([
+                        'distributor_id' => $distributor->id,
+                        'product_id' => $productId,
+                        'settlement_cycle_id' => $cycle->id,
+                        'movement_type' => 'settlement_carryover',
+                        'reference_type' => 'settlement_cycle_carryover_in',
+                        'reference_id' => $pendingCarryoverCycle->id,
+                        'quantity_change' => $qty,
+                        'balance_after' => $newBalance,
+                        'device_created_at' => $openedAt,
+                        'created_at' => $now,
+                    ]);
+                }
+
+                $pendingCarryoverCycle->update([
+                    'carried_over_to_cycle_id' => $cycle->id,
+                ]);
+
+                AuditLog::query()->create([
+                    'user_id' => $admin->id,
+                    'action' => 'cycle_stock_carried_over',
+                    'entity_type' => 'SettlementCycle',
+                    'entity_id' => $cycle->id,
+                    'old_values' => ['from_cycle_id' => $pendingCarryoverCycle->id],
+                    'new_values' => [
+                        'to_cycle_id' => $cycle->id,
+                        'from_cycle_id' => $pendingCarryoverCycle->id,
+                        'value_yer' => round((float) $pendingCarryoverCycle->remaining_stock_value_yer, 2),
+                        'items_count' => count($carryItems),
+                        'summary' => 'ترحيل مخزون بقيمة '.number_format((float) $pendingCarryoverCycle->remaining_stock_value_yer, 2)." ر.ي تلقائياً من الدورة #{$pendingCarryoverCycle->id} إلى الدورة #{$cycle->id}",
+                    ],
+                    'is_red_flag' => false,
+                    'device_created_at' => $openedAt,
+                    'created_at' => $now,
+                ]);
+            }
 
             AuditLog::query()->create([
                 'user_id' => $admin->id,
@@ -318,6 +389,7 @@ class AdminCycleService
                 'new_values' => [
                     'distributor_id' => $distributor->id,
                     'distributor_name' => $distributor->name,
+                    'carried_over_from_cycle_id' => $pendingCarryoverCycle?->id,
                     'notes' => $notes,
                     'summary' => "فتح دورة تصفية جديدة (#{$cycle->id}) للموزع: {$distributor->name}",
                 ],
@@ -356,16 +428,21 @@ class AdminCycleService
     /**
      * Execute strictly online-only final cycle settlement & closure inside an atomic transaction.
      *
-     * @param  array{actual_cash_yer: float|int|string, notes?: ?string}  $data
+     * @param  array{
+     *     actual_cash_yer: float|int|string,
+     *     remaining_stock_action?: ?string,
+     *     open_next_cycle_immediately?: mixed,
+     *     notes?: ?string
+     * }  $data
      * @return array<string, mixed>
      */
     public function closeCycle(User $admin, SettlementCycle $cycle, array $data): array
     {
-        $closedCycle = DB::transaction(function () use ($admin, $cycle, $data): SettlementCycle {
+        $txResult = DB::transaction(function () use ($admin, $cycle, $data): array {
             /** @var SettlementCycle $lockedCycle */
             $lockedCycle = SettlementCycle::query()
                 ->whereKey($cycle->id)
-                ->with('distributor:id,name')
+                ->with('distributor:id,name,is_active')
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -392,36 +469,62 @@ class AdminCycleService
             $actualCashYer = round((float) $data['actual_cash_yer'], 2);
             $cashVarianceYer = round($actualCashYer - $expectedCashYer, 2);
 
-            // Capture and close remaining van stocks cleanly so next cycle starts at 0
+            // Inspect remaining van stock with explicit return_to_warehouse vs carry_over resolution
             $vanStocks = VanStock::query()
                 ->where('distributor_id', $lockedCycle->distributor_id)
                 ->where('quantity_base_units', '>', 0)
-                ->with('product:id,name,units_per_carton,small_unit_name,large_unit_name')
+                ->with('product:id,sku,name,units_per_carton,small_unit_name,large_unit_name,carton_price,small_unit_price')
+                ->orderBy('product_id')
                 ->lockForUpdate()
                 ->get();
 
-            $remainingStockSummary = [];
+            $snapshot = $this->buildVanStockSnapshot($vanStocks);
+            $hasRemainingStock = $snapshot['items'] !== [];
+            $requestedAction = isset($data['remaining_stock_action']) ? trim((string) $data['remaining_stock_action']) : '';
+            $openNextImmediately = filter_var($data['open_next_cycle_immediately'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+            if ($hasRemainingStock) {
+                if (! in_array($requestedAction, ['return_to_warehouse', 'carry_over'], true)) {
+                    throw DomainValidationException::withMessage(
+                        'remaining_stock_action',
+                        'يوجد مخزون متبقٍ في السيارة، يرجى تحديد مصير البضاعة (إرجاع للمستودع أو ترحيل للدورة القادمة).'
+                    );
+                }
+                $stockAction = $requestedAction;
+            } else {
+                $stockAction = 'none';
+            }
+
+            if ($openNextImmediately) {
+                if ($stockAction !== 'carry_over') {
+                    throw DomainValidationException::withMessage(
+                        'open_next_cycle_immediately',
+                        'لا يمكن فتح دورة جديدة مباشرة إلا عند اختيار ترحيل المخزون المتبقي.'
+                    );
+                }
+                if (! (bool) ($lockedCycle->distributor?->is_active ?? false)) {
+                    throw DomainValidationException::withMessage(
+                        'distributor_id',
+                        'تعذر فتح الدورة الجديدة تلقائياً لأن حساب الموزع معطّل.'
+                    );
+                }
+            }
+
+            $movementType = $stockAction === 'return_to_warehouse' ? 'return_in' : 'settlement_carryover';
+            $movementRefType = $stockAction === 'return_to_warehouse' ? 'settlement_cycle_return' : 'settlement_cycle';
+
             foreach ($vanStocks as $vanStock) {
                 $qty = (int) $vanStock->quantity_base_units;
                 if ($qty <= 0) {
                     continue;
                 }
 
-                $split = $vanStock->splitBaseUnits();
-                $remainingStockSummary[] = [
-                    'product_id' => (int) $vanStock->product_id,
-                    'product_name' => $vanStock->product?->name ?? "صنف #{$vanStock->product_id}",
-                    'quantity_base_units' => $qty,
-                    'cartons_qty' => $split['cartons'],
-                    'small_units_qty' => $split['packets'],
-                ];
-
                 StockMovement::query()->create([
                     'distributor_id' => $lockedCycle->distributor_id,
                     'product_id' => $vanStock->product_id,
                     'settlement_cycle_id' => $lockedCycle->id,
-                    'movement_type' => 'settlement_carryover',
-                    'reference_type' => 'settlement_cycle',
+                    'movement_type' => $movementType,
+                    'reference_type' => $movementRefType,
                     'reference_id' => $lockedCycle->id,
                     'quantity_change' => -$qty,
                     'balance_after' => 0,
@@ -446,6 +549,9 @@ class AdminCycleService
                 'expected_cash' => number_format($expectedCashYer, 2, '.', ''),
                 'received_cash' => number_format($actualCashYer, 2, '.', ''),
                 'cash_variance' => number_format($cashVarianceYer, 2, '.', ''),
+                'remaining_stock_action' => $stockAction,
+                'remaining_stock_value_yer' => number_format($snapshot['total_value_yer'], 2, '.', ''),
+                'remaining_stock_snapshot' => $snapshot['items'],
                 'notes' => $notes,
             ]);
 
@@ -456,6 +562,12 @@ class AdminCycleService
             } elseif ($cashVarianceYer > 0.009) {
                 $varianceText = 'زيادة نقدية بمبلغ '.number_format($cashVarianceYer, 2).' ر.ي';
             }
+
+            $stockActionNote = match ($stockAction) {
+                'return_to_warehouse' => ' • إرجاع متبقي للمستودع ('.number_format($snapshot['total_value_yer'], 2).' ر.ي)',
+                'carry_over' => ' • ترحيل متبقي للدورة القادمة ('.number_format($snapshot['total_value_yer'], 2).' ر.ي)',
+                default => '',
+            };
 
             $distributorName = $lockedCycle->distributor?->name ?? "#{$lockedCycle->distributor_id}";
 
@@ -470,19 +582,42 @@ class AdminCycleService
                     'expected_cash_yer' => $expectedCashYer,
                     'actual_cash_yer' => $actualCashYer,
                     'cash_variance_yer' => $cashVarianceYer,
-                    'remaining_van_stocks' => $remainingStockSummary,
+                    'remaining_stock_action' => $stockAction,
+                    'remaining_stock_value_yer' => $snapshot['total_value_yer'],
+                    'remaining_van_stocks' => $snapshot['items'],
                     'notes' => $notes,
-                    'summary' => "تصفية وإغلاق الدورة #{$lockedCycle->id} للموزع {$distributorName}: المُسلّم ".number_format($actualCashYer, 2)." ر.ي ({$varianceText})",
+                    'summary' => "تصفية وإغلاق الدورة #{$lockedCycle->id} للموزع {$distributorName}: المُسلّم ".number_format($actualCashYer, 2)." ر.ي ({$varianceText}){$stockActionNote}",
                 ],
                 'is_red_flag' => $hasVariance,
                 'device_created_at' => $now,
                 'created_at' => $now,
             ]);
 
-            return $lockedCycle->fresh() ?? $lockedCycle;
+            $openedCycleSummary = null;
+            if ($openNextImmediately) {
+                $openedResult = $this->openCycle($admin, [
+                    'distributor_id' => $lockedCycle->distributor_id,
+                    'notes' => "دورة تلقائية بالبضاعة المرحّلة من الدورة #{$lockedCycle->id}",
+                    'device_created_at' => $now->toIso8601String(),
+                ]);
+                $openedCycleSummary = $openedResult['cycle'];
+            }
+
+            return [
+                'closed_cycle' => $lockedCycle->fresh() ?? $lockedCycle,
+                'opened_cycle' => $openedCycleSummary,
+            ];
         });
 
-        return $this->getCycleAuditDetail($closedCycle);
+        $detail = $this->getCycleAuditDetail($txResult['closed_cycle']);
+        if ($txResult['opened_cycle'] !== null) {
+            return array_merge($detail, [
+                'closed_cycle' => $detail['cycle'],
+                'opened_cycle' => $txResult['opened_cycle'],
+            ]);
+        }
+
+        return $detail;
     }
 
     /**
@@ -593,13 +728,120 @@ class AdminCycleService
                 'received_cash' => number_format((float) $cycle->received_cash, 2, '.', ''),
                 'cash_variance_yer' => $isClosed ? round((float) $cycle->cash_variance, 2) : null,
                 'cash_variance' => number_format((float) $cycle->cash_variance, 2, '.', ''),
+                'remaining_stock_action' => (string) ($cycle->remaining_stock_action ?? 'none'),
+                'remaining_stock_value_yer' => round((float) ($cycle->remaining_stock_value_yer ?? 0), 2),
+                'remaining_stock_snapshot' => is_array($cycle->remaining_stock_snapshot) ? $cycle->remaining_stock_snapshot : [],
+                'carried_over_from_cycle_id' => $cycle->carried_over_from_cycle_id !== null ? (int) $cycle->carried_over_from_cycle_id : null,
+                'carried_over_to_cycle_id' => $cycle->carried_over_to_cycle_id !== null ? (int) $cycle->carried_over_to_cycle_id : null,
                 'notes' => $cycle->notes,
             ];
         })->values()->all();
     }
 
     /**
-     * Resolve current van stocks for an open cycle or carryover settlement stock for a closed cycle.
+     * Build canonical remaining van stock snapshot rows and total valuation in YER.
+     *
+     * @param  Collection<int, VanStock>  $vanStocks
+     * @return array{items: list<array<string, mixed>>, total_value_yer: float}
+     */
+    public function buildVanStockSnapshot(Collection $vanStocks): array
+    {
+        $items = [];
+        $totalValueYer = 0.0;
+
+        foreach ($vanStocks as $stock) {
+            $totalSmallUnits = (int) $stock->quantity_base_units;
+            if ($totalSmallUnits <= 0) {
+                continue;
+            }
+
+            $product = $stock->product;
+            $unitsPerCarton = max(1, (int) ($product?->units_per_carton ?? 1));
+            $cartons = intdiv($totalSmallUnits, $unitsPerCarton);
+            $smallUnits = $totalSmallUnits % $unitsPerCarton;
+            $cartonPrice = (float) ($product?->carton_price ?? 0.0);
+            $smallUnitPrice = (float) ($product?->small_unit_price ?? 0.0);
+            $estimatedValue = round(($cartons * $cartonPrice) + ($smallUnits * $smallUnitPrice), 2);
+
+            $totalValueYer = round($totalValueYer + $estimatedValue, 2);
+
+            $items[] = [
+                'product_id' => (int) $stock->product_id,
+                'sku' => $product?->sku,
+                'product_name' => $product?->name ?? "صنف #{$stock->product_id}",
+                'small_unit_name' => $product?->small_unit_name ?? 'باكت',
+                'large_unit_name' => $product?->large_unit_name ?? 'كرتون',
+                'units_per_carton' => $unitsPerCarton,
+                'cartons_qty' => $cartons,
+                'small_units_qty' => $smallUnits,
+                'total_small_units' => $totalSmallUnits,
+                'quantity_base_units' => $totalSmallUnits,
+                'estimated_value_yer' => $estimatedValue,
+            ];
+        }
+
+        return [
+            'items' => $items,
+            'total_value_yer' => $totalValueYer,
+        ];
+    }
+
+    /**
+     * Aggregate currency receipts breakdown across payments and cash-paid invoices.
+     *
+     * @param  Collection<int, Invoice>  $invoices
+     * @param  Collection<int, Payment>  $payments
+     * @return list<array<string, mixed>>
+     */
+    public function buildCurrencyBreakdown(Collection $invoices, Collection $payments): array
+    {
+        $currenciesByCode = Currency::query()->get()->keyBy('code');
+        $currencyBuckets = [];
+
+        foreach ($payments as $payment) {
+            $code = (string) ($payment->currency_code ?: 'YER');
+            if (! isset($currencyBuckets[$code])) {
+                $curr = $currenciesByCode->get($code);
+                $currencyBuckets[$code] = [
+                    'currency_code' => $code,
+                    'name_ar' => $curr?->name_ar ?? $code,
+                    'symbol' => $curr?->symbol ?? $code,
+                    'total_original' => 0.0,
+                    'total_base_yer' => 0.0,
+                    'transactions_count' => 0,
+                ];
+            }
+            $currencyBuckets[$code]['total_original'] = round($currencyBuckets[$code]['total_original'] + (float) $payment->amount_original, 2);
+            $currencyBuckets[$code]['total_base_yer'] = round($currencyBuckets[$code]['total_base_yer'] + (float) $payment->amount_base, 2);
+            $currencyBuckets[$code]['transactions_count']++;
+        }
+
+        $paymentLinkedInvoiceIds = $payments->pluck('invoice_id')->filter()->flip();
+        foreach ($invoices as $invoice) {
+            if ((float) $invoice->paid_amount_base > 0.0 && ! $paymentLinkedInvoiceIds->has($invoice->id)) {
+                $code = (string) ($invoice->currency_code ?: 'YER');
+                if (! isset($currencyBuckets[$code])) {
+                    $curr = $currenciesByCode->get($code);
+                    $currencyBuckets[$code] = [
+                        'currency_code' => $code,
+                        'name_ar' => $curr?->name_ar ?? $code,
+                        'symbol' => $curr?->symbol ?? $code,
+                        'total_original' => 0.0,
+                        'total_base_yer' => 0.0,
+                        'transactions_count' => 0,
+                    ];
+                }
+                $currencyBuckets[$code]['total_original'] = round($currencyBuckets[$code]['total_original'] + (float) $invoice->paid_amount_original, 2);
+                $currencyBuckets[$code]['total_base_yer'] = round($currencyBuckets[$code]['total_base_yer'] + (float) $invoice->paid_amount_base, 2);
+                $currencyBuckets[$code]['transactions_count']++;
+            }
+        }
+
+        return array_values($currencyBuckets);
+    }
+
+    /**
+     * Resolve current van stocks for an open cycle or snapshot/return movement stock for a closed cycle.
      *
      * @return list<array<string, mixed>>
      */
@@ -607,44 +849,38 @@ class AdminCycleService
     {
         if ($cycle->status === 'open') {
             $stocks = VanStock::query()
-                ->with('product:id,sku,name,small_unit_name,large_unit_name,units_per_carton')
+                ->with('product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,carton_price,small_unit_price')
                 ->where('distributor_id', $cycle->distributor_id)
                 ->where('quantity_base_units', '>', 0)
                 ->orderBy('product_id')
                 ->get();
 
-            return $stocks->map(static function (VanStock $stock): array {
-                $product = $stock->product;
-                $unitsPerCarton = max(1, (int) ($product?->units_per_carton ?? 12));
-                $baseUnits = (int) $stock->quantity_base_units;
-
-                return [
-                    'product_id' => (int) $stock->product_id,
-                    'sku' => $product?->sku,
-                    'product_name' => $product?->name ?? "صنف #{$stock->product_id}",
-                    'small_unit_name' => $product?->small_unit_name ?? 'باكت',
-                    'large_unit_name' => $product?->large_unit_name ?? 'كرتون',
-                    'units_per_carton' => $unitsPerCarton,
-                    'quantity_base_units' => $baseUnits,
-                    'cartons_qty' => intdiv($baseUnits, $unitsPerCarton),
-                    'small_units_qty' => $baseUnits % $unitsPerCarton,
-                ];
-            })->values()->all();
+            return $this->buildVanStockSnapshot($stocks)['items'];
         }
 
-        $carryovers = StockMovement::query()
-            ->with('product:id,sku,name,small_unit_name,large_unit_name,units_per_carton')
+        if (is_array($cycle->remaining_stock_snapshot) && $cycle->remaining_stock_snapshot !== []) {
+            return array_values($cycle->remaining_stock_snapshot);
+        }
+
+        $movements = StockMovement::query()
+            ->with('product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,carton_price,small_unit_price')
             ->where('settlement_cycle_id', $cycle->id)
-            ->where('movement_type', 'settlement_carryover')
-            ->where('reference_type', 'settlement_cycle')
+            ->whereIn('movement_type', ['settlement_carryover', 'return_in'])
+            ->whereIn('reference_type', ['settlement_cycle', 'settlement_cycle_return'])
             ->where('reference_id', $cycle->id)
             ->orderBy('product_id')
             ->get();
 
-        return $carryovers->map(static function (StockMovement $movement): array {
+        return $movements->map(static function (StockMovement $movement): array {
             $product = $movement->product;
-            $unitsPerCarton = max(1, (int) ($product?->units_per_carton ?? 12));
+            $unitsPerCarton = max(1, (int) ($product?->units_per_carton ?? 1));
             $baseUnits = abs((int) $movement->quantity_change);
+            $cartons = intdiv($baseUnits, $unitsPerCarton);
+            $smallUnits = $baseUnits % $unitsPerCarton;
+            $estimatedValue = round(
+                ($cartons * (float) ($product?->carton_price ?? 0.0)) + ($smallUnits * (float) ($product?->small_unit_price ?? 0.0)),
+                2
+            );
 
             return [
                 'product_id' => (int) $movement->product_id,
@@ -653,9 +889,11 @@ class AdminCycleService
                 'small_unit_name' => $product?->small_unit_name ?? 'باكت',
                 'large_unit_name' => $product?->large_unit_name ?? 'كرتون',
                 'units_per_carton' => $unitsPerCarton,
+                'cartons_qty' => $cartons,
+                'small_units_qty' => $smallUnits,
+                'total_small_units' => $baseUnits,
                 'quantity_base_units' => $baseUnits,
-                'cartons_qty' => intdiv($baseUnits, $unitsPerCarton),
-                'small_units_qty' => $baseUnits % $unitsPerCarton,
+                'estimated_value_yer' => $estimatedValue,
             ];
         })->values()->all();
     }

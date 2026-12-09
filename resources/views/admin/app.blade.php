@@ -39,7 +39,7 @@
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=8">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=9">
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
@@ -47,9 +47,9 @@
 <body class="bg-[#F1F5F9] dark:bg-[#1A222C] text-[#1C2434] dark:text-[#F1F5F9] antialiased selection:bg-[#059669] selection:text-white">
 <div
     x-data="adminApp()"
-    @keydown.escape.window="closeNotificationBell(); profileMenuOpen = false; sidebarOpen = false; regionModalOpen = false; distributorModalOpen = false; resetDeviceModalOpen = false; outboxModalOpen = false; selectedNotificationInvoice = null; productModalOpen = false; currencyModalOpen = false; openCycleModalOpen = false; customerModalOpen = false; officePaymentModalOpen = false; customerStatementModalOpen = false; archiveDetailModalOpen = false; if (photoLightboxOpen) { closePhotoLightbox(); } else { cycleAuditModalOpen = false; }"
-    class="min-h-screen flex flex-col"
+    @keydown.escape.window="closeNotificationBell(); profileMenuOpen = false; sidebarOpen = false; regionModalOpen = false; distributorModalOpen = false; distributorProfileModalOpen = false; resetDeviceModalOpen = false; outboxModalOpen = false; selectedNotificationInvoice = null; productModalOpen = false; currencyModalOpen = false; openCycleModalOpen = false; customerModalOpen = false; officePaymentModalOpen = false; customerStatementModalOpen = false; archiveDetailModalOpen = false; if (photoLightboxOpen) { closePhotoLightbox(); } else { cycleAuditModalOpen = false; }"
 >
+<div id="jawas-admin-app" class="min-h-screen flex flex-col">
     {{-- Sleek 2px Top Sync/Bootstrap Progress Bar --}}
     <div x-cloak x-show="loadingBootstrap || syncing || isRefreshing" class="ta-top-loader" aria-hidden="true"></div>
 
@@ -856,7 +856,7 @@
 
                 <div class="space-y-2">
                     <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">
-                        مناطق خط السير المعيّنة (distributor_region)
+                        مناطق خط السير المعيّنة
                     </label>
                     <div class="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto p-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C]">
                         <template x-for="reg in regions" :key="reg.id">
@@ -1108,11 +1108,23 @@
                     </div>
                 </div>
 
-                <button
-                    type="button"
-                    @click="closeNotificationInvoicePreview()"
-                    class="admin-tap w-full h-10 rounded-xl bg-[#1C2434] hover:bg-[#333A48] dark:bg-[#313D4A] text-white text-xs font-extrabold"
-                >إغلاق</button>
+                <div class="flex items-center gap-2">
+                    <button
+                        type="button"
+                        @click="triggerAdminPrint('invoice', selectedNotificationInvoice)"
+                        class="admin-tap flex-1 h-10 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
+                    >
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
+                        </svg>
+                        <span>طباعة رسمية (A4)</span>
+                    </button>
+                    <button
+                        type="button"
+                        @click="closeNotificationInvoicePreview()"
+                        class="admin-tap h-10 px-5 rounded-xl bg-[#1C2434] hover:bg-[#333A48] dark:bg-[#313D4A] text-white text-xs font-extrabold"
+                    >إغلاق</button>
+                </div>
             </div>
         </div>
     </div>
@@ -1430,16 +1442,28 @@
                     </div>
                 </div>
 
-                <button
-                    type="button"
-                    @click="cycleAuditModalOpen = false"
-                    class="w-8 h-8 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] flex items-center justify-center shrink-0"
-                    aria-label="إغلاق"
-                >
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button
+                        type="button"
+                        @click="triggerAdminPrint('cycle_settlement', selectedCycleDetail)"
+                        class="admin-tap h-8 px-3 rounded-lg bg-[#1C2434] hover:bg-[#333A48] dark:bg-[#333A48] text-white text-[11px] font-extrabold inline-flex items-center gap-1.5"
+                    >
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
+                        </svg>
+                        <span>طباعة كشف التصفية</span>
+                    </button>
+                    <button
+                        type="button"
+                        @click="cycleAuditModalOpen = false"
+                        class="w-8 h-8 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] flex items-center justify-center shrink-0"
+                        aria-label="إغلاق"
+                    >
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
             </div>
 
             {{-- Body --}}
@@ -1476,20 +1500,49 @@
                     >مخزون السيارة المتبقي (<span x-text="selectedCycleDetail && selectedCycleDetail.van_stocks ? selectedCycleDetail.van_stocks.length : 0">0</span>)</button>
                 </div>
 
-                {{-- Tab 1: Financial Summary + Currency Breakdown + Final Settlement --}}
+                {{-- Tab 1: Financial Summary + Inventory Reconciliation + Currency Breakdown + Final Settlement --}}
                 <div x-show="cycleAuditTab === 'overview'" class="space-y-4">
+                    {{-- Carried-Over Incoming Stock Banner --}}
+                    <template x-if="selectedCycleDetail && selectedCycleDetail.carried_over_from_cycle">
+                        <div class="rounded-xl bg-indigo-50/80 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 p-3.5 space-y-2">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <div class="text-xs font-extrabold text-[#3C50E0] dark:text-indigo-300 tabular-nums">
+                                    بضاعة مرحّلة من الدورة #<span x-text="selectedCycleDetail.carried_over_from_cycle.cycle_id"></span>
+                                </div>
+                                <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums" x-text="formatMoney(selectedCycleDetail.carried_over_from_cycle.value_yer) + ' ر.ي'"></span>
+                            </div>
+                            <div class="flex flex-wrap gap-1.5">
+                                <template x-for="ci in (selectedCycleDetail.carried_over_from_cycle.items || [])" :key="'ci-' + ci.product_id">
+                                    <span class="px-2 py-0.5 rounded-md bg-white dark:bg-[#24303F] border border-indigo-200/70 dark:border-indigo-500/30 text-[11px] font-bold text-[#1C2434] dark:text-slate-200 tabular-nums">
+                                        <span x-text="ci.product_name"></span>:
+                                        <span x-text="formatVanStockQty(ci)"></span>
+                                    </span>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs tabular-nums">
                         <div class="rounded-xl bg-[#F7F9FC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3">
-                            <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">إجمالي العُهد</div>
-                            <div class="text-sm font-extrabold text-[#1C2434] dark:text-white mt-1" x-text="formatMoney(selectedCycleDetail && selectedCycleDetail.financial_summary ? selectedCycleDetail.financial_summary.total_custodies_value_yer : 0) + ' ر.ي'"></div>
+                            <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">إجمالي العُهد + المرحّل</div>
+                            <div class="text-sm font-extrabold text-[#1C2434] dark:text-white mt-1" x-text="formatMoney(selectedCycleDetail && selectedCycleDetail.inventory_reconciliation ? selectedCycleDetail.inventory_reconciliation.total_stock_charged_yer : (selectedCycleDetail && selectedCycleDetail.financial_summary ? selectedCycleDetail.financial_summary.total_custodies_value_yer : 0)) + ' ر.ي'"></div>
+                            <div x-show="selectedCycleDetail && selectedCycleDetail.inventory_reconciliation && Number(selectedCycleDetail.inventory_reconciliation.carried_over_in_value_yer || 0) > 0" class="text-[10px] text-[#3C50E0] dark:text-indigo-300 mt-0.5">
+                                عهد: <span x-text="formatMoney(selectedCycleDetail.inventory_reconciliation.total_received_custodies_yer)"></span> + مرحّل: <span x-text="formatMoney(selectedCycleDetail.inventory_reconciliation.carried_over_in_value_yer)"></span>
+                            </div>
                         </div>
                         <div class="rounded-xl bg-[#F7F9FC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3">
                             <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">إجمالي المبيعات</div>
                             <div class="text-sm font-extrabold text-[#1C2434] dark:text-white mt-1" x-text="formatMoney(selectedCycleDetail && selectedCycleDetail.financial_summary ? selectedCycleDetail.financial_summary.total_sales_yer : 0) + ' ر.ي'"></div>
+                            <div class="text-[10px] text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                                آجل: <span class="text-[#E11D48] dark:text-rose-400 font-bold" x-text="formatMoney(selectedCycleDetail && selectedCycleDetail.financial_summary ? selectedCycleDetail.financial_summary.credit_sales_yer : 0)"></span> ر.ي
+                            </div>
                         </div>
                         <div class="rounded-xl bg-[#F7F9FC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3">
-                            <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">المبيعات الآجلة (عليه)</div>
-                            <div class="text-sm font-extrabold text-[#E11D48] dark:text-rose-400 mt-1" x-text="formatMoney(selectedCycleDetail && selectedCycleDetail.financial_summary ? selectedCycleDetail.financial_summary.credit_sales_yer : 0) + ' ر.ي'"></div>
+                            <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">قيمة المخزون المتبقي</div>
+                            <div class="text-sm font-extrabold text-amber-600 dark:text-amber-300 mt-1" x-text="formatMoney(selectedCycleDetail && selectedCycleDetail.inventory_reconciliation ? selectedCycleDetail.inventory_reconciliation.remaining_van_stock_value_yer : 0) + ' ر.ي'"></div>
+                            <div class="text-[10px] text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                                <span x-text="selectedCycleDetail && selectedCycleDetail.van_stocks ? selectedCycleDetail.van_stocks.length : 0">0</span> أصناف في السيارة
+                            </div>
                         </div>
                         <div class="rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 p-3">
                             <div class="text-[10.5px] font-bold text-[#059669] dark:text-[#10B981]">الكاش المتوقع توريده</div>
@@ -1590,6 +1643,74 @@
                                     ></textarea>
                                 </div>
 
+                                {{-- Remaining Van Stock Resolution Choice (Required when stock > 0) --}}
+                                <template x-if="selectedCycleDetail && selectedCycleDetail.van_stocks && selectedCycleDetail.van_stocks.length > 0">
+                                    <div class="rounded-xl bg-white dark:bg-[#1A222C] border border-amber-300 dark:border-amber-500/40 p-3.5 space-y-3">
+                                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                                            <div class="text-xs font-extrabold text-[#1C2434] dark:text-white">
+                                                مصير المخزون المتبقي في السيارة (إلزامي قبل الإغلاق)
+                                            </div>
+                                            <span class="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[11px] font-extrabold tabular-nums">
+                                                <span x-text="selectedCycleDetail.van_stocks.length"></span> أصناف •
+                                                <span x-text="formatMoney(selectedCycleDetail.inventory_reconciliation ? selectedCycleDetail.inventory_reconciliation.remaining_van_stock_value_yer : 0)"></span> ر.ي
+                                            </span>
+                                        </div>
+
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                            <label
+                                                class="cursor-pointer rounded-xl border p-3 transition space-y-1"
+                                                :class="closeCycleForm.remaining_stock_action === 'carry_over'
+                                                    ? 'border-[#059669] bg-emerald-50/70 dark:bg-emerald-500/10'
+                                                    : 'border-[#E2E8F0] dark:border-[#2E3A47] hover:border-[#059669]/50'"
+                                            >
+                                                <div class="flex items-center gap-2">
+                                                    <input
+                                                        type="radio"
+                                                        name="remaining_stock_action"
+                                                        value="carry_over"
+                                                        x-model="closeCycleForm.remaining_stock_action"
+                                                        class="w-4 h-4 text-[#059669]"
+                                                    >
+                                                    <span class="text-xs font-extrabold text-[#1C2434] dark:text-white">ترحيل المتبقي للدورة القادمة</span>
+                                                </div>
+                                                <p class="text-[11px] text-[#64748B] dark:text-[#94A3B8] pr-6">
+                                                    تبقى البضاعة في السيارة وتُنقل تلقائياً كرصيد افتتاحي عند فتح الدورة الجديدة.
+                                                </p>
+                                            </label>
+
+                                            <label
+                                                class="cursor-pointer rounded-xl border p-3 transition space-y-1"
+                                                :class="closeCycleForm.remaining_stock_action === 'return_to_warehouse'
+                                                    ? 'border-[#D97706] bg-amber-50/70 dark:bg-amber-500/10'
+                                                    : 'border-[#E2E8F0] dark:border-[#2E3A47] hover:border-[#D97706]/50'"
+                                            >
+                                                <div class="flex items-center gap-2">
+                                                    <input
+                                                        type="radio"
+                                                        name="remaining_stock_action"
+                                                        value="return_to_warehouse"
+                                                        x-model="closeCycleForm.remaining_stock_action"
+                                                        @change="closeCycleForm.open_next_cycle_immediately = false"
+                                                        class="w-4 h-4 text-[#D97706]"
+                                                    >
+                                                    <span class="text-xs font-extrabold text-[#1C2434] dark:text-white">إرجاع المتبقي للمستودع</span>
+                                                </div>
+                                                <p class="text-[11px] text-[#64748B] dark:text-[#94A3B8] pr-6">
+                                                    يُسلّم الموزع البضاعة المتبقية لأمين المستودع وتُصفّر السيارة مع توثيق سند مرتجع.
+                                                </p>
+                                            </label>
+                                        </div>
+
+                                        <label
+                                            x-show="closeCycleForm.remaining_stock_action === 'carry_over'"
+                                            class="flex items-center gap-2.5 pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47] cursor-pointer select-none"
+                                        >
+                                            <input type="checkbox" x-model="closeCycleForm.open_next_cycle_immediately" class="w-4 h-4 rounded text-[#059669]">
+                                            <span class="text-xs font-extrabold text-[#059669] dark:text-[#10B981]">فتح دورة جديدة مباشرة بالبضاعة المرحّلة</span>
+                                        </label>
+                                    </div>
+                                </template>
+
                                 <button
                                     type="submit"
                                     :disabled="closingCycle || !isOnline"
@@ -1602,7 +1723,7 @@
 
                     {{-- Closed Cycle Summary Card --}}
                     <template x-if="selectedCycleDetail && selectedCycleDetail.cycle && selectedCycleDetail.cycle.status === 'closed'">
-                        <div class="rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F7F9FC] dark:bg-[#1A222C] p-4 space-y-2.5 text-xs">
+                        <div class="rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F7F9FC] dark:bg-[#1A222C] p-4 space-y-3 text-xs">
                             <div class="flex items-center justify-between flex-wrap gap-2">
                                 <span class="font-extrabold text-[#1C2434] dark:text-white">بيانات الإغلاق المعتمدة</span>
                                 <span x-show="selectedCycleDetail.cycle.closed_by_name" class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
@@ -1627,6 +1748,26 @@
                                     ></div>
                                 </div>
                             </div>
+
+                            {{-- Saved Remaining Stock Resolution Status --}}
+                            <div class="pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47] flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="font-bold text-[#64748B] dark:text-[#94A3B8]">مصير المخزون المتبقي:</span>
+                                    <span
+                                        class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold"
+                                        :class="selectedCycleDetail.remaining_stock_action === 'carry_over'
+                                            ? 'bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300'
+                                            : (selectedCycleDetail.remaining_stock_action === 'return_to_warehouse'
+                                                ? 'bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300'
+                                                : 'bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981]')"
+                                        x-text="formatCycleStockActionLabel(selectedCycleDetail)"
+                                    ></span>
+                                </div>
+                                <span x-show="Number(selectedCycleDetail.remaining_stock_value_yer || 0) > 0" class="font-extrabold text-[#1C2434] dark:text-white tabular-nums">
+                                    القيمة: <span x-text="formatMoney(selectedCycleDetail.remaining_stock_value_yer)"></span> ر.ي
+                                </span>
+                            </div>
+
                             <div x-show="selectedCycleDetail.cycle.notes" class="text-[11px] text-[#64748B] dark:text-[#94A3B8] pt-1 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
                                 ملاحظات: <span class="text-[#1C2434] dark:text-slate-200 font-semibold" x-text="selectedCycleDetail.cycle.notes"></span>
                             </div>
@@ -1703,6 +1844,7 @@
                                     <th class="py-2.5 px-4 font-bold">الصنف</th>
                                     <th class="py-2.5 px-4 font-bold text-center">الكراتين</th>
                                     <th class="py-2.5 px-4 font-bold text-center">الوحدات الصغرى</th>
+                                    <th class="py-2.5 px-4 font-bold text-center">القيمة التقديرية</th>
                                     <th class="py-2.5 px-4 font-bold text-left">إجمالي الوحدات</th>
                                 </tr>
                             </thead>
@@ -1712,7 +1854,8 @@
                                         <td class="py-2.5 px-4 font-bold text-[#1C2434] dark:text-white" x-text="st.product_name"></td>
                                         <td class="py-2.5 px-4 text-center font-extrabold tabular-nums" x-text="st.cartons_qty + ' ' + (st.large_unit_name || 'كرتون')"></td>
                                         <td class="py-2.5 px-4 text-center font-bold tabular-nums text-[#64748B] dark:text-slate-300" x-text="st.small_units_qty + ' ' + (st.small_unit_name || 'باكت')"></td>
-                                        <td class="py-2.5 px-4 text-left font-extrabold tabular-nums text-[#1C2434] dark:text-white" x-text="st.quantity_base_units"></td>
+                                        <td class="py-2.5 px-4 text-center font-extrabold tabular-nums text-[#059669] dark:text-[#10B981]" x-text="formatMoney(st.estimated_value_yer || 0) + ' ر.ي'"></td>
+                                        <td class="py-2.5 px-4 text-left font-extrabold tabular-nums text-[#1C2434] dark:text-white" x-text="st.total_small_units || st.quantity_base_units"></td>
                                     </tr>
                                 </template>
                             </tbody>
@@ -1951,11 +2094,10 @@
     <div x-cloak x-show="customerStatementModalOpen" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
         <div @click="customerStatementModalOpen = false" class="fixed inset-0 bg-slate-950/60 admin-modal-backdrop no-print"></div>
         <div
-            :id="printTarget === 'statement' ? 'jawas-admin-print-root' : null"
-            class="jawas-admin-print-area relative z-10 w-full sm:max-w-4xl max-h-[92vh] flex flex-col bg-white dark:bg-[#24303F] rounded-t-2xl sm:rounded-2xl border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl overflow-hidden"
+            class="relative z-10 w-full sm:max-w-4xl max-h-[92vh] flex flex-col bg-white dark:bg-[#24303F] rounded-t-2xl sm:rounded-2xl border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl overflow-hidden"
         >
-            {{-- Top Screen Header (hidden on print) --}}
-            <div class="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#2E3A47] flex flex-wrap items-center justify-between gap-3 shrink-0 no-print">
+            {{-- Top Screen Header --}}
+            <div class="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#2E3A47] flex flex-wrap items-center justify-between gap-3 shrink-0">
                 <div>
                     <h3 class="text-base font-extrabold text-[#1C2434] dark:text-white">كشف حساب البقالة التفصيلي</h3>
                     <p class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]" x-text="statementCustomer ? (statementCustomer.name + (statementCustomer.region_name ? ' • ' + statementCustomer.region_name : '')) : ''"></p>
@@ -1974,7 +2116,7 @@
                     >تصدير CSV</button>
                     <button
                         type="button"
-                        @click="printAdminDocument('statement')"
+                        @click="triggerAdminPrint('statement', { customer: statementCustomer, summary: statementData ? statementData.summary : {}, entries: statementData ? statementData.entries : [] })"
                         class="admin-tap h-9 px-3 rounded-lg bg-[#1C2434] dark:bg-[#333A48] text-white text-xs font-extrabold inline-flex items-center gap-1.5"
                     >
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1990,8 +2132,8 @@
                 </div>
             </div>
 
-            {{-- Statement Filter Controls (no-print) --}}
-            <div class="px-6 py-3 bg-[#F8FAFC] dark:bg-[#1A222C] border-b border-[#E2E8F0] dark:border-[#2E3A47] flex flex-wrap items-center justify-between gap-2.5 shrink-0 no-print">
+            {{-- Statement Filter Controls --}}
+            <div class="px-6 py-3 bg-[#F8FAFC] dark:bg-[#1A222C] border-b border-[#E2E8F0] dark:border-[#2E3A47] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
                 <div class="flex flex-wrap items-center gap-2">
                     <select
                         x-model="statementFilters.type"
@@ -2021,8 +2163,8 @@
                 </span>
             </div>
 
-            {{-- Scrollable / Printable Body --}}
-            <div class="flex-1 overflow-y-auto p-6 space-y-5 jawas-admin-print-area">
+            {{-- Scrollable Body --}}
+            <div class="flex-1 overflow-y-auto p-6 space-y-5">
                 {{-- Official Print Banner --}}
                 <div class="border-b-2 border-[#1C2434] dark:border-[#2E3A47] pb-3 flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -2126,19 +2268,18 @@
         </div>
     </div>
 
-    {{-- Modal: Official Invoice / Payment Archive Detail & Print Modal --}}
+    {{-- Modal: Official Invoice / Payment Archive Detail Modal --}}
     <div x-cloak x-show="archiveDetailModalOpen" class="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
-        <div @click="archiveDetailModalOpen = false" class="fixed inset-0 bg-slate-950/60 admin-modal-backdrop no-print"></div>
+        <div @click="archiveDetailModalOpen = false" class="fixed inset-0 bg-slate-950/60 admin-modal-backdrop"></div>
         <div
-            :id="printTarget === 'transaction' ? 'jawas-admin-print-root' : null"
-            class="jawas-admin-print-area relative z-10 w-full sm:max-w-xl max-h-[90vh] flex flex-col bg-white dark:bg-[#24303F] rounded-t-2xl sm:rounded-2xl border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl overflow-hidden"
+            class="relative z-10 w-full sm:max-w-xl max-h-[90vh] flex flex-col bg-white dark:bg-[#24303F] rounded-t-2xl sm:rounded-2xl border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl overflow-hidden"
         >
-            <div class="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#2E3A47] flex items-center justify-between gap-2 shrink-0 no-print">
+            <div class="px-6 py-4 border-b border-[#E2E8F0] dark:border-[#2E3A47] flex items-center justify-between gap-2 shrink-0">
                 <h3 class="text-base font-extrabold text-[#1C2434] dark:text-white" x-text="archiveDetailType === 'invoice' ? 'معاينة وطباعة الفاتورة' : 'معاينة وطباعة سند القبض'"></h3>
                 <div class="flex items-center gap-2">
                     <button
                         type="button"
-                        @click="printAdminDocument('transaction')"
+                        @click="triggerAdminPrint(archiveDetailType, archiveDetailItem)"
                         class="admin-tap h-9 px-3.5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold inline-flex items-center gap-1.5"
                     >
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -2154,7 +2295,7 @@
                 </div>
             </div>
 
-            <div class="flex-1 overflow-y-auto p-6 space-y-4 jawas-admin-print-area">
+            <div class="flex-1 overflow-y-auto p-6 space-y-4">
                 <div class="border-b-2 border-[#1C2434] dark:border-[#2E3A47] pb-3 flex items-center justify-between">
                     <div>
                         <div class="text-base font-extrabold text-[#1C2434] dark:text-white">شركة جواس للتوزيع والمبيعات</div>
@@ -2278,6 +2419,582 @@
             </div>
         </div>
     </div>
+
+    {{-- Modal: Comprehensive Distributor Operational & Financial Profile --}}
+    <div x-cloak x-show="distributorProfileModalOpen" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
+        <div @click="closeDistributorProfileModal()" class="fixed inset-0 bg-slate-950/65 admin-modal-backdrop"></div>
+        <div
+            x-show="distributorProfileData !== null"
+            class="relative z-10 w-full sm:max-w-5xl max-h-[92vh] flex flex-col bg-white dark:bg-[#24303F] rounded-t-2xl sm:rounded-2xl border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl overflow-hidden"
+        >
+            {{-- Profile Header --}}
+            <div class="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#2E3A47] flex flex-wrap items-start justify-between gap-3 shrink-0">
+                <div class="flex items-start gap-3 min-w-0">
+                    <span class="w-12 h-12 rounded-2xl bg-[#059669]/15 text-[#059669] dark:text-[#10B981] font-extrabold text-lg flex items-center justify-center shrink-0" x-text="distributorProfileData && distributorProfileData.distributor ? distributorProfileData.distributor.name.charAt(0) : 'م'"></span>
+                    <div class="min-w-0 space-y-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h3 class="text-base font-extrabold text-[#1C2434] dark:text-white truncate" x-text="distributorProfileData && distributorProfileData.distributor ? distributorProfileData.distributor.name : ''"></h3>
+                            <span
+                                class="px-2 py-0.5 rounded-full text-[10.5px] font-bold"
+                                :class="distributorProfileData && distributorProfileData.distributor && distributorProfileData.distributor.is_active
+                                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981]'
+                                    : 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300'"
+                                x-text="distributorProfileData && distributorProfileData.distributor && distributorProfileData.distributor.is_active ? 'نشط' : 'موقوف'"
+                            ></span>
+                            <span
+                                class="px-2 py-0.5 rounded-full text-[10.5px] font-bold"
+                                :class="distributorProfileData && distributorProfileData.distributor && distributorProfileData.distributor.has_device_lock
+                                    ? 'bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300'
+                                    : 'bg-[#F1F5F9] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8]'"
+                                x-text="distributorProfileData && distributorProfileData.distributor && distributorProfileData.distributor.has_device_lock ? 'مرتبط بجهاز' : 'غير مرتبط بجهاز'"
+                            ></span>
+                        </div>
+                        <div class="text-[11.5px] font-semibold text-[#64748B] dark:text-[#94A3B8] flex items-center gap-2 flex-wrap tabular-nums">
+                            <span dir="ltr" x-text="distributorProfileData && distributorProfileData.distributor ? (distributorProfileData.distributor.phone_local || distributorProfileData.distributor.phone) : ''"></span>
+                            <template x-for="reg in (distributorProfileData && distributorProfileData.distributor && distributorProfileData.distributor.assigned_regions ? distributorProfileData.distributor.assigned_regions : [])" :key="'pr-' + reg.id">
+                                <span class="px-2 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#313D4A] text-[#1C2434] dark:text-slate-200 text-[10.5px] font-bold" x-text="reg.name"></span>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2 flex-wrap shrink-0">
+                    <button
+                        type="button"
+                        x-show="distributorProfileData && distributorProfileData.active_cycle"
+                        @click="var cid = distributorProfileData.active_cycle.id; closeDistributorProfileModal(); openCycleAuditModalById(cid)"
+                        class="admin-tap h-9 px-3 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold"
+                    >مراجعة الدورة النشطة</button>
+                    <button
+                        type="button"
+                        x-show="distributorProfileData && !distributorProfileData.active_cycle && distributorProfileData.distributor && distributorProfileData.distributor.is_active && String(distributorProfileData.distributor.id).indexOf('offline_') !== 0"
+                        @click="var did = distributorProfileData.distributor.id; closeDistributorProfileModal(); openNewCycleModal(did)"
+                        class="admin-tap h-9 px-3 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold"
+                    >فتح دورة</button>
+                    <button
+                        type="button"
+                        x-show="distributorProfileData && distributorProfileData.distributor"
+                        @click="var d = distributorProfileTarget; closeDistributorProfileModal(); if (d) { openEditDistributorModal(d); }"
+                        class="admin-tap h-9 px-3 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#1C2434] dark:text-white text-xs font-bold"
+                    >تعديل والخط</button>
+                    <button
+                        type="button"
+                        x-show="distributorProfileData && distributorProfileData.distributor && distributorProfileData.distributor.has_device_lock"
+                        @click="var d = distributorProfileTarget; closeDistributorProfileModal(); if (d) { openResetDeviceModal(d); }"
+                        class="admin-tap h-9 px-3 rounded-lg border border-amber-300 dark:border-amber-500/35 text-[#D97706] dark:text-amber-300 text-xs font-bold"
+                    >تصفير الجهاز</button>
+                    <button type="button" @click="closeDistributorProfileModal()" class="w-9 h-9 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] flex items-center justify-center">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            {{-- Profile Body --}}
+            <div class="flex-1 overflow-y-auto ta-thin-scroll p-5 space-y-5">
+                <div x-show="distributorProfileLoading" class="rounded-xl bg-[#F7F9FC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] px-4 py-2.5 text-xs font-bold text-[#64748B] dark:text-[#94A3B8] flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-[#10B981] animate-ping"></span>
+                    <span>جاري تحديث البيانات التفصيلية للموزع...</span>
+                </div>
+
+                <div x-show="distributorProfileOfflineMode && !distributorProfileLoading" class="rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 px-4 py-2.5 text-xs font-bold text-[#D97706] dark:text-amber-300">
+                    وضع الأوفلاين: عرض أحدث البيانات المخزنة محلياً لهذا الموزع.
+                </div>
+
+                {{-- Pending Carryover Stock Notice (when no active cycle yet) --}}
+                <template x-if="distributorProfileData && !distributorProfileData.active_cycle && distributorProfileData.pending_carryover">
+                    <div class="rounded-xl bg-indigo-50/80 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 p-3.5 space-y-2">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <span class="text-xs font-extrabold text-[#3C50E0] dark:text-indigo-300 tabular-nums">
+                                بضاعة مرحّلة بانتظار الدورة القادمة (من الدورة #<span x-text="distributorProfileData.pending_carryover.from_cycle_id"></span>)
+                            </span>
+                            <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums" x-text="formatMoney(distributorProfileData.pending_carryover.value_yer) + ' ر.ي'"></span>
+                        </div>
+                        <p class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+                            سيتم نقل هذه الأصناف تلقائياً إلى مخزون السيارة فور فتح الدورة الجديدة للموزع.
+                        </p>
+                    </div>
+                </template>
+
+                {{-- 4 KPI Cards --}}
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs tabular-nums">
+                    <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3.5">
+                        <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">قيمة مخزون السيارة الحالي</div>
+                        <div class="text-base font-extrabold text-[#1C2434] dark:text-white mt-1" x-text="formatMoney(distributorProfileData ? distributorProfileData.total_van_stock_value_yer : 0) + ' ر.ي'"></div>
+                        <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                            <span x-text="distributorProfileData && distributorProfileData.van_stocks ? distributorProfileData.van_stocks.length : 0">0</span> أصناف متوفرة
+                        </div>
+                    </div>
+                    <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3.5">
+                        <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">مبيعات الدورة الحالية</div>
+                        <div class="text-base font-extrabold text-[#1C2434] dark:text-white mt-1" x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.total_sales_yer : 0) + ' ر.ي'"></div>
+                        <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                            <span x-text="distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.invoices_count : 0">0</span> فاتورة
+                        </div>
+                    </div>
+                    <div class="rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 p-3.5">
+                        <div class="text-[11px] font-bold text-[#059669] dark:text-[#10B981]">الكاش المتوقع توريده</div>
+                        <div class="text-base font-extrabold text-[#059669] dark:text-[#10B981] mt-1" x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.expected_cash_yer : 0) + ' ر.ي'"></div>
+                        <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                            <span x-text="distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.payments_count : 0">0</span> سند قبض
+                        </div>
+                    </div>
+                    <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3.5">
+                        <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي المبيعات التراكمي</div>
+                        <div class="text-base font-extrabold text-[#3C50E0] dark:text-indigo-400 mt-1" x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.lifetime ? distributorProfileData.stats.lifetime.total_sales_yer : 0) + ' ر.ي'"></div>
+                        <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+                            تحصيل: <span x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.lifetime ? distributorProfileData.stats.lifetime.total_collections_yer : 0)">0</span> ر.ي
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Profile Sub-Tabs --}}
+                <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+                    <button
+                        type="button"
+                        @click="distributorProfileTab = 'stocks'"
+                        class="px-3.5 h-9 rounded-xl text-xs font-extrabold whitespace-nowrap transition tabular-nums"
+                        :class="distributorProfileTab === 'stocks' ? 'bg-[#1C2434] text-white dark:bg-[#333A48]' : 'bg-[#EFF4FB] dark:bg-[#1A222C] text-[#64748B] dark:text-[#94A3B8]'"
+                    >مخزون السيارة (<span x-text="distributorProfileData && distributorProfileData.van_stocks ? distributorProfileData.van_stocks.length : 0">0</span>)</button>
+                    <button
+                        type="button"
+                        @click="distributorProfileTab = 'transactions'"
+                        class="px-3.5 h-9 rounded-xl text-xs font-extrabold whitespace-nowrap transition tabular-nums"
+                        :class="distributorProfileTab === 'transactions' ? 'bg-[#1C2434] text-white dark:bg-[#333A48]' : 'bg-[#EFF4FB] dark:bg-[#1A222C] text-[#64748B] dark:text-[#94A3B8]'"
+                    >الفواتير والسندات</button>
+                    <button
+                        type="button"
+                        @click="distributorProfileTab = 'cycles'"
+                        class="px-3.5 h-9 rounded-xl text-xs font-extrabold whitespace-nowrap transition tabular-nums"
+                        :class="distributorProfileTab === 'cycles' ? 'bg-[#1C2434] text-white dark:bg-[#333A48]' : 'bg-[#EFF4FB] dark:bg-[#1A222C] text-[#64748B] dark:text-[#94A3B8]'"
+                    >العُهد والدورات</button>
+                    <button
+                        type="button"
+                        @click="distributorProfileTab = 'customers'"
+                        class="px-3.5 h-9 rounded-xl text-xs font-extrabold whitespace-nowrap transition tabular-nums"
+                        :class="distributorProfileTab === 'customers' ? 'bg-[#1C2434] text-white dark:bg-[#333A48]' : 'bg-[#EFF4FB] dark:bg-[#1A222C] text-[#64748B] dark:text-[#94A3B8]'"
+                    >بقالات خط السير (<span x-text="distributorProfileData && distributorProfileData.route_customers ? distributorProfileData.route_customers.length : 0">0</span>)</button>
+                </div>
+
+                {{-- Sub-Tab 1: Van Stock --}}
+                <div x-show="distributorProfileTab === 'stocks'" class="space-y-3">
+                    <div x-show="!distributorProfileData || !distributorProfileData.van_stocks || distributorProfileData.van_stocks.length === 0" class="rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] p-8 text-center text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">
+                        لا يوجد مخزون متبقٍ في سيارة الموزع حالياً.
+                    </div>
+                    <div x-show="distributorProfileData && distributorProfileData.van_stocks && distributorProfileData.van_stocks.length > 0" class="rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] overflow-hidden">
+                        <table class="w-full text-right text-xs">
+                            <thead class="bg-[#F7F9FC] dark:bg-[#313D4A] text-[#64748B] dark:text-slate-300 border-b border-[#E2E8F0] dark:border-[#2E3A47]">
+                                <tr>
+                                    <th class="py-2.5 px-4 font-bold">الصنف</th>
+                                    <th class="py-2.5 px-4 font-bold text-center">الكراتين</th>
+                                    <th class="py-2.5 px-4 font-bold text-center">الوحدات الصغرى</th>
+                                    <th class="py-2.5 px-4 font-bold text-left">القيمة التقديرية</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-[#E2E8F0] dark:divide-[#2E3A47]">
+                                <template x-for="st in (distributorProfileData && distributorProfileData.van_stocks ? distributorProfileData.van_stocks : [])" :key="'dp-st-' + st.product_id">
+                                    <tr>
+                                        <td class="py-2.5 px-4 font-bold text-[#1C2434] dark:text-white" x-text="st.product_name"></td>
+                                        <td class="py-2.5 px-4 text-center font-extrabold tabular-nums" x-text="st.cartons_qty + ' ' + (st.large_unit_name || 'كرتون')"></td>
+                                        <td class="py-2.5 px-4 text-center font-bold tabular-nums text-[#64748B] dark:text-slate-300" x-text="st.small_units_qty + ' ' + (st.small_unit_name || 'باكت')"></td>
+                                        <td class="py-2.5 px-4 text-left font-extrabold tabular-nums text-[#059669] dark:text-[#10B981]" x-text="formatMoney(st.estimated_value_yer || 0) + ' ر.ي'"></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                {{-- Sub-Tab 2: Recent Invoices & Payments --}}
+                <div x-show="distributorProfileTab === 'transactions'" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div class="rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] overflow-hidden">
+                        <div class="px-4 py-2.5 bg-[#F7F9FC] dark:bg-[#313D4A] border-b border-[#E2E8F0] dark:border-[#2E3A47] text-xs font-extrabold text-[#1C2434] dark:text-white">
+                            آخر الفواتير الصادرة
+                        </div>
+                        <div x-show="!distributorProfileData || !distributorProfileData.recent_invoices || distributorProfileData.recent_invoices.length === 0" class="p-6 text-center text-xs text-[#64748B]">لا توجد فواتير مسجلة.</div>
+                        <div class="divide-y divide-[#E2E8F0] dark:divide-[#2E3A47]">
+                            <template x-for="inv in (distributorProfileData && distributorProfileData.recent_invoices ? distributorProfileData.recent_invoices : [])" :key="'dp-inv-' + inv.id">
+                                <div @click="openArchiveInvoiceModal(inv)" class="px-4 py-3 hover:bg-[#F8FAFC] dark:hover:bg-[#2A3748] cursor-pointer flex items-center justify-between gap-2 text-xs">
+                                    <div class="min-w-0">
+                                        <div class="font-extrabold text-[#1C2434] dark:text-white tabular-nums" dir="ltr" x-text="inv.invoice_number"></div>
+                                        <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate" x-text="inv.customer_name + ' • ' + formatDateTime(inv.issued_at)"></div>
+                                    </div>
+                                    <div class="text-left font-extrabold tabular-nums shrink-0 text-[#1C2434] dark:text-white" x-text="formatMoney(inv.total_amount) + ' ر.ي'"></div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div class="rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] overflow-hidden">
+                        <div class="px-4 py-2.5 bg-[#F7F9FC] dark:bg-[#313D4A] border-b border-[#E2E8F0] dark:border-[#2E3A47] text-xs font-extrabold text-[#1C2434] dark:text-white">
+                            آخر سندات القبض المحصلة
+                        </div>
+                        <div x-show="!distributorProfileData || !distributorProfileData.recent_payments || distributorProfileData.recent_payments.length === 0" class="p-6 text-center text-xs text-[#64748B]">لا توجد سندات مسجلة.</div>
+                        <div class="divide-y divide-[#E2E8F0] dark:divide-[#2E3A47]">
+                            <template x-for="pay in (distributorProfileData && distributorProfileData.recent_payments ? distributorProfileData.recent_payments : [])" :key="'dp-pay-' + pay.id">
+                                <div @click="openArchivePaymentModal(pay)" class="px-4 py-3 hover:bg-[#F8FAFC] dark:hover:bg-[#2A3748] cursor-pointer flex items-center justify-between gap-2 text-xs">
+                                    <div class="min-w-0">
+                                        <div class="font-extrabold text-[#1C2434] dark:text-white tabular-nums" dir="ltr" x-text="pay.receipt_number"></div>
+                                        <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate" x-text="pay.customer_name + ' • ' + formatDateTime(pay.paid_at)"></div>
+                                    </div>
+                                    <div class="text-left font-extrabold tabular-nums shrink-0 text-[#059669] dark:text-[#10B981]" x-text="formatMoney(pay.amount_yer) + ' ر.ي'"></div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Sub-Tab 3: Custodies & Cycles History --}}
+                <div x-show="distributorProfileTab === 'cycles'" class="space-y-4">
+                    <div class="rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] overflow-hidden">
+                        <div class="px-4 py-2.5 bg-[#F7F9FC] dark:bg-[#313D4A] border-b border-[#E2E8F0] dark:border-[#2E3A47] text-xs font-extrabold text-[#1C2434] dark:text-white">
+                            سجل دورات التصفية
+                        </div>
+                        <div x-show="!distributorProfileData || !distributorProfileData.cycles_history || distributorProfileData.cycles_history.length === 0" class="p-6 text-center text-xs text-[#64748B]">لا توجد دورات مسجلة.</div>
+                        <div class="divide-y divide-[#E2E8F0] dark:divide-[#2E3A47]">
+                            <template x-for="cyc in (distributorProfileData && distributorProfileData.cycles_history ? distributorProfileData.cycles_history : [])" :key="'dp-cyc-' + cyc.id">
+                                <div @click="closeDistributorProfileModal(); openCycleAuditModal(cyc)" class="px-4 py-3 hover:bg-[#F8FAFC] dark:hover:bg-[#2A3748] cursor-pointer flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <div class="space-y-0.5">
+                                        <div class="flex items-center gap-2">
+                                            <span class="font-extrabold tabular-nums" dir="ltr" x-text="'#' + cyc.id"></span>
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold" :class="cyc.status === 'open' ? 'bg-emerald-50 dark:bg-emerald-500/15 text-[#059669]' : 'bg-slate-100 dark:bg-[#313D4A] text-[#64748B]'" x-text="cyc.status === 'open' ? 'مفتوحة' : 'مغلقة'"></span>
+                                            <span x-show="cyc.remaining_stock_action && cyc.remaining_stock_action !== 'none'" class="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300 text-[10px] font-bold" x-text="cyc.remaining_stock_action === 'carry_over' ? 'ترحيل متبقي' : 'إرجاع مستودع'"></span>
+                                        </div>
+                                        <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums" x-text="formatDateTime(cyc.opened_at) + (cyc.closed_at ? ' — ' + formatDateTime(cyc.closed_at) : '')"></div>
+                                    </div>
+                                    <div class="text-left tabular-nums">
+                                        <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="'مبيعات: ' + formatMoney(cyc.total_sales_yer) + ' ر.ي'"></div>
+                                        <div class="text-[11px] text-[#059669] dark:text-[#10B981]" x-text="'كاش متوقع: ' + formatMoney(cyc.expected_cash_yer) + ' ر.ي'"></div>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div class="rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] overflow-hidden">
+                        <div class="px-4 py-2.5 bg-[#F7F9FC] dark:bg-[#313D4A] border-b border-[#E2E8F0] dark:border-[#2E3A47] text-xs font-extrabold text-[#1C2434] dark:text-white">
+                            آخر العُهد المستلمة
+                        </div>
+                        <div x-show="!distributorProfileData || !distributorProfileData.recent_custodies || distributorProfileData.recent_custodies.length === 0" class="p-6 text-center text-xs text-[#64748B]">لا توجد عُهد مسجلة.</div>
+                        <div class="divide-y divide-[#E2E8F0] dark:divide-[#2E3A47]">
+                            <template x-for="cus in (distributorProfileData && distributorProfileData.recent_custodies ? distributorProfileData.recent_custodies : [])" :key="'dp-cus-' + cus.id">
+                                <div class="px-4 py-3 flex items-center justify-between gap-2 text-xs">
+                                    <div>
+                                        <div class="flex items-center gap-2">
+                                            <span class="font-extrabold tabular-nums" dir="ltr" x-text="'فاتورة ورقية #' + cus.paper_invoice_number"></span>
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold" :class="cus.is_matched ? 'bg-emerald-50 text-[#059669]' : 'bg-rose-50 text-[#E11D48]'" x-text="cus.is_matched ? 'مطابقة' : 'غير مطابقة'"></span>
+                                        </div>
+                                        <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums" x-text="formatDateTime(cus.device_created_at)"></div>
+                                    </div>
+                                    <div class="flex items-center gap-2 shrink-0 tabular-nums">
+                                        <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cus.calculated_total) + ' ر.ي'"></span>
+                                        <button type="button" x-show="cus.paper_photo_url" @click="openCustodyPhotoLightbox(cus)" class="px-2.5 h-7 rounded-lg bg-[#1C2434] text-white text-[10.5px] font-bold">صورة</button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Sub-Tab 4: Route Customers --}}
+                <div x-show="distributorProfileTab === 'customers'" class="space-y-3">
+                    <div x-show="!distributorProfileData || !distributorProfileData.route_customers || distributorProfileData.route_customers.length === 0" class="rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] p-8 text-center text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">
+                        لا توجد بقالات مسجلة في مناطق خط سير هذا الموزع.
+                    </div>
+                    <div x-show="distributorProfileData && distributorProfileData.route_customers && distributorProfileData.route_customers.length > 0" class="rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] divide-y divide-[#E2E8F0] dark:divide-[#2E3A47]">
+                        <template x-for="rc in (distributorProfileData && distributorProfileData.route_customers ? distributorProfileData.route_customers : [])" :key="'dp-rc-' + rc.id">
+                            <div @click="closeDistributorProfileModal(); openCustomerStatementById(rc.id)" class="px-4 py-3 hover:bg-[#F8FAFC] dark:hover:bg-[#2A3748] cursor-pointer flex items-center justify-between gap-2 text-xs">
+                                <div>
+                                    <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="rc.name"></div>
+                                    <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8]" x-text="(rc.region_name || '—') + (rc.phone_local ? ' • ' + rc.phone_local : '')"></div>
+                                </div>
+                                <span
+                                    class="px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums"
+                                    :class="formatBalanceBadgeClass(rc.current_balance)"
+                                    x-text="formatBalanceLabel(rc.current_balance)"
+                                ></span>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- Isolated Executive A4 Print Root (Hidden on screen, ONLY container printed via @media print) --}}
+<div id="jawas-admin-print-root" class="hidden" dir="rtl">
+    <template x-if="printDocument && printDocument.data">
+        <div class="space-y-5 text-[#0F172A] bg-white">
+            {{-- Official Jawas A4 Document Header --}}
+            <div class="pb-3.5 border-b-2 border-[#059669] flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <img src="{{ asset('assets/admin-icons/icon.svg') }}" alt="شركة جواس" class="w-12 h-12 rounded-xl border border-[#CBD5E1]">
+                    <div>
+                        <div class="text-lg font-extrabold text-[#0F172A]">شركة جواس للتوزيع والمبيعات</div>
+                        <div class="text-xs font-semibold text-[#475569]">إدارة التوزيع والمبيعات والمحاسبة</div>
+                    </div>
+                </div>
+                <div class="text-left space-y-1 tabular-nums">
+                    <div
+                        class="inline-block px-3 py-1 rounded-lg bg-[#F1F5F9] border border-[#CBD5E1] text-xs font-extrabold text-[#0F172A]"
+                        x-text="printDocument.type === 'invoice' ? 'فاتورة بيع' : (printDocument.type === 'payment' ? 'سند قبض' : (printDocument.type === 'statement' ? 'كشف حساب عميل' : 'كشف تصفية دورة ومرتجع بضاعة'))"
+                    ></div>
+                    <div class="text-xs font-extrabold text-[#0F172A]" dir="ltr" x-text="printDocument.type === 'invoice' ? (printDocument.data.invoice_number || '') : (printDocument.type === 'payment' ? (printDocument.data.receipt_number || '') : (printDocument.type === 'cycle_settlement' && printDocument.data.cycle ? ('CYCLE #' + printDocument.data.cycle.id) : (printDocument.data.customer ? ('ACC #' + printDocument.data.customer.id) : '')))"></div>
+                    <div class="text-[11px] font-semibold text-[#475569]" x-text="printDocument.type === 'invoice' ? formatDateTime(printDocument.data.issued_at) : (printDocument.type === 'payment' ? formatDateTime(printDocument.data.paid_at) : printDocument.printedAt)"></div>
+                </div>
+            </div>
+
+            {{-- Template 1: Official A4 Invoice --}}
+            <template x-if="printDocument.type === 'invoice'">
+                <div class="space-y-4">
+                    <div class="grid grid-cols-3 gap-3 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3 text-xs a4-avoid-break">
+                        <div>
+                            <div class="text-[#64748B] font-bold">البقالة / العميل</div>
+                            <div class="font-extrabold mt-0.5" x-text="printDocument.data.customer_name || '—'"></div>
+                        </div>
+                        <div>
+                            <div class="text-[#64748B] font-bold">المنطقة / خط السير</div>
+                            <div class="font-bold mt-0.5" x-text="printDocument.data.region_name || '—'"></div>
+                        </div>
+                        <div>
+                            <div class="text-[#64748B] font-bold">الموزع الميداني</div>
+                            <div class="font-bold mt-0.5" x-text="printDocument.data.distributor_name || '—'"></div>
+                        </div>
+                    </div>
+
+                    <table class="w-full text-right text-xs border border-[#CBD5E1]">
+                        <thead>
+                            <tr class="bg-[#F1F5F9] border-b border-[#CBD5E1] font-extrabold text-[#0F172A]">
+                                <th class="py-2 px-2.5 border-l border-[#CBD5E1] w-10 text-center">#</th>
+                                <th class="py-2 px-3 border-l border-[#CBD5E1]">الصنف</th>
+                                <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">الكراتين</th>
+                                <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">الوحدات الصغرى</th>
+                                <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">السعر</th>
+                                <th class="py-2 px-3 text-left">الإجمالي (ر.ي)</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-[#CBD5E1] tabular-nums">
+                            <template x-for="(item, idx) in (printDocument.data.items || [])" :key="'pi-' + idx">
+                                <tr class="odd:bg-white even:bg-[#F8FAFC]">
+                                    <td class="py-2 px-2.5 border-l border-[#CBD5E1] text-center font-bold" x-text="idx + 1"></td>
+                                    <td class="py-2 px-3 border-l border-[#CBD5E1] font-bold">
+                                        <span x-text="item.product_name"></span>
+                                        <span x-show="item.is_clearance || Number(item.discount_amount) > 0" class="text-[10px] font-bold text-[#059669] mr-1">(تصفية)</span>
+                                    </td>
+                                    <td class="py-2 px-2.5 border-l border-[#CBD5E1] text-center font-bold" x-text="item.cartons_qty || 0"></td>
+                                    <td class="py-2 px-2.5 border-l border-[#CBD5E1] text-center font-bold" x-text="item.small_units_qty || 0"></td>
+                                    <td class="py-2 px-2.5 border-l border-[#CBD5E1] text-center" x-text="formatMoney(item.carton_price || item.small_unit_price || 0)"></td>
+                                    <td class="py-2 px-3 text-left font-extrabold" x-text="formatMoney(item.line_total || 0)"></td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+
+                    <div class="grid grid-cols-3 gap-3 text-xs tabular-nums a4-avoid-break">
+                        <div class="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3">
+                            <div class="text-[#64748B] font-bold">إجمالي الفاتورة</div>
+                            <div class="text-sm font-extrabold mt-1" x-text="formatMoney(printDocument.data.total_amount) + ' ر.ي'"></div>
+                        </div>
+                        <div class="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3">
+                            <div class="text-[#64748B] font-bold">المدفوع</div>
+                            <div class="text-sm font-extrabold text-[#059669] mt-1" x-text="formatMoney(printDocument.data.paid_amount) + ' ر.ي'"></div>
+                        </div>
+                        <div class="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3">
+                            <div class="text-[#64748B] font-bold">المتبقي</div>
+                            <div class="text-sm font-extrabold mt-1" x-text="Number(printDocument.data.remaining_amount || 0) > 0.009 ? ('عليه ' + formatMoney(printDocument.data.remaining_amount) + ' ر.ي') : 'خالص'"></div>
+                        </div>
+                    </div>
+
+                    <div x-show="printDocument.data.notes" class="rounded-lg border border-[#CBD5E1] p-2.5 text-xs">
+                        <strong>ملاحظات:</strong> <span x-text="printDocument.data.notes"></span>
+                    </div>
+                </div>
+            </template>
+
+            {{-- Template 2: Official A4 Payment Receipt --}}
+            <template x-if="printDocument.type === 'payment'">
+                <div class="space-y-4">
+                    <div class="grid grid-cols-2 gap-3 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-4 text-xs a4-avoid-break">
+                        <div>
+                            <div class="text-[#64748B] font-bold">وصلنا من البقالة / العميل</div>
+                            <div class="text-sm font-extrabold mt-0.5" x-text="printDocument.data.customer_name || '—'"></div>
+                            <div class="text-[11px] text-[#475569] mt-0.5" x-text="printDocument.data.region_name || ''"></div>
+                        </div>
+                        <div>
+                            <div class="text-[#64748B] font-bold">جهة الاستلام</div>
+                            <div class="text-sm font-extrabold mt-0.5" x-text="printDocument.data.is_office_payment ? 'الإدارة (تسديد مباشر)' : (printDocument.data.distributor_name || '—')"></div>
+                            <div x-show="printDocument.data.invoice_number" class="text-[11px] text-[#475569] mt-0.5 tabular-nums" dir="ltr" x-text="'مرتبط بفاتورة: ' + printDocument.data.invoice_number"></div>
+                        </div>
+                    </div>
+
+                    <table class="w-full text-right text-xs border border-[#CBD5E1] tabular-nums a4-avoid-break">
+                        <tbody>
+                            <tr class="bg-[#F8FAFC] border-b border-[#CBD5E1]">
+                                <th class="py-2.5 px-4 font-bold w-1/3 border-l border-[#CBD5E1]">المبلغ المستلم بالعملة</th>
+                                <td class="py-2.5 px-4 font-extrabold text-sm">
+                                    <span x-text="formatMoney(printDocument.data.amount)"></span> <span dir="ltr" x-text="printDocument.data.currency_code"></span>
+                                </td>
+                            </tr>
+                            <tr x-show="printDocument.data.currency_code !== 'YER'" class="border-b border-[#CBD5E1]">
+                                <th class="py-2.5 px-4 font-bold border-l border-[#CBD5E1]">سعر الصرف المعتمد</th>
+                                <td class="py-2.5 px-4 font-bold" x-text="printDocument.data.exchange_rate"></td>
+                            </tr>
+                            <tr class="bg-[#F1F5F9]">
+                                <th class="py-3 px-4 font-extrabold border-l border-[#CBD5E1]">المعادل المعتمد بالريال اليمني</th>
+                                <td class="py-3 px-4 font-extrabold text-base text-[#059669]" x-text="formatMoney(printDocument.data.amount_yer) + ' ر.ي'"></td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    <div x-show="printDocument.data.notes" class="rounded-lg border border-[#CBD5E1] p-3 text-xs">
+                        <strong>البيان / الملاحظات:</strong> <span x-text="printDocument.data.notes"></span>
+                    </div>
+                </div>
+            </template>
+
+            {{-- Template 3: Official A4 Customer Statement --}}
+            <template x-if="printDocument.type === 'statement'">
+                <div class="space-y-4">
+                    <div class="grid grid-cols-4 gap-3 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3.5 text-xs tabular-nums a4-avoid-break">
+                        <div class="col-span-2">
+                            <div class="text-[#64748B] font-bold">بيانات البقالة</div>
+                            <div class="text-sm font-extrabold mt-0.5" x-text="printDocument.data.customer ? printDocument.data.customer.name : ''"></div>
+                            <div class="text-[11px] text-[#475569]" x-text="(printDocument.data.customer && printDocument.data.customer.region_name ? printDocument.data.customer.region_name : '') + (printDocument.data.customer && printDocument.data.customer.phone_local ? ' • ' + printDocument.data.customer.phone_local : '')"></div>
+                        </div>
+                        <div>
+                            <div class="text-[#64748B] font-bold">إجمالي عليه / له</div>
+                            <div class="font-extrabold text-[#E11D48] mt-0.5" x-text="'عليه: ' + formatMoney(printDocument.data.summary ? printDocument.data.summary.total_debit : 0) + ' ر.ي'"></div>
+                            <div class="font-extrabold text-[#059669]" x-text="'له: ' + formatMoney(printDocument.data.summary ? printDocument.data.summary.total_credit : 0) + ' ر.ي'"></div>
+                        </div>
+                        <div>
+                            <div class="text-[#64748B] font-bold">الرصيد النهائي</div>
+                            <div class="text-sm font-extrabold mt-1" x-text="formatBalanceLabel(printDocument.data.summary ? printDocument.data.summary.current_balance : 0)"></div>
+                        </div>
+                    </div>
+
+                    <table class="w-full text-right text-xs border border-[#CBD5E1] tabular-nums">
+                        <thead>
+                            <tr class="bg-[#F1F5F9] border-b border-[#CBD5E1] font-extrabold text-[#0F172A]">
+                                <th class="py-2 px-2.5 border-l border-[#CBD5E1]">التاريخ والوقت</th>
+                                <th class="py-2 px-3 border-l border-[#CBD5E1]">البيان / المرجع</th>
+                                <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">عليه (ر.ي)</th>
+                                <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">له (ر.ي)</th>
+                                <th class="py-2 px-3 text-left">الرصيد</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-[#CBD5E1]">
+                            <template x-for="entry in (printDocument.data.entries || [])" :key="'ps-' + entry.id">
+                                <tr class="odd:bg-white even:bg-[#F8FAFC]">
+                                    <td class="py-2 px-2.5 border-l border-[#CBD5E1] whitespace-nowrap" x-text="formatDateTime(entry.device_created_at || entry.created_at)"></td>
+                                    <td class="py-2 px-3 border-l border-[#CBD5E1]">
+                                        <span class="font-bold" x-text="entry.type_label || 'حركة مالية'"></span>
+                                        <span x-show="entry.reference_number" class="mr-1 font-bold" dir="ltr" x-text="'#' + entry.reference_number"></span>
+                                        <div x-show="entry.note" class="text-[10.5px] text-[#475569]" x-text="entry.note"></div>
+                                    </td>
+                                    <td class="py-2 px-2.5 border-l border-[#CBD5E1] text-center font-bold text-[#E11D48]" x-text="Number(entry.debit) > 0 ? formatMoney(entry.debit) : '—'"></td>
+                                    <td class="py-2 px-2.5 border-l border-[#CBD5E1] text-center font-bold text-[#059669]" x-text="Number(entry.credit) > 0 ? formatMoney(entry.credit) : '—'"></td>
+                                    <td class="py-2 px-3 text-left font-extrabold whitespace-nowrap" x-text="formatBalanceLabel(entry.balance_after)"></td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </template>
+
+            {{-- Template 4: Official A4 Cycle Settlement & Return/Carryover Sheet --}}
+            <template x-if="printDocument.type === 'cycle_settlement'">
+                <div class="space-y-4">
+                    <div class="grid grid-cols-3 gap-3 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3.5 text-xs a4-avoid-break tabular-nums">
+                        <div>
+                            <div class="text-[#64748B] font-bold">الموزع الميداني</div>
+                            <div class="text-sm font-extrabold mt-0.5" x-text="printDocument.data.cycle ? printDocument.data.cycle.distributor_name : ''"></div>
+                        </div>
+                        <div>
+                            <div class="text-[#64748B] font-bold">فترة الدورة</div>
+                            <div class="font-bold mt-0.5" x-text="printDocument.data.cycle ? formatDateTime(printDocument.data.cycle.opened_at) : ''"></div>
+                            <div x-show="printDocument.data.cycle && printDocument.data.cycle.closed_at" class="text-[11px] text-[#475569]" x-text="'إلى: ' + formatDateTime(printDocument.data.cycle.closed_at)"></div>
+                        </div>
+                        <div>
+                            <div class="text-[#64748B] font-bold">مصير المخزون المتبقي</div>
+                            <div class="font-extrabold mt-1 text-[#059669]" x-text="formatCycleStockActionLabel(printDocument.data)"></div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs tabular-nums a4-avoid-break">
+                        <div class="rounded-lg border border-[#CBD5E1] p-2.5">
+                            <div class="text-[#64748B] font-bold">العُهد + المرحّل</div>
+                            <div class="font-extrabold mt-1" x-text="formatMoney(printDocument.data.inventory_reconciliation ? printDocument.data.inventory_reconciliation.total_stock_charged_yer : 0) + ' ر.ي'"></div>
+                        </div>
+                        <div class="rounded-lg border border-[#CBD5E1] p-2.5">
+                            <div class="text-[#64748B] font-bold">إجمالي المبيعات</div>
+                            <div class="font-extrabold mt-1" x-text="formatMoney(printDocument.data.financial_summary ? printDocument.data.financial_summary.total_sales_yer : 0) + ' ر.ي'"></div>
+                        </div>
+                        <div class="rounded-lg border border-[#CBD5E1] p-2.5">
+                            <div class="text-[#64748B] font-bold">الكاش المتوقع</div>
+                            <div class="font-extrabold mt-1" x-text="formatMoney(printDocument.data.financial_summary ? printDocument.data.financial_summary.expected_cash_yer : 0) + ' ر.ي'"></div>
+                        </div>
+                        <div class="rounded-lg border border-[#CBD5E1] p-2.5">
+                            <div class="text-[#64748B] font-bold">النقد المُسلّم</div>
+                            <div class="font-extrabold mt-1 text-[#059669]" x-text="printDocument.data.cycle && printDocument.data.cycle.actual_cash_yer !== null ? (formatMoney(printDocument.data.cycle.actual_cash_yer) + ' ر.ي') : 'قيد التصفية'"></div>
+                        </div>
+                        <div class="rounded-lg border border-[#CBD5E1] p-2.5">
+                            <div class="text-[#64748B] font-bold">الفارق النقدي</div>
+                            <div class="font-extrabold mt-1" x-text="printDocument.data.cycle && printDocument.data.cycle.cash_variance_yer !== null ? ((Number(printDocument.data.cycle.cash_variance_yer) < 0 ? 'عجز ' : (Number(printDocument.data.cycle.cash_variance_yer) > 0 ? 'زيادة ' : 'مطابق ')) + formatMoney(Math.abs(Number(printDocument.data.cycle.cash_variance_yer))) + ' ر.ي') : '—'"></div>
+                        </div>
+                    </div>
+
+                    <div x-show="printDocument.data.van_stocks && printDocument.data.van_stocks.length > 0" class="space-y-2">
+                        <div class="flex items-center justify-between text-xs font-extrabold">
+                            <span>جدول البضاعة المتبقية في السيارة</span>
+                            <span class="tabular-nums" x-text="'إجمالي القيمة: ' + formatMoney(printDocument.data.inventory_reconciliation ? printDocument.data.inventory_reconciliation.remaining_van_stock_value_yer : (printDocument.data.remaining_stock_value_yer || 0)) + ' ر.ي'"></span>
+                        </div>
+                        <table class="w-full text-right text-xs border border-[#CBD5E1] tabular-nums">
+                            <thead>
+                                <tr class="bg-[#F1F5F9] border-b border-[#CBD5E1] font-extrabold">
+                                    <th class="py-2 px-3 border-l border-[#CBD5E1]">الصنف</th>
+                                    <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">الكراتين</th>
+                                    <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">الوحدات الصغرى</th>
+                                    <th class="py-2 px-3 text-left">القيمة التقديرية (ر.ي)</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-[#CBD5E1]">
+                                <template x-for="vs in (printDocument.data.van_stocks || [])" :key="'pcs-' + vs.product_id">
+                                    <tr class="odd:bg-white even:bg-[#F8FAFC]">
+                                        <td class="py-2 px-3 border-l border-[#CBD5E1] font-bold" x-text="vs.product_name"></td>
+                                        <td class="py-2 px-2.5 border-l border-[#CBD5E1] text-center font-bold" x-text="vs.cartons_qty + ' ' + (vs.large_unit_name || 'كرتون')"></td>
+                                        <td class="py-2 px-2.5 border-l border-[#CBD5E1] text-center" x-text="vs.small_units_qty + ' ' + (vs.small_unit_name || 'باكت')"></td>
+                                        <td class="py-2 px-3 text-left font-extrabold" x-text="formatMoney(vs.estimated_value_yer || 0)"></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </template>
+
+            {{-- Official Signature & Stamp Footer --}}
+            <div class="pt-6 mt-6 border-t border-[#CBD5E1] grid grid-cols-3 gap-4 text-center text-xs a4-avoid-break">
+                <div class="space-y-6">
+                    <div class="font-extrabold">توقيع المحاسب / الإدارة</div>
+                    <div class="border-b border-dashed border-[#94A3B8] mx-4"></div>
+                </div>
+                <div class="space-y-6">
+                    <div class="font-extrabold">توقيع الموزع / العميل</div>
+                    <div class="border-b border-dashed border-[#94A3B8] mx-4"></div>
+                </div>
+                <div class="space-y-6">
+                    <div class="font-extrabold">الختم الرسمي</div>
+                    <div class="border-b border-dashed border-[#94A3B8] mx-4"></div>
+                </div>
+            </div>
+            <div class="text-[10.5px] font-semibold text-[#64748B] text-left tabular-nums">
+                طُبع بتاريخ: <span x-text="printDocument.printedAt"></span>
+            </div>
+        </div>
+    </template>
+</div>
 </div>
 
 <script>
@@ -2438,9 +3155,18 @@
                 cycleDetailOfflineMode: false,
                 selectedCycleDetail: null,
                 cycleAuditTab: 'overview',
-                closeCycleForm: { actual_cash_yer: '', notes: '' },
+                closeCycleForm: { actual_cash_yer: '', remaining_stock_action: '', open_next_cycle_immediately: false, notes: '' },
                 closingCycle: false,
                 closeCycleError: '',
+
+                distributorProfileModalOpen: false,
+                distributorProfileLoading: false,
+                distributorProfileOfflineMode: false,
+                distributorProfileTab: 'stocks',
+                distributorProfileTarget: null,
+                distributorProfileData: null,
+
+                printDocument: { type: '', data: null, printedAt: '' },
 
                 photoLightboxOpen: false,
                 loadingPhoto: false,
@@ -3498,13 +4224,30 @@
                     }
 
                     this.cycleAuditTab = 'overview';
-                    this.closeCycleForm = { actual_cash_yer: '', notes: '' };
+                    this.closeCycleForm = {
+                        actual_cash_yer: '',
+                        remaining_stock_action: '',
+                        open_next_cycle_immediately: false,
+                        notes: ''
+                    };
                     this.closeCycleError = '';
                     this.cycleDetailOfflineMode = false;
                     this.selectedCycleDetail = {
                         cycle: cycle,
                         custodies: [],
                         van_stocks: [],
+                        carried_over_from_cycle: null,
+                        remaining_stock_action: cycle.remaining_stock_action || 'none',
+                        remaining_stock_value_yer: Number(cycle.remaining_stock_value_yer || 0),
+                        remaining_stock_snapshot: Array.isArray(cycle.remaining_stock_snapshot) ? cycle.remaining_stock_snapshot : [],
+                        carried_over_to_cycle_id: cycle.carried_over_to_cycle_id || null,
+                        inventory_reconciliation: {
+                            total_received_custodies_yer: Number(cycle.total_custodies_value_yer || 0),
+                            carried_over_in_value_yer: 0,
+                            total_stock_charged_yer: Number(cycle.total_custodies_value_yer || 0),
+                            total_sales_yer: Number(cycle.total_sales_yer || 0),
+                            remaining_van_stock_value_yer: Number(cycle.remaining_stock_value_yer || 0)
+                        },
                         financial_summary: {
                             total_custodies_value_yer: Number(cycle.total_custodies_value_yer || 0),
                             total_sales_yer: Number(cycle.total_sales_yer || 0),
@@ -3553,21 +4296,38 @@
                         return;
                     }
 
+                    var hasRemainingStock = Array.isArray(this.selectedCycleDetail.van_stocks) && this.selectedCycleDetail.van_stocks.length > 0;
+                    if (hasRemainingStock && ['carry_over', 'return_to_warehouse'].indexOf(this.closeCycleForm.remaining_stock_action) === -1) {
+                        this.closeCycleError = 'يوجد مخزون متبقٍ في السيارة، يرجى تحديد مصير البضاعة (إرجاع للمستودع أو ترحيل للدورة القادمة).';
+                        return;
+                    }
+
                     this.closingCycle = true;
                     this.closeCycleError = '';
                     var cycleId = this.selectedCycleDetail.cycle.id;
 
-                    window.JawasAdminApi.closeCycle(cycleId, {
+                    var payload = {
                         actual_cash_yer: Number(actualRaw),
                         notes: String(this.closeCycleForm.notes || '').trim() || null
-                    }).then(function (res) {
+                    };
+                    if (hasRemainingStock) {
+                        payload.remaining_stock_action = this.closeCycleForm.remaining_stock_action;
+                        payload.open_next_cycle_immediately = this.closeCycleForm.remaining_stock_action === 'carry_over'
+                            ? Boolean(this.closeCycleForm.open_next_cycle_immediately)
+                            : false;
+                    }
+
+                    window.JawasAdminApi.closeCycle(cycleId, payload).then(function (res) {
                         self.closingCycle = false;
                         if (!res.ok) {
                             self.closeCycleError = res.message || 'تعذر إغلاق وتصفية الدورة.';
                             return;
                         }
                         self.selectedCycleDetail = res.data;
-                        self.notify('تم اعتماد التصفية وإغلاق الدورة بنجاح ✓', 'success');
+                        var toastMsg = (res.data && res.data.opened_cycle)
+                            ? ('تم إغلاق الدورة وفتح الدورة الجديدة #' + res.data.opened_cycle.id + ' بالبضاعة المرحّلة ✓')
+                            : 'تم اعتماد التصفية وإغلاق الدورة بنجاح ✓';
+                        self.notify(toastMsg, 'success');
                         self.refreshBootstrap(false);
                     });
                 },
@@ -5275,23 +6035,159 @@
                     );
                 },
 
-                printAdminDocument: function (target) {
+                formatVanStockQty: function (item) {
+                    if (!item) {
+                        return '0';
+                    }
+                    var c = Number(item.cartons_qty) || 0;
+                    var s = Number(item.small_units_qty) || 0;
+                    var parts = [];
+                    if (c > 0) {
+                        parts.push(c + ' ' + (item.large_unit_name || 'كرتون'));
+                    }
+                    if (s > 0) {
+                        parts.push(s + ' ' + (item.small_unit_name || 'باكت'));
+                    }
+                    return parts.length > 0 ? parts.join(' + ') : '0';
+                },
+
+                formatCycleStockActionLabel: function (detail) {
+                    if (!detail) {
+                        return '—';
+                    }
+                    var action = detail.remaining_stock_action || (detail.cycle ? detail.cycle.remaining_stock_action : 'none');
+                    var toId = detail.carried_over_to_cycle_id || (detail.cycle ? detail.cycle.carried_over_to_cycle_id : null);
+                    if (action === 'carry_over') {
+                        return toId ? ('مُرحّل إلى الدورة #' + toId) : 'مُرحّل (بانتظار فتح الدورة القادمة)';
+                    }
+                    if (action === 'return_to_warehouse') {
+                        return 'مرتجع للمستودع';
+                    }
+                    return 'مصفّر بالكامل';
+                },
+
+                openDistributorProfile: function (dist) {
                     var self = this;
-                    this.printTarget = target;
-                    var cleanup = function () {
-                        document.body.classList.remove('jawas-admin-printing');
-                        self.printTarget = '';
-                        window.removeEventListener('afterprint', cleanup);
+                    if (!dist) {
+                        return;
+                    }
+                    this.distributorProfileTarget = dist;
+                    this.distributorProfileTab = 'stocks';
+                    this.distributorProfileOfflineMode = false;
+                    this.distributorProfileData = this.buildOfflineDistributorProfile(dist);
+                    this.distributorProfileModalOpen = true;
+
+                    if (!this.isOnline || String(dist.id).indexOf('offline_') === 0) {
+                        this.distributorProfileOfflineMode = true;
+                        this.distributorProfileLoading = false;
+                        return;
+                    }
+
+                    this.distributorProfileLoading = true;
+                    window.JawasAdminApi.fetchDistributorProfile(dist.id).then(function (res) {
+                        self.distributorProfileLoading = false;
+                        if (res.ok && res.data) {
+                            self.distributorProfileData = res.data;
+                            self.distributorProfileOfflineMode = false;
+                        } else if (res.isNetworkError) {
+                            self.distributorProfileOfflineMode = true;
+                        }
+                    }).catch(function () {
+                        self.distributorProfileLoading = false;
+                    });
+                },
+
+                closeDistributorProfileModal: function () {
+                    this.distributorProfileModalOpen = false;
+                },
+
+                buildOfflineDistributorProfile: function (dist) {
+                    var did = Number(dist.id);
+                    var cycles = (this.settlementCycles || []).filter(function (c) {
+                        return Number(c.distributor_id) === did;
+                    });
+                    var activeCycle = cycles.find(function (c) { return c.status === 'open'; }) || null;
+                    var recentInvoices = (this.recentInvoices || []).filter(function (i) {
+                        return Number(i.distributor_id) === did;
+                    });
+                    var recentPayments = (this.recentPayments || []).filter(function (p) {
+                        return !p.is_office_payment && Number(p.distributor_id) === did;
+                    });
+                    var regIds = (dist.assigned_regions || []).map(function (r) { return Number(r.id); });
+                    var routeCustomers = (this.customers || []).filter(function (c) {
+                        return regIds.indexOf(Number(c.region_id)) !== -1;
+                    });
+                    return {
+                        distributor: dist,
+                        active_cycle: activeCycle,
+                        pending_carryover: null,
+                        van_stocks: [],
+                        total_van_stock_value_yer: 0,
+                        stats: {
+                            current_cycle: {
+                                total_custodies_yer: activeCycle ? Number(activeCycle.total_custodies_value_yer || 0) : 0,
+                                carried_over_value_yer: 0,
+                                total_sales_yer: activeCycle ? Number(activeCycle.total_sales_yer || 0) : 0,
+                                cash_sales_yer: 0,
+                                credit_sales_yer: 0,
+                                payments_collected_yer: activeCycle ? Number(activeCycle.total_collections_yer || 0) : 0,
+                                expected_cash_yer: activeCycle ? Number(activeCycle.expected_cash_yer || 0) : 0,
+                                invoices_count: activeCycle ? Number(activeCycle.invoices_count || 0) : 0,
+                                payments_count: activeCycle ? Number(activeCycle.payments_count || 0) : 0,
+                                currency_breakdown: []
+                            },
+                            lifetime: {
+                                total_sales_yer: recentInvoices.reduce(function (s, i) { return s + (Number(i.total_amount) || 0); }, 0),
+                                total_collections_yer: recentPayments.reduce(function (s, p) { return s + (Number(p.amount_yer) || 0); }, 0),
+                                total_invoices_count: recentInvoices.length,
+                                total_payments_count: recentPayments.length,
+                                total_cycles_count: cycles.length,
+                                closed_cycles_count: cycles.filter(function (c) { return c.status === 'closed'; }).length
+                            }
+                        },
+                        recent_custodies: [],
+                        recent_invoices: recentInvoices,
+                        recent_payments: recentPayments,
+                        cycles_history: cycles,
+                        route_customers: routeCustomers
                     };
-                    window.addEventListener('afterprint', cleanup);
+                },
+
+                triggerAdminPrint: function (type, data) {
+                    if (!type || !data) {
+                        return;
+                    }
+                    this.printDocument = {
+                        type: type,
+                        data: data,
+                        printedAt: this.formatDateTime(new Date().toISOString())
+                    };
                     this.$nextTick(function () {
-                        document.body.classList.add('jawas-admin-printing');
-                        try {
-                            window.print();
-                        } finally {
-                            setTimeout(cleanup, 1000);
+                        var runPrint = function () {
+                            try {
+                                window.print();
+                            } catch (err) {}
+                        };
+                        if (typeof window.requestAnimationFrame === 'function') {
+                            window.requestAnimationFrame(runPrint);
+                        } else {
+                            setTimeout(runPrint, 30);
                         }
                     });
+                },
+
+                printAdminDocument: function (target) {
+                    if (target === 'statement') {
+                        this.triggerAdminPrint('statement', {
+                            customer: this.statementCustomer,
+                            summary: this.statementData ? this.statementData.summary : {},
+                            entries: this.statementData ? this.statementData.entries : []
+                        });
+                        return;
+                    }
+                    if (target === 'transaction') {
+                        this.triggerAdminPrint(this.archiveDetailType, this.archiveDetailItem);
+                    }
                 },
 
                 formatMoney: function (val) {
@@ -5300,22 +6196,10 @@
                 },
 
                 formatDateTime: function (isoStr) {
-                    if (!isoStr) {
-                        return '';
+                    if (window.JawasAdminApi && typeof window.JawasAdminApi.formatDateTime === 'function') {
+                        return window.JawasAdminApi.formatDateTime(isoStr);
                     }
-                    try {
-                        var d = new Date(isoStr);
-                        return d.toLocaleString('en-GB', {
-                            timeZone: 'Asia/Aden',
-                            year: 'numeric',
-                            month: '2-digit',
-                            day: '2-digit',
-                            hour: '2-digit',
-                            minute: '2-digit'
-                        });
-                    } catch (err) {
-                        return String(isoStr);
-                    }
+                    return isoStr ? String(isoStr) : '';
                 }
             };
         });

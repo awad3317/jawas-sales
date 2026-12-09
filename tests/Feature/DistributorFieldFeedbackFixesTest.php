@@ -757,6 +757,27 @@ class DistributorFieldFeedbackFixesTest extends TestCase
         ])->assertStatus(403)
             ->assertJsonPath('success', false);
 
+        // 3b. Distributor 2 (no open settlement cycle, الشحر only) also receives 403 on out-of-route invoice/payment (not 422)
+        $distributorShihr = User::query()->where('phone', '967770000003')->firstOrFail();
+        $tokenShihr = $distributorShihr->createToken('route-isolation-shihr')->plainTextToken;
+        $amalMukalla = Customer::query()->where('name', 'بقالة الأمل')->firstOrFail();
+
+        Auth::forgetGuards();
+
+        $this->withToken($tokenShihr)->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $amalMukalla->id,
+            'items' => [['product_id' => $ulker->id, 'cartons_qty' => 1]],
+        ])->assertStatus(403)
+            ->assertJsonPath('success', false);
+
+        $this->withToken($tokenShihr)->postJson('/api/v1/distributor/payments', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $amalMukalla->id,
+            'amount' => 1000,
+        ])->assertStatus(403)
+            ->assertJsonPath('success', false);
+
         // 4. Relief Distributor B assigned to المكلا sees المكلا stores & existing balances/statements and issues invoices under Distributor B
         $distributorB = User::factory()->create([
             'name' => 'موزع إغاثة المكلا',

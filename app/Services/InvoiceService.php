@@ -232,22 +232,7 @@ class InvoiceService
             ): Invoice {
                 $now = now('Asia/Aden');
 
-                // A. Require Open SettlementCycle (locked)
-                $cycle = SettlementCycle::query()
-                    ->where('distributor_id', $distributor->id)
-                    ->where('status', 'open')
-                    ->latest('opened_at')
-                    ->lockForUpdate()
-                    ->first();
-
-                if ($cycle === null) {
-                    throw DomainValidationException::withMessage(
-                        'settlement_cycle_id',
-                        'لا توجد دورة تصفية مفتوحة للموزع حالياً.'
-                    );
-                }
-
-                // B. Lock Active Customer
+                // A. Lock Active Customer and verify route authorization BEFORE checking cycle state
                 $customer = Customer::query()
                     ->where('id', (int) ($data['customer_id'] ?? 0))
                     ->where('is_active', true)
@@ -263,6 +248,21 @@ class InvoiceService
 
                 if (! $distributor->canAccessRegion((int) $customer->region_id)) {
                     throw new AccessDeniedHttpException('لا تملك صلاحية الوصول أو التعامل مع بقالة خارج مناطق خط سيرك.');
+                }
+
+                // B. Require Open SettlementCycle (locked)
+                $cycle = SettlementCycle::query()
+                    ->where('distributor_id', $distributor->id)
+                    ->where('status', 'open')
+                    ->latest('opened_at')
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($cycle === null) {
+                    throw DomainValidationException::withMessage(
+                        'settlement_cycle_id',
+                        'لا توجد دورة تصفية مفتوحة للموزع حالياً.'
+                    );
                 }
 
                 // C. Sort items by product_id ascending to prevent deadlocks during row locking

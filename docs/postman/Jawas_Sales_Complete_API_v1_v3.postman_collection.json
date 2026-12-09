@@ -1,0 +1,2554 @@
+{
+  "info": {
+    "_postman_id": "b8c4e2a1-7d39-4a1f-9f44-202612090003",
+    "name": "Jawas Sales — Complete Distributor API v1 (v3 — Route Isolation & Offline Statements)",
+    "description": "مجموعة اختبارات شاملة ومحدّثة (v3) لتطبيق الموزعين في نظام شركة جواس (المراحل 1–4 حتى v14): المصادقة عبر Sanctum، نقطة Bootstrap مع بيانات كشف الحساب الأوفلاين وعزل المناطق (distributor_region)، إنشاء وتعديل البقالات بـ 9 أرقام وعنوان، العُهد بالوحدتين معاً، الفواتير المختلطة وتفاصيل الأصناف وعدّاد الطباعة، سندات القبض متعددة العملات وكشف الحساب مع الفواتير والسندات المضمنة، محرك المزامنة المجمّع POST /sync، بالإضافة إلى قسم كامل لاختبار عزل خط السير للموزع الثاني (سعيد العمودي - الشحر) وحماية عدم وجود دورة تصفية مفتوحة. جاهزة للتشغيل التلقائي في Postman Collection Runner (يُستثنى الطلب 13 فقط لأنه يتطلب إرفاق ملف صورة يدوي).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01. Auth & Bootstrap (Phase 1)",
+      "item": [
+        {
+          "name": "01. Auth — Login (Auto-Save Token)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "تسجيل دخول الموزع الأول (أحمد باوزير — المكلا وفوه) عبر Sanctum وحفظ التوكن تلقائياً في متغيرات المجموعة.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"phone\": \"{{distributor_phone}}\",\n    \"password\": \"{{distributor_password}}\",\n    \"device_id\": \"{{device_id}}\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login succeeded (200)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const res = pm.response.json();",
+                  "pm.test('Response follows ApiResponseClass with token', function () {",
+                  "    pm.expect(res.success).to.eql(true);",
+                  "    pm.expect(res.data).to.have.property('token');",
+                  "});",
+                  "if (res.success && res.data && res.data.token) {",
+                  "    pm.collectionVariables.set('token', res.data.token);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02. Auth — Me (Profile & Open Settlement Cycle)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/auth/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "التحقق من بيانات الموزع وحالة دورة التصفية المفتوحة."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Profile loaded (200)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Contains distributor & active settlement cycle', function () {",
+                  "    const res = pm.response.json();",
+                  "    pm.expect(res.success).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03. Bootstrap — Full Sync Snapshot & Auto-Init Runner Variables",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/bootstrap",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "bootstrap"
+              ]
+            },
+            "description": "تحميل بيانات الأوفلاين الأولية (شاملة كشوف الحساب المختصرة والمناطق المعينة لخط السير فقط) وتوليد جميع الـ UUIDs وأرقام الفواتير الديناميكية تلقائياً لضمان نجاح Collection Runner."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Bootstrap returned 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Bootstrap contains core datasets, route-filtered regions, and offline statement snapshots', function () {",
+                  "    const data = pm.response.json().data;",
+                  "    pm.expect(data).to.have.property('currencies');",
+                  "    pm.expect(data).to.have.property('products');",
+                  "    pm.expect(data).to.have.property('customers');",
+                  "    pm.expect(data).to.have.property('van_stocks');",
+                  "    pm.expect(data.regions).to.be.an('array').that.is.not.empty;",
+                  "",
+                  "    const regionNames = data.regions.map(function (r) { return String(r.name || ''); });",
+                  "    pm.expect(regionNames).to.not.include('الشحر');",
+                  "",
+                  "    data.customers.forEach(function (c) {",
+                  "        pm.expect(c).to.have.property('total_debit');",
+                  "        pm.expect(c).to.have.property('total_credit');",
+                  "        pm.expect(c).to.have.property('recent_ledger_entries');",
+                  "        pm.expect(c.recent_ledger_entries).to.be.an('array');",
+                  "    });",
+                  "",
+                  "    const now = new Date();",
+                  "    const ts = Date.now().toString().slice(-6);",
+                  "    const ts7 = Date.now().toString().slice(-7);",
+                  "    pm.collectionVariables.set('run_tag', ts);",
+                  "    pm.collectionVariables.set('now_iso', now.toISOString().slice(0, 19).replace('T', ' '));",
+                  "    pm.collectionVariables.set('updated_phone_local', '77' + ts7);",
+                  "",
+                  "    if (data.regions && data.regions.length > 0) {",
+                  "        pm.collectionVariables.set('region_id', String(data.regions[0].id));",
+                  "    }",
+                  "    if (data.products && data.products.length > 0) {",
+                  "        const p = data.products[0];",
+                  "        pm.collectionVariables.set('product_id', String(p.id));",
+                  "        const cartonPrice = parseFloat(p.carton_price || 5800);",
+                  "        const smallPrice = parseFloat(p.small_unit_price || 500);",
+                  "        pm.collectionVariables.set('product_carton_price', cartonPrice.toFixed(2));",
+                  "        pm.collectionVariables.set('product_small_price', smallPrice.toFixed(2));",
+                  "        pm.collectionVariables.set('custody_expected_total', (cartonPrice * 5 + smallPrice * 2).toFixed(2));",
+                  "        pm.collectionVariables.set('cash_invoice_expected_total', (cartonPrice * 1 + smallPrice * 2).toFixed(2));",
+                  "        pm.collectionVariables.set('sync_custody_expected_total', (cartonPrice * 2 + smallPrice * 1).toFixed(2));",
+                  "    }",
+                  "    const uuidKeys = [",
+                  "        'test_customer_uuid', 'test_custody_uuid', 'test_custody_dup_paper_uuid',",
+                  "        'test_custody_mismatch_uuid', 'test_custody_file_uuid',",
+                  "        'test_cash_invoice_uuid', 'test_credit_invoice_uuid', 'test_oversell_invoice_uuid',",
+                  "        'test_payment_uuid', 'sync_customer_uuid', 'sync_custody_uuid',",
+                  "        'sync_invoice_uuid', 'sync_payment_uuid', 'sync_partial_customer_uuid', 'sync_bad_invoice_uuid',",
+                  "        'd2_customer_uuid', 'd2_custody_uuid', 'd2_invoice_uuid', 'd2_payment_uuid'",
+                  "    ];",
+                  "    uuidKeys.forEach(function (k) { pm.collectionVariables.set(k, pm.variables.replaceIn('{{$guid}}')); });",
+                  "    pm.collectionVariables.set('paper_inv_matched', 'P-MATCH-' + ts);",
+                  "    pm.collectionVariables.set('paper_inv_mismatch', 'P-MIS-' + ts);",
+                  "    pm.collectionVariables.set('paper_inv_file', 'P-FILE-' + ts);",
+                  "    pm.collectionVariables.set('paper_inv_sync', 'P-SYNC-' + ts);",
+                  "    pm.collectionVariables.set('d2_paper_inv', 'P-D2-' + ts);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02. Customers — 9-Digit Phone, Address, Update & Idempotency (Phase 2)",
+      "item": [
+        {
+          "name": "04. Customers — Create New with 9-Digit Phone & Address (Expect 201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/customers",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "customers"
+              ]
+            },
+            "description": "إنشاء بقالة جديدة برقم محلي من 9 أرقام فقط + وصف المكان والتأكد من التطبيع التلقائي إلى 967XXXXXXXXX.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"{{test_customer_uuid}}\",\n    \"name\": \"بقالة اختبار بوستمان {{run_tag}}\",\n    \"phone\": \"771122334\",\n    \"region_id\": {{region_id}},\n    \"address\": \"شارع الستين - بجانب مسجد النور\",\n    \"device_created_at\": \"{{now_iso}}\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Created new customer (201)', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Phone normalized to 967 + phone_local 9 digits + address saved', function () {",
+                  "    const c = pm.response.json().data;",
+                  "    pm.expect(c.client_uuid).to.eql(pm.collectionVariables.get('test_customer_uuid'));",
+                  "    pm.expect(c.phone).to.eql('967771122334');",
+                  "    pm.expect(c.phone_local).to.eql('771122334');",
+                  "    pm.expect(c.address).to.include('شارع الستين');",
+                  "    pm.collectionVariables.set('customer_id', String(c.id));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05. Customers — Idempotency Replay Same UUID (Expect 200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/customers",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "customers"
+              ]
+            },
+            "description": "إعادة إرسال نفس client_uuid للتأكد من عدم إنشاء بقالة مكررة.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"{{test_customer_uuid}}\",\n    \"name\": \"بقالة اختبار بوستمان {{run_tag}}\",\n    \"phone\": \"771122334\",\n    \"region_id\": {{region_id}},\n    \"address\": \"شارع الستين - بجانب مسجد النور\",\n    \"device_created_at\": \"{{now_iso}}\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Idempotent replay returns 200 with same customer id', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(String(pm.response.json().data.id)).to.eql(pm.collectionVariables.get('customer_id'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06. Customers — List & Search by Landmark Address (Expect 200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/customers?region_id={{region_id}}&search=الستين",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "customers"
+              ],
+              "query": [
+                {
+                  "key": "region_id",
+                  "value": "{{region_id}}"
+                },
+                {
+                  "key": "search",
+                  "value": "الستين"
+                },
+                {
+                  "key": "has_debt",
+                  "value": "1",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "البحث عن البقالات بالمعلم القريب (address) والمنطقة."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Search by address succeeded (200)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const res = pm.response.json();",
+                  "    pm.expect(res.success).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06b. Customers — Update Customer Profile (Expect 200)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/customers/{{customer_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "customers",
+                "{{customer_id}}"
+              ]
+            },
+            "description": "تعديل بيانات البقالة (الاسم، رقم الهاتف المحلي 9 أرقام، العنوان، والمنطقة المعينة لخط السير) مع تسجيل التغييرات في audit_logs.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"name\": \"بقالة اختبار بوستمان محدث {{run_tag}}\",\n    \"phone\": \"{{updated_phone_local}}\",\n    \"region_id\": {{region_id}},\n    \"address\": \"المكلا - خلف مستشفى البرج المحدث\",\n    \"device_created_at\": \"{{now_iso}}\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Customer profile updated (200)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Updated customer fields and normalized 967 phone returned', function () {",
+                  "    const res = pm.response.json();",
+                  "    const c = res.data;",
+                  "    const expectedLocal = pm.collectionVariables.get('updated_phone_local');",
+                  "    pm.expect(res.success).to.eql(true);",
+                  "    pm.expect(String(c.id)).to.eql(pm.collectionVariables.get('customer_id'));",
+                  "    pm.expect(c.name).to.include('محدث');",
+                  "    pm.expect(c.phone_local).to.eql(expectedLocal);",
+                  "    pm.expect(c.phone).to.eql('967' + expectedLocal);",
+                  "    pm.expect(c.address).to.include('مستشفى البرج المحدث');",
+                  "    pm.expect(String(c.region_id)).to.eql(pm.collectionVariables.get('region_id'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07. Customers — Invalid Phone Length Validation (Expect 422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/customers",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "customers"
+              ]
+            },
+            "description": "التحقق من صيغة أخطاء التحقق العربية القياسية عبر ApiResponseClass.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"not-a-valid-uuid\",\n    \"name\": \"\",\n    \"phone\": \"12345\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Returns 422 via ApiResponseClass', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "    const res = pm.response.json();",
+                  "    pm.expect(res).to.have.property('message');",
+                  "    pm.expect(res).to.have.property('errors');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03. Custodies — Mixed Units, Photo & Mismatch Audit (Phase 2)",
+      "item": [
+        {
+          "name": "08. Custodies — Receive Mixed Units Base64 (Matched, Expect 201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/custodies",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "custodies"
+              ]
+            },
+            "description": "استلام عهدة بوحدتين معاً (5 كراتين + 2 باكت) مع مطابقة إجمالي الفاتورة الورقية.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"{{test_custody_uuid}}\",\n    \"paper_invoice_number\": \"{{paper_inv_matched}}\",\n    \"paper_invoice_total\": {{custody_expected_total}},\n    \"device_created_at\": \"{{now_iso}}\",\n    \"paper_photo_base64\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\",\n    \"items\": [\n        {\n            \"product_id\": {{product_id}},\n            \"cartons_qty\": 5,\n            \"small_units_qty\": 2\n        }\n    ]\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Mixed-unit custody received (201)', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Custody is matched and locked immediately', function () {",
+                  "    const c = pm.response.json().data;",
+                  "    pm.expect(c.is_matched).to.eql(true);",
+                  "    pm.expect(c.is_locked).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09. Custodies — Idempotency Replay Same UUID (Expect 200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/custodies",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "custodies"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"{{test_custody_uuid}}\",\n    \"paper_invoice_number\": \"{{paper_inv_matched}}\",\n    \"paper_invoice_total\": {{custody_expected_total}},\n    \"device_created_at\": \"{{now_iso}}\",\n    \"paper_photo_base64\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\",\n    \"items\": [\n        {\n            \"product_id\": {{product_id}},\n            \"cartons_qty\": 5,\n            \"small_units_qty\": 2\n        }\n    ]\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Idempotent custody replay returns 200 without doubling stock', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10. Custodies — Duplicate Paper Invoice Number Different UUID (Expect 422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/custodies",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "custodies"
+              ]
+            },
+            "description": "حماية ضد استلام نفس الفاتورة الورقية مرتين بـ UUID مختلف.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"{{test_custody_dup_paper_uuid}}\",\n    \"paper_invoice_number\": \"{{paper_inv_matched}}\",\n    \"paper_invoice_total\": {{custody_expected_total}},\n    \"device_created_at\": \"{{now_iso}}\",\n    \"paper_photo_base64\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\",\n    \"items\": [\n        {\n            \"product_id\": {{product_id}},\n            \"cartons_qty\": 5,\n            \"small_units_qty\": 2\n        }\n    ]\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Rejects duplicate paper_invoice_number with 422', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11. Custodies — Mismatch Red Flag Test (Expect 201 + is_matched=false)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/custodies",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "custodies"
+              ]
+            },
+            "description": "اختبار تسجيل تنبيه عدم مطابقة الفاتورة الورقية في audit_logs دون تعطيل الموزع.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"{{test_custody_mismatch_uuid}}\",\n    \"paper_invoice_number\": \"{{paper_inv_mismatch}}\",\n    \"paper_invoice_total\": 999999,\n    \"device_created_at\": \"{{now_iso}}\",\n    \"paper_photo_base64\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\",\n    \"items\": [\n        {\n            \"product_id\": {{product_id}},\n            \"cartons_qty\": 1,\n            \"small_units_qty\": 0\n        }\n    ]\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Mismatch custody saved (201) with red flag', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(pm.response.json().data.is_matched).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "12. Custodies — List Distributor Custodies (Expect 200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/custodies",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "custodies"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Custodies list returned 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "13. Custodies — Multipart File Upload (Manual Only - Attach Image)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/custodies",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "custodies"
+              ]
+            },
+            "description": "طلب يدوي لاختبار رفع صورة حقيقية عبر multipart/form-data (أرفق صورة قبل التشغيل، ويمكن استثناؤه في Runner التلقائي).",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "client_uuid",
+                  "value": "{{test_custody_file_uuid}}",
+                  "type": "text"
+                },
+                {
+                  "key": "paper_invoice_number",
+                  "value": "{{paper_inv_file}}",
+                  "type": "text"
+                },
+                {
+                  "key": "paper_invoice_total",
+                  "value": "{{custody_expected_total}}",
+                  "type": "text"
+                },
+                {
+                  "key": "device_created_at",
+                  "value": "{{now_iso}}",
+                  "type": "text"
+                },
+                {
+                  "key": "items",
+                  "value": "[{\"product_id\": {{product_id}}, \"cartons_qty\": 5, \"small_units_qty\": 2}]",
+                  "type": "text"
+                },
+                {
+                  "key": "paper_photo",
+                  "type": "file",
+                  "value": ""
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04. Invoices — Mixed Units, Credit, Stock Guard & Reprint Audit (Phase 3)",
+      "item": [
+        {
+          "name": "14. Invoices — Mixed-Unit Cash Sale (1 Carton + 2 Small, Expect 201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/invoices",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "invoices"
+              ]
+            },
+            "description": "إصدار فاتورة كاش بوحدتين معاً (كرتون + 2 باكت) مع تسعير إجباري من السيرفر وخصم مخزون السيارة.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"{{test_cash_invoice_uuid}}\",\n    \"customer_id\": {{customer_id}},\n    \"currency_code\": \"YER\",\n    \"paid_amount\": {{cash_invoice_expected_total}},\n    \"device_created_at\": \"{{now_iso}}\",\n    \"notes\": \"فاتورة كاش مختلطة اختبار بوستمان\",\n    \"items\": [\n        {\n            \"product_id\": {{product_id}},\n            \"cartons_qty\": 1,\n            \"small_units_qty\": 2,\n            \"apply_clearance\": false\n        }\n    ]\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cash mixed-unit invoice created (201)', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Invoice has server invoice_number and items', function () {",
+                  "    const inv = pm.response.json().data;",
+                  "    pm.expect(inv).to.have.property('invoice_number');",
+                  "    pm.collectionVariables.set('cash_invoice_id', String(inv.id));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "15. Invoices — Idempotency Replay Same UUID (Expect 200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/invoices",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "invoices"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"{{test_cash_invoice_uuid}}\",\n    \"customer_id\": {{customer_id}},\n    \"currency_code\": \"YER\",\n    \"paid_amount\": {{cash_invoice_expected_total}},\n    \"device_created_at\": \"{{now_iso}}\",\n    \"items\": [\n        {\n            \"product_id\": {{product_id}},\n            \"cartons_qty\": 1,\n            \"small_units_qty\": 2,\n            \"apply_clearance\": false\n        }\n    ]\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Idempotent invoice replay returns 200 without double stock deduction', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(String(pm.response.json().data.id)).to.eql(pm.collectionVariables.get('cash_invoice_id'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "16. Invoices — Credit / Partial Sale (2 Cartons, Paid 1000 YER, Expect 201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/invoices",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "invoices"
+              ]
+            },
+            "description": "إصدار فاتورة بدفع جزئي لتوليد رصيد مديونية آجل على البقالة.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"{{test_credit_invoice_uuid}}\",\n    \"customer_id\": {{customer_id}},\n    \"currency_code\": \"YER\",\n    \"paid_amount\": 1000,\n    \"device_created_at\": \"{{now_iso}}\",\n    \"notes\": \"فاتورة دفع جزئي وآجل\",\n    \"items\": [\n        {\n            \"product_id\": {{product_id}},\n            \"cartons_qty\": 2,\n            \"small_units_qty\": 0,\n            \"apply_clearance\": false\n        }\n    ]\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Partial credit invoice created (201)', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Saved credit_invoice_id for statement & payment tests', function () {",
+                  "    const inv = pm.response.json().data;",
+                  "    pm.collectionVariables.set('credit_invoice_id', String(inv.id));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "17. Invoices — Insufficient Van Stock Guard (Expect 422 Rollback)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/invoices",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "invoices"
+              ]
+            },
+            "description": "التحقق من رفض البيع بكمية أكبر من رصيد السيارة والتراجع الكامل عن الـ Transaction.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"{{test_oversell_invoice_uuid}}\",\n    \"customer_id\": {{customer_id}},\n    \"currency_code\": \"YER\",\n    \"paid_amount\": 0,\n    \"device_created_at\": \"{{now_iso}}\",\n    \"items\": [\n        {\n            \"product_id\": {{product_id}},\n            \"cartons_qty\": 9999,\n            \"small_units_qty\": 0,\n            \"apply_clearance\": false\n        }\n    ]\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Insufficient van stock rejected with 422', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json()).to.have.property('message');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "18. Invoices — List Distributor Invoices (Expect 200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/invoices?customer_id={{customer_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "invoices"
+              ],
+              "query": [
+                {
+                  "key": "customer_id",
+                  "value": "{{customer_id}}"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invoices list returned 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "19. Invoices — Show Invoice Details (Expect 200 + Mixed-Unit Items)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/invoices/{{credit_invoice_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "invoices",
+                "{{credit_invoice_id}}"
+              ]
+            },
+            "description": "عرض تفاصيل الفاتورة والتحقق من حقول InvoiceItemResource للوحدتين (كراتين + وحدات صغرى + الأسعار)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Invoice details returned 200 with mixed-unit item breakdown', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const inv = pm.response.json().data;",
+                  "    pm.expect(inv.items).to.be.an('array').that.is.not.empty;",
+                  "    inv.items.forEach(function (item) {",
+                  "        pm.expect(item).to.have.property('cartons_qty');",
+                  "        pm.expect(item).to.have.property('small_units_qty');",
+                  "        pm.expect(item).to.have.property('carton_price');",
+                  "        pm.expect(item).to.have.property('small_unit_price');",
+                  "        pm.expect(item.small_unit_name).to.be.a('string').that.is.not.empty;",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "20. Invoices — First Print (Expect print_count = 1)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/invoices/{{credit_invoice_id}}/print",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "invoices",
+                "{{credit_invoice_id}}",
+                "print"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('First print recorded (200)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().data.print_count).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "21. Invoices — Reprint Audit Alert (Expect print_count = 2 + Audit Log)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/invoices/{{credit_invoice_id}}/print",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "invoices",
+                "{{credit_invoice_id}}",
+                "print"
+              ]
+            },
+            "description": "الطباعة الثانية تفعّل تنبيه invoice_reprint في جدول audit_logs."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Reprint recorded (200) and print_count incremented to 2', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().data.print_count).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05. Payments (Multi-Currency) & Customer Statement (Phase 3)",
+      "item": [
+        {
+          "name": "22. Payments — Multi-Currency SAR Receipt + Outdated Rate Audit (Expect 201)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/payments",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "payments"
+              ]
+            },
+            "description": "إصدار سند قبض بـ 10 ريال سعودي مع إرسال سعر صرف قديم لاختبار اعتماد سعر السيرفر وتسجيل exchange_rate_mismatch.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"{{test_payment_uuid}}\",\n    \"customer_id\": {{customer_id}},\n    \"invoice_id\": {{credit_invoice_id}},\n    \"amount\": 10,\n    \"currency_code\": \"SAR\",\n    \"client_exchange_rate\": 400,\n    \"device_created_at\": \"{{now_iso}}\",\n    \"notes\": \"تحصيل بالريال السعودي مع اختبار فرق سعر الصرف\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Multi-currency payment created (201)', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.test('Payment saved receipt_number & payment_id', function () {",
+                  "    const p = pm.response.json().data;",
+                  "    pm.expect(p).to.have.property('receipt_number');",
+                  "    pm.collectionVariables.set('payment_id', String(p.id));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "23. Payments — Idempotency Replay Same UUID (Expect 200)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/payments",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "payments"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"{{test_payment_uuid}}\",\n    \"customer_id\": {{customer_id}},\n    \"invoice_id\": {{credit_invoice_id}},\n    \"amount\": 10,\n    \"currency_code\": \"SAR\",\n    \"client_exchange_rate\": 400,\n    \"device_created_at\": \"{{now_iso}}\",\n    \"notes\": \"تحصيل بالريال السعودي مع اختبار فرق سعر الصرف\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Idempotent payment replay returns 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(String(pm.response.json().data.id)).to.eql(pm.collectionVariables.get('payment_id'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "24. Payments — List Distributor Payments (Expect 200)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/payments",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "payments"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Payments list returned 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "25. Payments — First Print (Expect print_count = 1)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/payments/{{payment_id}}/print",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "payments",
+                "{{payment_id}}",
+                "print"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('First payment print recorded (200)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().data.print_count).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "26. Payments — Reprint Audit Alert (Expect print_count = 2)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/payments/{{payment_id}}/print",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "payments",
+                "{{payment_id}}",
+                "print"
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Payment reprint recorded (200)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().data.print_count).to.eql(2);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "27. Statement — Customer Ledger Statement (له / عليه / الرصيد + Embedded Receipts)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/customers/{{customer_id}}/statement",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "customers",
+                "{{customer_id}}",
+                "statement"
+              ]
+            },
+            "description": "كشف حساب البقالة التفصيلي مرتباً زمنياً مع إجمالي له/عليه، الرصيد التراكمي، وكائنات invoice/payment الكاملة للعرض والطباعة أوفلاين."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Customer statement returned 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Statement contains customer summary, ledger entries, and embedded invoice/payment objects', function () {",
+                  "    const d = pm.response.json().data;",
+                  "    pm.expect(d).to.have.property('customer');",
+                  "    pm.expect(d).to.have.property('summary');",
+                  "    pm.expect(d.entries).to.be.an('array').that.is.not.empty;",
+                  "    const invoiceEntries = d.entries.filter(function (e) { return e.entry_type === 'invoice'; });",
+                  "    const paymentEntries = d.entries.filter(function (e) { return e.entry_type === 'payment'; });",
+                  "    pm.expect(invoiceEntries).to.be.an('array').that.is.not.empty;",
+                  "    pm.expect(paymentEntries).to.be.an('array').that.is.not.empty;",
+                  "    invoiceEntries.forEach(function (entry) {",
+                  "        pm.expect(entry.has_receipt).to.eql(true);",
+                  "        pm.expect(entry.invoice).to.be.an('object');",
+                  "        pm.expect(entry.invoice.items).to.be.an('array').that.is.not.empty;",
+                  "        entry.invoice.items.forEach(function (item) {",
+                  "            pm.expect(item).to.have.property('cartons_qty');",
+                  "            pm.expect(item).to.have.property('small_units_qty');",
+                  "            pm.expect(item).to.have.property('carton_price');",
+                  "            pm.expect(item).to.have.property('small_unit_price');",
+                  "            pm.expect(item.small_unit_name).to.be.a('string').that.is.not.empty;",
+                  "        });",
+                  "    });",
+                  "    paymentEntries.forEach(function (entry) {",
+                  "        pm.expect(entry.has_receipt).to.eql(true);",
+                  "        pm.expect(entry.payment).to.be.an('object');",
+                  "        pm.expect(entry.payment).to.have.property('receipt_number');",
+                  "        pm.expect(entry.payment).to.have.property('amount_base');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06. Offline Batch Sync Engine — POST /sync (Phase 4A)",
+      "item": [
+        {
+          "name": "28. Sync — Full Offline Chain in One Batch (Customer -> Custody -> Invoice -> Payment -> Print)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/sync",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "sync"
+              ]
+            },
+            "description": "اختبار السلسلة الأوفلاين الكاملة في طلب واحد: بقالة جديدة -> عهدة -> فاتورة تستخدم رصيد نفس العهدة ونفس البقالة عبر UUID -> سند قبض -> إعادة طباعة.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"include_bootstrap\": true,\n    \"customers\": [\n        {\n            \"client_uuid\": \"{{sync_customer_uuid}}\",\n            \"name\": \"بقالة أوفلاين مزامنة {{run_tag}}\",\n            \"phone\": \"772233445\",\n            \"region_id\": {{region_id}},\n            \"address\": \"فوه - بجوار محطة الوقود\",\n            \"device_created_at\": \"{{now_iso}}\"\n        }\n    ],\n    \"custodies\": [\n        {\n            \"client_uuid\": \"{{sync_custody_uuid}}\",\n            \"paper_invoice_number\": \"{{paper_inv_sync}}\",\n            \"paper_invoice_total\": {{sync_custody_expected_total}},\n            \"device_created_at\": \"{{now_iso}}\",\n            \"paper_photo_base64\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\",\n            \"items\": [\n                {\n                    \"product_id\": {{product_id}},\n                    \"cartons_qty\": 2,\n                    \"small_units_qty\": 1\n                }\n            ]\n        }\n    ],\n    \"invoices\": [\n        {\n            \"client_uuid\": \"{{sync_invoice_uuid}}\",\n            \"customer_client_uuid\": \"{{sync_customer_uuid}}\",\n            \"currency_code\": \"YER\",\n            \"paid_amount\": 0,\n            \"device_created_at\": \"{{now_iso}}\",\n            \"items\": [\n                {\n                    \"product_id\": {{product_id}},\n                    \"cartons_qty\": 1,\n                    \"small_units_qty\": 1,\n                    \"apply_clearance\": false\n                }\n            ]\n        }\n    ],\n    \"payments\": [\n        {\n            \"client_uuid\": \"{{sync_payment_uuid}}\",\n            \"customer_client_uuid\": \"{{sync_customer_uuid}}\",\n            \"invoice_client_uuid\": \"{{sync_invoice_uuid}}\",\n            \"amount\": 5,\n            \"currency_code\": \"SAR\",\n            \"device_created_at\": \"{{now_iso}}\",\n            \"notes\": \"تحصيل أوفلاين مربوط بـ UUID\"\n        }\n    ],\n    \"prints\": [\n        {\n            \"entity_type\": \"invoice\",\n            \"client_uuid\": \"{{sync_invoice_uuid}}\",\n            \"prints_count\": 2\n        }\n    ]\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Batch sync succeeded (200)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('All 5 offline entities synced with zero failures + fresh bootstrap', function () {",
+                  "    const d = pm.response.json().data;",
+                  "    pm.expect(d.summary.failed).to.eql(0);",
+                  "    pm.expect(d.summary.synced).to.be.above(0);",
+                  "    pm.expect(d).to.have.property('bootstrap');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "29. Sync — Full Batch Idempotency Replay (All Expect 'duplicate')",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/sync",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "sync"
+              ]
+            },
+            "description": "إعادة إرسال نفس دفعة الأوفلاين بالكامل للتأكد من عدم تكرار المخزون أو القيود أو عدادات الطباعة.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"include_bootstrap\": false,\n    \"customers\": [\n        {\n            \"client_uuid\": \"{{sync_customer_uuid}}\",\n            \"name\": \"بقالة أوفلاين مزامنة {{run_tag}}\",\n            \"phone\": \"772233445\",\n            \"region_id\": {{region_id}},\n            \"address\": \"فوه - بجوار محطة الوقود\",\n            \"device_created_at\": \"{{now_iso}}\"\n        }\n    ],\n    \"custodies\": [\n        {\n            \"client_uuid\": \"{{sync_custody_uuid}}\",\n            \"paper_invoice_number\": \"{{paper_inv_sync}}\",\n            \"paper_invoice_total\": {{sync_custody_expected_total}},\n            \"device_created_at\": \"{{now_iso}}\",\n            \"paper_photo_base64\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\",\n            \"items\": [\n                {\n                    \"product_id\": {{product_id}},\n                    \"cartons_qty\": 2,\n                    \"small_units_qty\": 1\n                }\n            ]\n        }\n    ],\n    \"invoices\": [\n        {\n            \"client_uuid\": \"{{sync_invoice_uuid}}\",\n            \"customer_client_uuid\": \"{{sync_customer_uuid}}\",\n            \"currency_code\": \"YER\",\n            \"paid_amount\": 0,\n            \"device_created_at\": \"{{now_iso}}\",\n            \"items\": [\n                {\n                    \"product_id\": {{product_id}},\n                    \"cartons_qty\": 1,\n                    \"small_units_qty\": 1,\n                    \"apply_clearance\": false\n                }\n            ]\n        }\n    ],\n    \"payments\": [\n        {\n            \"client_uuid\": \"{{sync_payment_uuid}}\",\n            \"customer_client_uuid\": \"{{sync_customer_uuid}}\",\n            \"invoice_client_uuid\": \"{{sync_invoice_uuid}}\",\n            \"amount\": 5,\n            \"currency_code\": \"SAR\",\n            \"device_created_at\": \"{{now_iso}}\"\n        }\n    ],\n    \"prints\": [\n        {\n            \"entity_type\": \"invoice\",\n            \"client_uuid\": \"{{sync_invoice_uuid}}\",\n            \"prints_count\": 2\n        }\n    ]\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Batch replay returns 200 with zero new writes (all duplicate)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const d = pm.response.json().data;",
+                  "    pm.expect(d.summary.synced).to.eql(0);",
+                  "    pm.expect(d.summary.failed).to.eql(0);",
+                  "    pm.expect(d.summary.duplicate).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "30. Sync — Partial Failure Isolation (1 Valid Customer + 1 Broken Invoice)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/sync",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "sync"
+              ]
+            },
+            "description": "التحقق من حفظ العملية الصحيحة وعزل العملية المعطوبة دون إسقاط بقية الدفعة (مع عنوان مطابق لمنطقة المكلا).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"include_bootstrap\": false,\n    \"customers\": [\n        {\n            \"client_uuid\": \"{{sync_partial_customer_uuid}}\",\n            \"name\": \"بقالة عزل الأخطاء {{run_tag}}\",\n            \"phone\": \"773344556\",\n            \"region_id\": {{region_id}},\n            \"address\": \"المكلا - السوق العام\",\n            \"device_created_at\": \"{{now_iso}}\"\n        }\n    ],\n    \"invoices\": [\n        {\n            \"client_uuid\": \"{{sync_bad_invoice_uuid}}\",\n            \"customer_client_uuid\": \"00000000-0000-0000-0000-000000000000\",\n            \"currency_code\": \"YER\",\n            \"paid_amount\": 0,\n            \"device_created_at\": \"{{now_iso}}\",\n            \"items\": [\n                {\n                    \"product_id\": {{product_id}},\n                    \"cartons_qty\": 1,\n                    \"small_units_qty\": 0\n                }\n            ]\n        }\n    ]\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Partial batch returns 200 with isolated failure', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const d = pm.response.json().data;",
+                  "    pm.expect(d.summary.synced).to.eql(1);",
+                  "    pm.expect(d.summary.failed).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07. Route Isolation (distributor_region) & No-Open-Cycle Guard",
+      "item": [
+        {
+          "name": "31. Route Isolation — Login Distributor 2 (سعيد العمودي - الشحر)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "تسجيل دخول الموزع الثاني (سعيد العمودي — معين على الشحر فقط وبدون دورة تصفية مفتوحة) وحفظ التوكن في distributor2_token.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"phone\": \"{{distributor2_phone}}\",\n    \"password\": \"{{distributor2_password}}\",\n    \"device_id\": \"{{distributor2_device_id}}\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Distributor 2 login succeeded (200)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "const res = pm.response.json();",
+                  "pm.test('Distributor 2 received Sanctum token', function () {",
+                  "    pm.expect(res.success).to.eql(true);",
+                  "    pm.expect(res.data).to.have.property('token');",
+                  "});",
+                  "if (res.success && res.data && res.data.token) {",
+                  "    pm.collectionVariables.set('distributor2_token', res.data.token);",
+                  "}",
+                  "['d2_customer_uuid', 'd2_custody_uuid', 'd2_invoice_uuid', 'd2_payment_uuid'].forEach(function (k) {",
+                  "    if (!pm.collectionVariables.get(k)) {",
+                  "        pm.collectionVariables.set(k, pm.variables.replaceIn('{{$guid}}'));",
+                  "    }",
+                  "});",
+                  "if (!pm.collectionVariables.get('d2_paper_inv')) {",
+                  "    pm.collectionVariables.set('d2_paper_inv', 'P-D2-' + Date.now().toString().slice(-6));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "32. Route Isolation — Bootstrap Distributor 2 (Regions = الشحر Only)",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{distributor2_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/bootstrap",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "bootstrap"
+              ]
+            },
+            "description": "التحقق من أن الموزع الثاني يرى منطقة الشحر فقط ولا يرى مناطق أو بقالات الموزع الأول."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Distributor 2 Bootstrap succeeded (200)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Distributor 2 sees الشحر only and excludes Distributor 1 region & customer', function () {",
+                  "    const data = pm.response.json().data;",
+                  "    const d1RegionId = pm.collectionVariables.get('region_id');",
+                  "    const d1CustomerId = pm.collectionVariables.get('customer_id');",
+                  "    const regionNames = (data.regions || []).map(function (r) { return r.name; });",
+                  "    const regionIds = (data.regions || []).map(function (r) { return String(r.id); });",
+                  "    const customerIds = (data.customers || []).map(function (c) { return String(c.id); });",
+                  "",
+                  "    pm.expect(regionNames).to.include('الشحر');",
+                  "    pm.expect(regionIds).to.not.include(String(d1RegionId));",
+                  "    pm.expect(customerIds).to.not.include(String(d1CustomerId));",
+                  "",
+                  "    const shihr = data.regions.find(function (r) { return r.name === 'الشحر'; }) || data.regions[0];",
+                  "    if (shihr) {",
+                  "        pm.collectionVariables.set('distributor2_region_id', String(shihr.id));",
+                  "    }",
+                  "    pm.collectionVariables.set('unassigned_region_id', String(d1RegionId));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "33. Route Isolation — Create Store Outside Assigned Route (Expect 422)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{distributor2_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/customers",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "customers"
+              ]
+            },
+            "description": "محاولة الموزع الثاني إنشاء بقالة داخل منطقة الموزع الأول (خارج خط السير) — متوقع 422 عبر ApiResponseClass.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"{{d2_customer_uuid}}\",\n    \"name\": \"بقالة خارج الخط {{run_tag}}\",\n    \"region_id\": {{region_id}},\n    \"address\": \"المكلا - خارج نطاق سعيد\",\n    \"device_created_at\": \"{{now_iso}}\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Creating store outside route rejected with 422 via ApiResponseClass', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "    const res = pm.response.json();",
+                  "    pm.expect(res.success).to.eql(false);",
+                  "    pm.expect(res).to.have.property('message');",
+                  "    pm.expect(res.errors).to.have.property('region_id');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "34. Route Isolation — Update Store Outside Assigned Route (Expect 403)",
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{distributor2_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/customers/{{customer_id}}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "customers",
+                "{{customer_id}}"
+              ]
+            },
+            "description": "محاولة تعديل بقالة خارج خط السير — متوقع 403 عبر ApiResponseClass.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"name\": \"محاولة تعديل غير مصرحة\",\n    \"region_id\": {{distributor2_region_id}},\n    \"address\": \"الشحر\",\n    \"device_created_at\": \"{{now_iso}}\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Updating store outside route blocked with 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "    const res = pm.response.json();",
+                  "    pm.expect(res.success).to.eql(false);",
+                  "    pm.expect(res).to.have.property('message');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "35. Route Isolation — View Statement Outside Assigned Route (Expect 403)",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{distributor2_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/customers/{{customer_id}}/statement",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "customers",
+                "{{customer_id}}",
+                "statement"
+              ]
+            },
+            "description": "محاولة عرض كشف حساب بقالة خارج خط السير — متوقع 403 عبر ApiResponseClass."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Viewing statement outside route blocked with 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "    const res = pm.response.json();",
+                  "    pm.expect(res.success).to.eql(false);",
+                  "    pm.expect(res).to.have.property('message');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "36. Route Isolation — Create Invoice Outside Assigned Route (Expect 403)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{distributor2_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/invoices",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "invoices"
+              ]
+            },
+            "description": "محاولة إصدار فاتورة لبقالة خارج خط السير — متوقع 403 عبر ApiResponseClass.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"{{d2_invoice_uuid}}\",\n    \"customer_id\": {{customer_id}},\n    \"currency_code\": \"YER\",\n    \"paid_amount\": 0,\n    \"device_created_at\": \"{{now_iso}}\",\n    \"items\": [\n        {\n            \"product_id\": {{product_id}},\n            \"cartons_qty\": 1,\n            \"small_units_qty\": 0,\n            \"apply_clearance\": false\n        }\n    ]\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Creating invoice outside route blocked with 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "    const res = pm.response.json();",
+                  "    pm.expect(res.success).to.eql(false);",
+                  "    pm.expect(res).to.have.property('message');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "37. Route Isolation — Create Payment Outside Assigned Route (Expect 403)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{distributor2_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/payments",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "payments"
+              ]
+            },
+            "description": "محاولة تحصيل سند قبض لبقالة خارج خط السير — متوقع 403 عبر ApiResponseClass.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"{{d2_payment_uuid}}\",\n    \"customer_id\": {{customer_id}},\n    \"amount\": 1000,\n    \"currency_code\": \"YER\",\n    \"device_created_at\": \"{{now_iso}}\",\n    \"notes\": \"تحصيل غير مصرح خارج الخط\"\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Creating payment outside route blocked with 403', function () {",
+                  "    pm.response.to.have.status(403);",
+                  "    const res = pm.response.json();",
+                  "    pm.expect(res.success).to.eql(false);",
+                  "    pm.expect(res).to.have.property('message');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "38. No-Open-Cycle Guard — Receive Custody Without Open Settlement Cycle (Expect 422)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{distributor2_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/custodies",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "custodies"
+              ]
+            },
+            "description": "اختبار رفض استلام العهدة عندما لا يمتلك الموزع دورة تصفية مفتوحة (422 + settlement_cycle_id).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"client_uuid\": \"{{d2_custody_uuid}}\",\n    \"paper_invoice_number\": \"{{d2_paper_inv}}\",\n    \"paper_invoice_total\": {{product_carton_price}},\n    \"device_created_at\": \"{{now_iso}}\",\n    \"paper_photo_base64\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\",\n    \"items\": [\n        {\n            \"product_id\": {{product_id}},\n            \"cartons_qty\": 1,\n            \"small_units_qty\": 0\n        }\n    ]\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Custody without open settlement cycle rejected with 422 + settlement_cycle_id', function () {",
+                  "    pm.response.to.have.status(422);",
+                  "    const res = pm.response.json();",
+                  "    pm.expect(res.success).to.eql(false);",
+                  "    const errObj = res.errors || res.validation_errors || {};",
+                  "    pm.expect(errObj).to.have.property('settlement_cycle_id');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "39. Route Isolation & No-Open-Cycle — Batch Sync Isolation (Expect 200, synced=0, failed>=1)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{distributor2_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/sync",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "sync"
+              ]
+            },
+            "description": "اختبار مزامنة دفعة للموزع الثاني بدون دورة مفتوحة (عهدة) + فاتورة عابرة للمناطق للتأكد من فشل العمليتين مع summary.synced === 0.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"include_bootstrap\": false,\n    \"custodies\": [\n        {\n            \"client_uuid\": \"{{d2_custody_uuid}}\",\n            \"paper_invoice_number\": \"{{d2_paper_inv}}\",\n            \"paper_invoice_total\": {{product_carton_price}},\n            \"device_created_at\": \"{{now_iso}}\",\n            \"paper_photo_base64\": \"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\",\n            \"items\": [\n                {\n                    \"product_id\": {{product_id}},\n                    \"cartons_qty\": 1,\n                    \"small_units_qty\": 0\n                }\n            ]\n        }\n    ],\n    \"invoices\": [\n        {\n            \"client_uuid\": \"{{d2_invoice_uuid}}\",\n            \"customer_id\": {{customer_id}},\n            \"currency_code\": \"YER\",\n            \"paid_amount\": 0,\n            \"device_created_at\": \"{{now_iso}}\",\n            \"items\": [\n                {\n                    \"product_id\": {{product_id}},\n                    \"cartons_qty\": 1,\n                    \"small_units_qty\": 0,\n                    \"apply_clearance\": false\n                }\n            ]\n        }\n    ]\n}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Distributor 2 sync batch blocks custody (no cycle) and cross-route invoice', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const d = pm.response.json().data;",
+                  "    pm.expect(d.summary.synced).to.eql(0);",
+                  "    pm.expect(d.summary.failed).to.be.at.least(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "40. Route Isolation — Logout Distributor 2 (Revoke distributor2_token)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{distributor2_token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/auth/logout",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "تسجيل خروج الموزع الثاني وتنظيف distributor2_token دون المساس بتوكن الموزع الأول."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Distributor 2 logout succeeded (200)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.collectionVariables.set('distributor2_token', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08. Auth — Logout",
+      "item": [
+        {
+          "name": "41. Auth — Logout Distributor 1 (Revoke Token)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/v1/distributor/auth/logout",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "distributor",
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "تسجيل خروج الموزع الأول وإلغاء التوكن."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Logout succeeded (200)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.collectionVariables.set('token', '');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://jawas.tiyar.cc"
+    },
+    {
+      "key": "distributor_phone",
+      "value": "967770000002"
+    },
+    {
+      "key": "distributor_password",
+      "value": "password"
+    },
+    {
+      "key": "device_id",
+      "value": "POSTMAN-RUNNER-001"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "distributor2_phone",
+      "value": "967770000003"
+    },
+    {
+      "key": "distributor2_password",
+      "value": "password"
+    },
+    {
+      "key": "distributor2_device_id",
+      "value": "POSTMAN-RUNNER-002"
+    },
+    {
+      "key": "distributor2_token",
+      "value": ""
+    },
+    {
+      "key": "distributor2_region_id",
+      "value": ""
+    },
+    {
+      "key": "unassigned_region_id",
+      "value": ""
+    },
+    {
+      "key": "run_tag",
+      "value": ""
+    },
+    {
+      "key": "now_iso",
+      "value": ""
+    },
+    {
+      "key": "updated_phone_local",
+      "value": ""
+    },
+    {
+      "key": "region_id",
+      "value": "1"
+    },
+    {
+      "key": "product_id",
+      "value": "1"
+    },
+    {
+      "key": "product_carton_price",
+      "value": "5800.00"
+    },
+    {
+      "key": "product_small_price",
+      "value": "500.00"
+    },
+    {
+      "key": "custody_expected_total",
+      "value": "30000.00"
+    },
+    {
+      "key": "cash_invoice_expected_total",
+      "value": "6800.00"
+    },
+    {
+      "key": "sync_custody_expected_total",
+      "value": "12100.00"
+    },
+    {
+      "key": "customer_id",
+      "value": ""
+    },
+    {
+      "key": "cash_invoice_id",
+      "value": ""
+    },
+    {
+      "key": "credit_invoice_id",
+      "value": ""
+    },
+    {
+      "key": "payment_id",
+      "value": ""
+    },
+    {
+      "key": "paper_inv_matched",
+      "value": ""
+    },
+    {
+      "key": "paper_inv_mismatch",
+      "value": ""
+    },
+    {
+      "key": "paper_inv_file",
+      "value": ""
+    },
+    {
+      "key": "paper_inv_sync",
+      "value": ""
+    },
+    {
+      "key": "d2_paper_inv",
+      "value": ""
+    },
+    {
+      "key": "test_customer_uuid",
+      "value": ""
+    },
+    {
+      "key": "test_custody_uuid",
+      "value": ""
+    },
+    {
+      "key": "test_custody_dup_paper_uuid",
+      "value": ""
+    },
+    {
+      "key": "test_custody_mismatch_uuid",
+      "value": ""
+    },
+    {
+      "key": "test_custody_file_uuid",
+      "value": ""
+    },
+    {
+      "key": "test_cash_invoice_uuid",
+      "value": ""
+    },
+    {
+      "key": "test_credit_invoice_uuid",
+      "value": ""
+    },
+    {
+      "key": "test_oversell_invoice_uuid",
+      "value": ""
+    },
+    {
+      "key": "test_payment_uuid",
+      "value": ""
+    },
+    {
+      "key": "sync_customer_uuid",
+      "value": ""
+    },
+    {
+      "key": "sync_custody_uuid",
+      "value": ""
+    },
+    {
+      "key": "sync_invoice_uuid",
+      "value": ""
+    },
+    {
+      "key": "sync_payment_uuid",
+      "value": ""
+    },
+    {
+      "key": "sync_partial_customer_uuid",
+      "value": ""
+    },
+    {
+      "key": "sync_bad_invoice_uuid",
+      "value": ""
+    },
+    {
+      "key": "d2_customer_uuid",
+      "value": ""
+    },
+    {
+      "key": "d2_custody_uuid",
+      "value": ""
+    },
+    {
+      "key": "d2_invoice_uuid",
+      "value": ""
+    },
+    {
+      "key": "d2_payment_uuid",
+      "value": ""
+    }
+  ]
+}

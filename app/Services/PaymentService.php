@@ -163,20 +163,6 @@ class PaymentService
             ): Payment {
                 $now = now('Asia/Aden');
 
-                $cycle = SettlementCycle::query()
-                    ->where('distributor_id', $distributor->id)
-                    ->where('status', 'open')
-                    ->latest('opened_at')
-                    ->lockForUpdate()
-                    ->first();
-
-                if ($cycle === null) {
-                    throw DomainValidationException::withMessage(
-                        'settlement_cycle_id',
-                        'لا توجد دورة تصفية مفتوحة للموزع حالياً.'
-                    );
-                }
-
                 $customer = Customer::query()
                     ->where('id', (int) ($data['customer_id'] ?? 0))
                     ->where('is_active', true)
@@ -192,6 +178,20 @@ class PaymentService
 
                 if (! $distributor->canAccessRegion((int) $customer->region_id)) {
                     throw new AccessDeniedHttpException('لا تملك صلاحية الوصول أو التعامل مع بقالة خارج مناطق خط سيرك.');
+                }
+
+                $cycle = SettlementCycle::query()
+                    ->where('distributor_id', $distributor->id)
+                    ->where('status', 'open')
+                    ->latest('opened_at')
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($cycle === null) {
+                    throw DomainValidationException::withMessage(
+                        'settlement_cycle_id',
+                        'لا توجد دورة تصفية مفتوحة للموزع حالياً.'
+                    );
                 }
 
                 $targetInvoice = null;

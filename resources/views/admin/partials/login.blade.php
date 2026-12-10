@@ -27,10 +27,7 @@
                 class="w-14 h-14 rounded-2xl border border-emerald-500/40 shadow-md shrink-0"
             >
             <div class="min-w-0">
-                <div class="flex items-center gap-2">
-                    <h1 class="text-xl font-extrabold tracking-tight text-white">جواس الإدارة</h1>
-                    <span class="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[10px] font-bold">PWA</span>
-                </div>
+                <h1 class="text-xl font-extrabold tracking-tight text-white">جواس الإدارة</h1>
                 <p class="text-xs text-[#DEE4EE]/80 mt-1">لوحة التحكم التنفيذية وإدارة التوزيع والمديونيات</p>
             </div>
         </div>
@@ -50,24 +47,33 @@
 
             <div class="space-y-1.5">
                 <label class="block text-xs font-bold text-[#1C2434] dark:text-[#F1F5F9]">
-                    رقم الهاتف أو البريد الإلكتروني
+                    رقم الهاتف
                 </label>
-                <div class="relative">
-                    <span class="absolute inset-y-0 right-3 flex items-center pointer-events-none text-[#64748B] dark:text-[#94A3B8]">
-                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
-                            <circle cx="12" cy="7" r="4" />
-                        </svg>
+                <div
+                    dir="ltr"
+                    class="flex items-center w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] overflow-hidden focus-within:border-[#059669]"
+                >
+                    <span class="select-none shrink-0 h-full px-3 flex items-center justify-center bg-[#EFF4FB] dark:bg-[#1E293B] border-r border-[#E2E8F0] dark:border-[#2E3A47] text-xs font-extrabold tabular-nums text-[#64748B] dark:text-[#94A3B8]">
+                        +967
                     </span>
                     <input
-                        type="text"
+                        type="tel"
+                        inputmode="numeric"
                         dir="ltr"
+                        maxlength="9"
                         x-model="loginForm.identifier"
-                        placeholder="770000001 أو admin@jawas-sales.local"
+                        @input="sanitizeLoginPhone()"
+                        @paste.prevent="handleLoginPhonePaste($event)"
+                        placeholder="77XXXXXXX"
                         required
-                        autocomplete="username"
-                        class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] pr-10 pl-3.5 text-sm font-bold text-[#1C2434] dark:text-[#F1F5F9] text-left focus:outline-none focus:border-[#059669]"
+                        autocomplete="tel-national"
+                        class="flex-1 min-w-0 h-full bg-transparent px-3 text-sm font-bold text-[#1C2434] dark:text-[#F1F5F9] text-left focus:outline-none tabular-nums"
                     >
+                    <span class="shrink-0 pr-3 pl-1 flex items-center pointer-events-none text-[#64748B] dark:text-[#94A3B8]">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7A2 2 0 0122 16.92z" />
+                        </svg>
+                    </span>
                 </div>
             </div>
 
@@ -117,16 +123,6 @@
                 <span x-show="!loginSubmitting">تسجيل الدخول إلى الإدارة</span>
                 <span x-cloak x-show="loginSubmitting">جاري التحقق...</span>
             </button>
-
-            <div class="pt-3 border-t border-[#E2E8F0] dark:border-[#2E3A47] flex items-center justify-between text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-                <span class="inline-flex items-center gap-1.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#10B981]"></span>
-                    <span>يدعم العمل أوفلاين (IndexedDB)</span>
-                </span>
-                <a href="/app" class="font-bold text-[#059669] dark:text-[#10B981] hover:underline">
-                    تطبيق الموزعين
-                </a>
-            </div>
         </form>
     </div>
 </div>

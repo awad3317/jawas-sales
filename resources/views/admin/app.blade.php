@@ -39,7 +39,7 @@
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=11">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=12">
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
@@ -99,10 +99,7 @@
                         class="w-10 h-10 rounded-xl border border-emerald-500/40 shadow-sm shrink-0"
                     >
                     <div class="min-w-0" x-show="!sidebarCollapsed">
-                        <div class="flex items-center gap-2">
-                            <span class="text-[15px] font-extrabold tracking-tight text-white truncate">جواس الإدارة</span>
-                            <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-[9px] font-bold">PWA</span>
-                        </div>
+                        <div class="text-[15px] font-extrabold tracking-tight text-white truncate">جواس الإدارة</div>
                         <div class="text-[11px] text-[#8A99AF] truncate">إدارة التوزيع والمراقبة</div>
                     </div>
                 </div>
@@ -929,7 +926,7 @@
             <div class="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-[#2E3A47]">
                 <div>
                     <h3 class="text-base font-extrabold text-[#1C2434] dark:text-white">صندوق مزامنة الإدارة (الأوفلاين)</h3>
-                    <p class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">عمليات الإدارة المحفوظة محلياً في IndexedDB بانتظار الاتصال</p>
+                    <p class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">عمليات الإدارة المحفوظة محلياً بانتظار الاتصال</p>
                 </div>
                 <button type="button" @click="outboxModalOpen = false" class="w-8 h-8 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] flex items-center justify-center">
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -3479,15 +3476,46 @@
                     });
                 },
 
+                sanitizeLoginPhone: function () {
+                    var raw = this.loginForm.identifier || '';
+                    var str = (window.JawasAdminApi && typeof window.JawasAdminApi.toWesternDigits === 'function')
+                        ? window.JawasAdminApi.toWesternDigits(raw)
+                        : String(raw);
+                    var digits = str.replace(/[^0-9]/g, '');
+                    if (digits.indexOf('00967') === 0) {
+                        digits = digits.slice(5);
+                    } else if (digits.indexOf('967') === 0 && digits.length >= 12) {
+                        digits = digits.slice(3);
+                    }
+                    if (digits.length > 9 && digits.charAt(0) === '0') {
+                        digits = digits.slice(1);
+                    }
+                    this.loginForm.identifier = digits.slice(0, 9);
+                },
+
+                handleLoginPhonePaste: function (event) {
+                    var clipboard = event && event.clipboardData ? event.clipboardData : window.clipboardData;
+                    var pasted = clipboard ? clipboard.getData('text') : '';
+                    this.loginForm.identifier = pasted;
+                    this.sanitizeLoginPhone();
+                },
+
                 submitLogin: function () {
                     var self = this;
                     this.loginError = '';
+                    this.sanitizeLoginPhone();
+
+                    if (!/^7\d{8}$/.test(this.loginForm.identifier)) {
+                        this.loginError = 'يرجى إدخال رقم هاتف صحيح مكون من 9 أرقام بدون رمز الدولة';
+                        return;
+                    }
+
                     this.loginSubmitting = true;
 
                     window.JawasAdminApi.login(this.loginForm.identifier, this.loginForm.password).then(function (res) {
                         self.loginSubmitting = false;
                         if (!res.ok) {
-                            self.loginError = res.message || 'بيانات الدخول غير صحيحة.';
+                            self.loginError = res.message || 'رقم الهاتف أو كلمة المرور غير صحيحة';
                             return;
                         }
                         self.authenticated = true;

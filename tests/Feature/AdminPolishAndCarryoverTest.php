@@ -14,6 +14,7 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -623,7 +624,7 @@ class AdminPolishAndCarryoverTest extends TestCase
     {
         $shellRes = $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=11', false)
+            ->assertSee('assets/css/admin-overrides.css?v=12', false)
             ->assertSee('jawas-admin-print-root', false)
             ->assertSee('jawas-admin-app', false)
             ->assertSee("activeTab === 'distributor-profile'", false)
@@ -654,7 +655,7 @@ class AdminPolishAndCarryoverTest extends TestCase
         $this->assertStringContainsString('fetchDistributorProfile', $apiJs);
 
         $swRes = $this->get('/admin/sw.js')->assertOk();
-        $this->assertStringContainsString('jawas-admin-pwa-v11', (string) $swRes->getContent());
+        $this->assertStringContainsString('jawas-admin-pwa-v12', (string) $swRes->getContent());
 
         $overridesCss = (string) file_get_contents(public_path('assets/css/admin-overrides.css'));
         $this->assertStringContainsString('#jawas-admin-print-root', $overridesCss);
@@ -1109,5 +1110,51 @@ class AdminPolishAndCarryoverTest extends TestCase
         if ($custodies->isNotEmpty() && ! empty($custodies->first()['items'])) {
             $this->assertArrayHasKey('is_carton_only', $custodies->first()['items'][0]);
         }
+    }
+
+    public function test_admin_login_supports_9_digit_local_yemeni_phone_and_ui_removes_technical_jargon(): void
+    {
+        $admin = User::query()->create([
+            'name' => 'عوض لشرم',
+            'phone' => '967781152674',
+            'email' => 'awad@jawas-sales.local',
+            'password' => Hash::make('12121212'),
+            'role' => 'admin',
+            'is_active' => true,
+        ]);
+
+        // 1. Login with 9-digit local phone succeeds and matches 967781152674 in users.phone
+        foreach (['781152674', '+967781152674', '00967781152674', '967781152674', '٧٨١١٥٢٦٧٤'] as $phoneVariant) {
+            $this->postJson('/api/v1/admin/auth/login', [
+                'identifier' => $phoneVariant,
+                'password' => '12121212',
+                'device_name' => 'admin-web',
+            ])->assertOk()
+                ->assertJsonPath('success', true)
+                ->assertJsonPath('data.admin.id', $admin->id)
+                ->assertJsonPath('data.admin.phone', '967781152674');
+        }
+
+        // 2. Wrong password returns clear non-technical Arabic error via ApiResponseClass
+        $this->postJson('/api/v1/admin/auth/login', [
+            'identifier' => '781152674',
+            'password' => 'wrong-pass',
+        ])->assertStatus(401)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'رقم الهاتف أو كلمة المرور غير صحيحة');
+
+        // 3. Admin login screen & shell contain clean 9-digit phone input and ZERO PWA / IndexedDB / footer clutter
+        $this->get('/admin')
+            ->assertOk()
+            ->assertSee('assets/css/admin-overrides.css?v=12', false)
+            ->assertSee('رقم الهاتف', false)
+            ->assertSee('+967', false)
+            ->assertSee('77XXXXXXX', false)
+            ->assertSee('sanitizeLoginPhone', false)
+            ->assertSee('handleLoginPhonePaste', false)
+            ->assertDontSee('IndexedDB', false)
+            ->assertDontSee('PWA', false)
+            ->assertDontSee('تطبيق الموزعين', false)
+            ->assertDontSee('رقم الهاتف أو البريد الإلكتروني', false);
     }
 }

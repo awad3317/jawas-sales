@@ -43,8 +43,8 @@ class AdminLoginRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'identifier.required' => 'رقم الهاتف أو البريد الإلكتروني مطلوب.',
-            'identifier.max' => 'بيانات المعرف يجب ألا تتجاوز 150 حرفاً.',
+            'identifier.required' => 'رقم الهاتف مطلوب.',
+            'identifier.max' => 'بيانات رقم الهاتف يجب ألا تتجاوز 150 حرفاً.',
             'password.required' => 'كلمة المرور مطلوبة.',
         ];
     }

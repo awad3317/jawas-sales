@@ -34,9 +34,13 @@ class AdminAuthService
             $query->whereRaw('LOWER(email) = ?', [strtolower($trimmed)]);
         } else {
             $normalizedPhone = Customer::normalizeYemeniPhone($trimmed) ?? $trimmed;
-            $query->where(function ($sub) use ($trimmed, $normalizedPhone): void {
+            $localPhone = Customer::formatLocalPhone($normalizedPhone);
+            $query->where(function ($sub) use ($trimmed, $normalizedPhone, $localPhone): void {
                 $sub->where('phone', $normalizedPhone)
                     ->orWhere('phone', $trimmed);
+                if ($localPhone !== null && $localPhone !== '' && $localPhone !== $normalizedPhone) {
+                    $sub->orWhere('phone', $localPhone);
+                }
             });
         }
 
@@ -46,7 +50,7 @@ class AdminAuthService
             return [
                 'success' => false,
                 'status' => 401,
-                'message' => 'بيانات الدخول غير صحيحة.',
+                'message' => 'رقم الهاتف أو كلمة المرور غير صحيحة',
             ];
         }
 

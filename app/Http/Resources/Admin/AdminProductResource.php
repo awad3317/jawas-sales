@@ -42,6 +42,8 @@ class AdminProductResource extends JsonResource
         $remainingCartons = $hasClearance ? intdiv($activeClearance->remainingBaseUnits(), $unitsPerCarton) : null;
 
         $hasLockedFlag = array_key_exists('units_per_carton_locked', $this->resource->getAttributes());
+        $hasDistClearancesCount = array_key_exists('active_distributor_clearances_count', $this->resource->getAttributes());
+        $majorUnitName = $this->resource->majorUnitName();
 
         return [
             'id' => (int) $this->id,
@@ -49,13 +51,17 @@ class AdminProductResource extends JsonResource
             'category_name' => $this->whenLoaded('category', fn (): ?string => $this->category?->name),
             'sku' => $this->sku,
             'name' => (string) $this->name,
+            'major_unit_name' => $majorUnitName,
             'small_unit_name' => (string) ($this->small_unit_name ?: 'باكت'),
-            'large_unit_name' => (string) ($this->large_unit_name ?: 'كرتون'),
+            'large_unit_name' => $majorUnitName,
             'units_per_carton' => $unitsPerCarton,
             'is_carton_only' => $this->resource->isCartonOnly(),
             'units_per_carton_locked' => $hasLockedFlag
                 ? (bool) $this->resource->getAttribute('units_per_carton_locked')
                 : $this->resource->hasInventoryOrHistory(),
+            'active_distributor_clearances_count' => $hasDistClearancesCount
+                ? (int) $this->resource->getAttribute('active_distributor_clearances_count')
+                : 0,
             'carton_price' => number_format((float) $this->carton_price, 2, '.', ''),
             'small_unit_price' => number_format((float) $this->small_unit_price, 2, '.', ''),
             'is_active' => (bool) $this->is_active,

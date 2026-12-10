@@ -246,7 +246,7 @@
                                     /<span x-text="product.small_unit_name"></span>
                                 </span>
                             </template>
-                            <span x-show="isCartonOnlyProduct(product)" class="text-primary dark:text-dark-success-text font-bold"> • كرتون فقط</span>
+                            <span x-show="isCartonOnlyProduct(product)" class="text-primary dark:text-dark-success-text font-bold"> • <span x-text="product.large_unit_name"></span> فقط</span>
                             <span x-show="product.sku" class="opacity-70"> • <span dir="ltr" x-text="product.sku"></span></span>
                         </div>
                     </div>
@@ -395,29 +395,36 @@
                         ⚠ الكمية المدخلة تتجاوز مخزون السيارة المتاح (<span x-text="product.stock_badge"></span>)
                     </div>
 
-                    {{-- Clearance Discount Checkbox (Cartons Only) --}}
+                    {{-- Clearance Discount Checkbox (Major Units Only) --}}
                     <template x-if="product.has_clearance">
-                        <button
-                            type="button"
-                            @click="toggleClearance(product)"
-                            :disabled="submitting"
-                            :class="product.use_clearance && cartonsQty(product) > 0
-                                ? 'bg-warning/25 border-warning ring-1 ring-warning text-light-warning-text dark:text-dark-warning-text'
-                                : 'bg-light-warning-bg dark:bg-dark-warning-bg border-warning/70 text-light-warning-text dark:text-dark-warning-text'"
-                            class="w-full px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-between gap-2 transition"
-                        >
-                            <span class="flex items-center gap-1.5 text-right min-w-0">
-                                <span>⚡</span>
-                                <span class="truncate" x-text="product.clearance_label || ('تطبيق سعر التصفية (' + formatMoney(product.clearance_price) + ' ر.ي)')"></span>
-                            </span>
-                            <span class="flex items-center gap-1.5 shrink-0">
-                                <span x-show="cartonsQty(product) === 0" class="text-[10px] font-bold opacity-80">(للكراتين فقط)</span>
-                                <span
-                                    class="w-4 h-4 rounded border border-current flex items-center justify-center text-[10px]"
-                                    x-text="(product.use_clearance && cartonsQty(product) > 0) ? '✓' : ''"
-                                ></span>
-                            </span>
-                        </button>
+                        <div class="space-y-1.5">
+                            <button
+                                type="button"
+                                @click="toggleClearance(product)"
+                                :disabled="submitting"
+                                :class="product.use_clearance && cartonsQty(product) > 0
+                                    ? 'bg-warning/25 border-warning ring-1 ring-warning text-light-warning-text dark:text-dark-warning-text'
+                                    : 'bg-light-warning-bg dark:bg-dark-warning-bg border-warning/70 text-light-warning-text dark:text-dark-warning-text'"
+                                class="w-full px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-between gap-2 transition"
+                            >
+                                <span class="flex items-center gap-1.5 text-right min-w-0">
+                                    <span>⚡</span>
+                                    <span class="truncate" x-text="product.clearance_label || ('تطبيق سعر التصفية (' + formatMoney(product.clearance_price) + ' ر.ي / ' + product.large_unit_name + ')')"></span>
+                                </span>
+                                <span class="flex items-center gap-1.5 shrink-0">
+                                    <span x-show="cartonsQty(product) === 0" class="text-[10px] font-bold opacity-80" x-text="'(لـ ' + product.large_unit_name + ' فقط)'"></span>
+                                    <span
+                                        class="w-4 h-4 rounded border border-current flex items-center justify-center text-[10px]"
+                                        x-text="(product.use_clearance && cartonsQty(product) > 0) ? '✓' : ''"
+                                    ></span>
+                                </span>
+                            </button>
+                            <div
+                                x-show="exceedsClearanceCap(product)"
+                                class="rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger px-2.5 py-1.5 text-[11px] font-extrabold text-light-danger-text dark:text-dark-danger-text"
+                                x-text="'⚠ الحد المتاح بسعر التصفية هو ' + product.clearance_remaining_cartons + ' ' + product.large_unit_name + ' فقط.'"
+                            ></div>
+                        </div>
                     </template>
 
                     <div class="flex items-center justify-between pt-0.5 text-xs tabular-nums">

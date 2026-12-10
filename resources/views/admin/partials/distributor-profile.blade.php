@@ -225,9 +225,10 @@
                     <thead class="bg-[#F7F9FC] dark:bg-[#313D4A] text-[#64748B] dark:text-slate-300 border-b border-[#E2E8F0] dark:border-[#2E3A47]">
                         <tr>
                             <th class="py-3.5 px-4 font-bold">الصنف</th>
-                            <th class="py-3.5 px-4 font-bold text-center">الكراتين</th>
+                            <th class="py-3.5 px-4 font-bold text-center">الوحدة الكبرى</th>
                             <th class="py-3.5 px-4 font-bold text-center">الوحدات الصغرى</th>
-                            <th class="py-3.5 px-4 font-bold text-left">القيمة التقديرية</th>
+                            <th class="py-3.5 px-4 font-bold text-center">القيمة التقديرية</th>
+                            <th class="py-3.5 px-4 font-bold text-left">تصفية الموزع</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-[#E2E8F0] dark:divide-[#2E3A47] tabular-nums">
@@ -235,11 +236,38 @@
                             <tr class="hover:bg-[#F8FAFC] dark:hover:bg-[#2A3748] transition-colors">
                                 <td class="py-3.5 px-4">
                                     <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="st.product_name"></div>
-                                    <span x-show="isCartonOnlyItem(st)" class="inline-flex mt-0.5 px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#313D4A] text-[10px] font-bold text-[#64748B] dark:text-slate-300">كرتون فقط</span>
+                                    <div class="flex items-center gap-1.5 flex-wrap mt-1">
+                                        <span x-show="isCartonOnlyItem(st)" class="inline-flex px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#313D4A] text-[10px] font-bold text-[#64748B] dark:text-slate-300" x-text="(st.major_unit_name || st.large_unit_name || 'كرتون') + ' فقط'"></span>
+                                        <template x-if="st.active_clearance">
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[10.5px] font-extrabold border border-amber-200/70 dark:border-amber-500/30">
+                                                <span x-text="'سعر تصفية: ' + formatMoney(st.active_clearance.clearance_price) + ' ر.ي'"></span>
+                                                <span x-text="'• متبقي ' + st.active_clearance.remaining_cartons + ' / ' + st.active_clearance.max_cartons + ' ' + (st.major_unit_name || st.large_unit_name || 'كرتون')"></span>
+                                            </span>
+                                        </template>
+                                    </div>
+                                    <div x-show="st.active_clearance && st.active_clearance.reason" class="text-[10.5px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-0.5" x-text="'السبب: ' + st.active_clearance.reason"></div>
                                 </td>
-                                <td class="py-3.5 px-4 text-center font-extrabold text-[#1C2434] dark:text-white" x-text="st.cartons_qty + ' ' + (st.large_unit_name || 'كرتون')"></td>
+                                <td class="py-3.5 px-4 text-center font-extrabold text-[#1C2434] dark:text-white" x-text="st.cartons_qty + ' ' + (st.major_unit_name || st.large_unit_name || 'كرتون')"></td>
                                 <td class="py-3.5 px-4 text-center font-bold text-[#64748B] dark:text-slate-300" x-text="formatSmallUnitsCell(st)"></td>
-                                <td class="py-3.5 px-4 text-left font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(st.estimated_value_yer || 0) + ' ر.ي'"></td>
+                                <td class="py-3.5 px-4 text-center font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(st.estimated_value_yer || 0) + ' ر.ي'"></td>
+                                <td class="py-3.5 px-4 text-left whitespace-nowrap">
+                                    <div class="flex items-center justify-end gap-1.5">
+                                        <button
+                                            type="button"
+                                            x-show="st.active_clearance"
+                                            @click="cancelDistributorClearance(st)"
+                                            :disabled="!isOnline"
+                                            class="admin-tap px-2.5 h-8 rounded-lg border border-rose-200 dark:border-rose-500/30 text-[#E11D48] dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-[11px] font-extrabold disabled:opacity-45"
+                                        >إلغاء التصفية</button>
+                                        <button
+                                            type="button"
+                                            @click="openDistributorClearanceModal(st)"
+                                            :disabled="!isOnline || !distributorProfileData.active_cycle || Number(st.whole_cartons !== undefined ? st.whole_cartons : st.cartons_qty) < 1"
+                                            class="admin-tap px-2.5 h-8 rounded-lg bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-[#D97706] dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 text-[11px] font-extrabold disabled:opacity-45"
+                                            x-text="st.active_clearance ? 'تعديل السعر' : 'سعر تصفية'"
+                                        ></button>
+                                    </div>
+                                </td>
                             </tr>
                         </template>
                     </tbody>
@@ -249,12 +277,33 @@
             {{-- Mobile Cards --}}
             <div x-show="distributorProfileData && distributorProfileData.van_stocks && distributorProfileData.van_stocks.length > 0" class="md:hidden grid grid-cols-1 gap-3">
                 <template x-for="st in (distributorProfileData && distributorProfileData.van_stocks ? distributorProfileData.van_stocks : [])" :key="'fp-stm-' + st.product_id">
-                    <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3 tabular-nums">
-                        <div class="min-w-0">
-                            <div class="text-sm font-extrabold text-[#1C2434] dark:text-white truncate" x-text="st.product_name"></div>
-                            <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8] mt-1" x-text="formatVanStockQty(st)"></div>
+                    <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-2.5 tabular-nums">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <div class="text-sm font-extrabold text-[#1C2434] dark:text-white truncate" x-text="st.product_name"></div>
+                                <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8] mt-1" x-text="formatVanStockQty(st)"></div>
+                            </div>
+                            <div class="text-left font-extrabold text-sm text-[#059669] dark:text-[#10B981] shrink-0" x-text="formatMoney(st.estimated_value_yer || 0) + ' ر.ي'"></div>
                         </div>
-                        <div class="text-left font-extrabold text-sm text-[#059669] dark:text-[#10B981] shrink-0" x-text="formatMoney(st.estimated_value_yer || 0) + ' ر.ي'"></div>
+                        <div x-show="st.active_clearance" class="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[11px] font-extrabold">
+                            <span x-text="st.active_clearance ? ('تصفية: ' + formatMoney(st.active_clearance.clearance_price) + ' ر.ي • متبقي ' + st.active_clearance.remaining_cartons + ' / ' + st.active_clearance.max_cartons + ' ' + (st.major_unit_name || st.large_unit_name || 'كرتون')) : ''"></span>
+                        </div>
+                        <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
+                            <button
+                                type="button"
+                                x-show="st.active_clearance"
+                                @click="cancelDistributorClearance(st)"
+                                :disabled="!isOnline"
+                                class="admin-tap px-3 h-8 rounded-lg border border-rose-200 dark:border-rose-500/30 text-[#E11D48] dark:text-rose-300 text-[11px] font-extrabold disabled:opacity-45"
+                            >إلغاء التصفية</button>
+                            <button
+                                type="button"
+                                @click="openDistributorClearanceModal(st)"
+                                :disabled="!isOnline || !distributorProfileData.active_cycle || Number(st.whole_cartons !== undefined ? st.whole_cartons : st.cartons_qty) < 1"
+                                class="admin-tap px-3 h-8 rounded-lg bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 text-[11px] font-extrabold disabled:opacity-45"
+                                x-text="st.active_clearance ? 'تعديل التصفية' : 'سعر تصفية'"
+                            ></button>
+                        </div>
                     </div>
                 </template>
             </div>
@@ -339,6 +388,7 @@
                                     <td class="py-3 px-4 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                                         <div x-text="formatDateTime(cyc.opened_at)"></div>
                                         <div x-show="cyc.closed_at" x-text="'إغلاق: ' + formatDateTime(cyc.closed_at)"></div>
+                                        <div x-show="cyc.status === 'closed' && cyc.closed_by_name" class="font-semibold text-[#059669] dark:text-[#10B981]" x-text="'أُغلقت بواسطة: ' + cyc.closed_by_name"></div>
                                     </td>
                                     <td class="py-3 px-4">
                                         <span
@@ -382,6 +432,7 @@
                                 ></span>
                             </div>
                             <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums" x-text="formatDateTime(cyc.opened_at) + (cyc.closed_at ? ' — ' + formatDateTime(cyc.closed_at) : '')"></div>
+                            <div x-show="cyc.status === 'closed' && cyc.closed_by_name" class="text-[10.5px] font-semibold text-[#059669] dark:text-[#10B981]" x-text="'أُغلقت بواسطة: ' + cyc.closed_by_name"></div>
                             <div class="flex items-center justify-between tabular-nums">
                                 <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="'مبيعات: ' + formatMoney(cyc.total_sales_yer) + ' ر.ي'"></span>
                                 <span class="font-bold text-[#059669] dark:text-[#10B981]" x-text="'متوقع: ' + formatMoney(cyc.expected_cash_yer) + ' ر.ي'"></span>

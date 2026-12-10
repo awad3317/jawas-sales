@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Currency;
 use App\Models\Customer;
 use App\Models\CustomerLedgerEntry;
+use App\Models\DistributorProductClearance;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Payment;
@@ -98,6 +99,7 @@ class BootstrapService
                 'name',
                 'small_unit_name',
                 'large_unit_name',
+                'major_unit_name',
                 'units_per_carton',
                 'is_carton_only',
                 'small_unit_price',
@@ -133,6 +135,47 @@ class BootstrapService
             ->orderBy('id')
             ->get();
 
+        $distributorClearancesByProduct = DistributorProductClearance::query()
+            ->activeAvailable()
+            ->where('distributor_id', $distributor->id)
+            ->orderByDesc('id')
+            ->get()
+            ->keyBy('product_id');
+
+        foreach ($products as $product) {
+            /** @var DistributorProductClearance|null $distClearance */
+            $distClearance = $distributorClearancesByProduct->get($product->id);
+            if ($distClearance !== null) {
+                $product->setAttribute('effective_is_clearance_active', true);
+                $product->setAttribute('effective_clearance_carton_price', number_format((float) $distClearance->clearance_price, 2, '.', ''));
+                $product->setAttribute('clearance_scope', 'distributor');
+                $product->setAttribute('clearance_max_cartons', (int) $distClearance->max_cartons);
+                $product->setAttribute('clearance_remaining_cartons', $distClearance->remainingCartons());
+                $product->setAttribute('clearance_reason', $distClearance->reason);
+            } else {
+                $globalClearance = $product->clearanceDiscounts->first();
+                if ($globalClearance !== null) {
+                    $unitsPerCarton = max(1, (int) $product->units_per_carton);
+                    $remainingCartons = (int) floor($globalClearance->remainingBaseUnits() / $unitsPerCarton);
+                    $maxCartons = (int) floor(((int) $globalClearance->max_base_units) / $unitsPerCarton);
+
+                    $product->setAttribute('effective_is_clearance_active', true);
+                    $product->setAttribute('effective_clearance_carton_price', number_format((float) $globalClearance->clearance_carton_price, 2, '.', ''));
+                    $product->setAttribute('clearance_scope', $globalClearance->distributor_id !== null ? 'distributor' : 'global');
+                    $product->setAttribute('clearance_max_cartons', $maxCartons > 0 ? $maxCartons : null);
+                    $product->setAttribute('clearance_remaining_cartons', $maxCartons > 0 ? $remainingCartons : null);
+                    $product->setAttribute('clearance_reason', null);
+                } else {
+                    $product->setAttribute('effective_is_clearance_active', false);
+                    $product->setAttribute('effective_clearance_carton_price', null);
+                    $product->setAttribute('clearance_scope', null);
+                    $product->setAttribute('clearance_max_cartons', null);
+                    $product->setAttribute('clearance_remaining_cartons', null);
+                    $product->setAttribute('clearance_reason', null);
+                }
+            }
+        }
+
         $vanStocks = VanStock::query()
             ->select([
                 'id',
@@ -149,7 +192,7 @@ class BootstrapService
         $missingVanProductIds = $vanStocks->pluck('product_id')->diff($productsById->keys())->unique()->values();
         if ($missingVanProductIds->isNotEmpty()) {
             Product::query()
-                ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'units_per_carton', 'is_carton_only', 'small_unit_price', 'carton_price'])
+                ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'major_unit_name', 'units_per_carton', 'is_carton_only', 'small_unit_price', 'carton_price'])
                 ->whereIn('id', $missingVanProductIds)
                 ->get()
                 ->each(fn (Product $p) => $productsById->put($p->id, $p));
@@ -358,7 +401,7 @@ class BootstrapService
             $missingProductIds = $items->pluck('product_id')->diff($productsById->keys())->unique()->values();
             if ($missingProductIds->isNotEmpty()) {
                 Product::query()
-                    ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'units_per_carton', 'is_carton_only', 'small_unit_price', 'carton_price'])
+                    ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'major_unit_name', 'units_per_carton', 'is_carton_only', 'small_unit_price', 'carton_price'])
                     ->whereIn('id', $missingProductIds)
                     ->get()
                     ->each(fn (Product $p) => $productsById->put($p->id, $p));

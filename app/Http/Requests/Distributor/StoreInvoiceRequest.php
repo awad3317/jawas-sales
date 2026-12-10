@@ -42,6 +42,10 @@ class StoreInvoiceRequest extends FormRequest
 
                 if (array_key_exists('apply_clearance', $item)) {
                     $item['apply_clearance'] = filter_var($item['apply_clearance'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? $item['apply_clearance'];
+                } elseif (array_key_exists('use_clearance_price', $item)) {
+                    $item['apply_clearance'] = filter_var($item['use_clearance_price'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? $item['use_clearance_price'];
+                } elseif (array_key_exists('is_clearance', $item)) {
+                    $item['apply_clearance'] = filter_var($item['is_clearance'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? $item['is_clearance'];
                 }
 
                 $items[] = $item;
@@ -67,6 +71,8 @@ class StoreInvoiceRequest extends FormRequest
             'items.*.cartons_qty' => ['nullable', 'integer', 'min:0'],
             'items.*.small_units_qty' => ['nullable', 'integer', 'min:0'],
             'items.*.apply_clearance' => ['nullable', 'boolean'],
+            'items.*.use_clearance_price' => ['nullable', 'boolean'],
+            'items.*.is_clearance' => ['nullable', 'boolean'],
             'paid_amount' => ['nullable', 'numeric', 'min:0'],
             'currency_code' => ['nullable', 'string', 'size:3'],
             'client_exchange_rate' => ['nullable', 'numeric', 'gt:0'],

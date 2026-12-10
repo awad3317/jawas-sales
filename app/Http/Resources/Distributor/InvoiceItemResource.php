@@ -19,9 +19,7 @@ class InvoiceItemResource extends JsonResource
         $product = $this->relationLoaded('product') ? $this->product : null;
         $unitsPerCarton = max(1, (int) ($product?->units_per_carton ?? 12));
 
-        $largeUnitName = ($product !== null && trim((string) $product->large_unit_name) !== '')
-            ? trim((string) $product->large_unit_name)
-            : 'كرتون';
+        $largeUnitName = $product !== null ? $product->majorUnitName() : 'كرتون';
         $smallUnitName = ($product !== null && trim((string) $product->small_unit_name) !== '')
             ? trim((string) $product->small_unit_name)
             : 'حبة';
@@ -91,6 +89,7 @@ class InvoiceItemResource extends JsonResource
             'product_id' => $this->product_id,
             'product_name' => $product !== null ? $product->name : "صنف #{$this->product_id}",
             'sku' => $this->whenLoaded('product', fn (): ?string => $this->product?->sku),
+            'major_unit_name' => $largeUnitName,
             'large_unit_name' => $largeUnitName,
             'small_unit_name' => $smallUnitName,
             'units_per_carton' => $unitsPerCarton,

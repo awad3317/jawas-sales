@@ -6,9 +6,11 @@ use App\Classes\ApiResponseClass;
 use App\Exceptions\DomainValidationException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AssignDistributorRegionsRequest;
+use App\Http\Requests\Admin\StoreDistributorClearanceRequest;
 use App\Http\Requests\Admin\StoreDistributorRequest;
 use App\Http\Requests\Admin\UpdateDistributorRequest;
 use App\Http\Resources\Admin\AdminDistributorResource;
+use App\Models\DistributorProductClearance;
 use App\Models\User;
 use App\Services\Admin\AdminDistributorService;
 use Illuminate\Http\JsonResponse;
@@ -149,6 +151,42 @@ class AdminDistributorController extends Controller
         return ApiResponseClass::sendResponse(
             $profile,
             'تم جلب الملف التشغيلي والمالي للموزع بنجاح.',
+            200
+        );
+    }
+
+    public function storeClearance(StoreDistributorClearanceRequest $request, User $distributor): JsonResponse
+    {
+        /** @var User $admin */
+        $admin = $request->user();
+
+        try {
+            $clearance = $this->distributorService->createDistributorClearance($admin, $distributor, $request->validated());
+        } catch (DomainValidationException $e) {
+            return ApiResponseClass::sendValidationError($e->domainMessage, $e->errors(), 422);
+        }
+
+        return ApiResponseClass::sendResponse(
+            $clearance,
+            'تم تفعيل سعر التصفية الخاص للموزع بنجاح.',
+            201
+        );
+    }
+
+    public function destroyClearance(Request $request, User $distributor, DistributorProductClearance $clearance): JsonResponse
+    {
+        /** @var User $admin */
+        $admin = $request->user();
+
+        try {
+            $result = $this->distributorService->deactivateDistributorClearance($admin, $distributor, $clearance);
+        } catch (DomainValidationException $e) {
+            return ApiResponseClass::sendValidationError($e->domainMessage, $e->errors(), 422);
+        }
+
+        return ApiResponseClass::sendResponse(
+            $result,
+            'تم إلغاء عرض التصفية الخاص بالموزع بنجاح.',
             200
         );
     }

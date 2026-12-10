@@ -131,6 +131,11 @@ class User extends Authenticatable
         return $this->hasMany(ClearanceDiscount::class, 'distributor_id');
     }
 
+    public function distributorClearances(): HasMany
+    {
+        return $this->hasMany(DistributorProductClearance::class, 'distributor_id');
+    }
+
     public function syncBatches(): HasMany
     {
         return $this->hasMany(SyncBatch::class, 'distributor_id');

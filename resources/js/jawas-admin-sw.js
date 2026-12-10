@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jawas-admin-pwa-v12';
+const CACHE_NAME = 'jawas-admin-pwa-v13';
 
 const PRECACHE_URLS = [
   '/admin',

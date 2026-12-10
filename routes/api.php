@@ -69,6 +69,8 @@ Route::prefix('v1/admin')->name('api.v1.admin.')->group(function (): void {
         Route::patch('/distributors/{distributor}/toggle', [AdminDistributorController::class, 'toggle'])->name('distributors.toggle');
         Route::put('/distributors/{distributor}/regions', [AdminDistributorController::class, 'assignRegions'])->name('distributors.regions');
         Route::post('/distributors/{distributor}/reset-device', [AdminDistributorController::class, 'resetDevice'])->name('distributors.reset-device');
+        Route::post('/distributors/{distributor}/clearances', [AdminDistributorController::class, 'storeClearance'])->name('distributors.clearances.store');
+        Route::delete('/distributors/{distributor}/clearances/{clearance}', [AdminDistributorController::class, 'destroyClearance'])->name('distributors.clearances.destroy');
 
         Route::get('/products', [AdminProductController::class, 'index'])->name('products.index');
         Route::post('/products', [AdminProductController::class, 'store'])->name('products.store');

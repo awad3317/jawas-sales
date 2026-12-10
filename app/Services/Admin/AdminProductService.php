@@ -7,6 +7,7 @@ use App\Models\AdminSyncLog;
 use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\ClearanceDiscount;
+use App\Models\DistributorProductClearance;
 use App\Models\Product;
 use App\Models\SettlementCycle;
 use App\Models\User;
@@ -33,9 +34,21 @@ class AdminProductService
             ->orderBy('id')
             ->get();
 
-        $lockedMap = Product::lockedProductIds($products->pluck('id')->all());
-        $products->each(static function (Product $product) use ($lockedMap): void {
+        $productIds = $products->pluck('id')->all();
+        $lockedMap = Product::lockedProductIds($productIds);
+        $distClearanceCounts = $productIds === []
+            ? []
+            : DistributorProductClearance::query()
+                ->activeAvailable()
+                ->whereIn('product_id', $productIds)
+                ->selectRaw('product_id, COUNT(*) as cnt')
+                ->groupBy('product_id')
+                ->pluck('cnt', 'product_id')
+                ->all();
+
+        $products->each(static function (Product $product) use ($lockedMap, $distClearanceCounts): void {
             $product->setAttribute('units_per_carton_locked', isset($lockedMap[(int) $product->id]));
+            $product->setAttribute('active_distributor_clearances_count', (int) ($distClearanceCounts[(int) $product->id] ?? 0));
         });
 
         return $products;
@@ -102,19 +115,23 @@ class AdminProductService
             }
 
             $categoryId = $this->resolveCategoryId($data['category_id'] ?? null);
+            $majorUnitName = isset($data['major_unit_name']) && trim((string) $data['major_unit_name']) !== ''
+                ? trim((string) $data['major_unit_name'])
+                : (isset($data['large_unit_name']) && trim((string) $data['large_unit_name']) !== ''
+                    ? trim((string) $data['large_unit_name'])
+                    : 'كرتون');
             $smallUnitName = $isCartonOnly
-                ? 'كرتون'
+                ? $majorUnitName
                 : (isset($data['small_unit_name']) && trim((string) $data['small_unit_name']) !== ''
                     ? trim((string) $data['small_unit_name'])
                     : 'باكت');
-            $largeUnitName = isset($data['large_unit_name']) && trim((string) $data['large_unit_name']) !== ''
-                ? trim((string) $data['large_unit_name'])
-                : 'كرتون';
+            $largeUnitName = $majorUnitName;
             $isActive = array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true;
 
             $product = Product::query()->create([
                 'category_id' => $categoryId,
                 'sku' => $sku,
+                'major_unit_name' => $majorUnitName,
                 'name' => $name,
                 'small_unit_name' => $smallUnitName,
                 'large_unit_name' => $largeUnitName,
@@ -141,12 +158,13 @@ class AdminProductService
                 'new_values' => [
                     'name' => $product->name,
                     'sku' => $product->sku,
+                    'major_unit_name' => $majorUnitName,
                     'units_per_carton' => $unitsPerCarton,
                     'is_carton_only' => $effectiveCartonOnly,
                     'carton_price' => $cartonPrice,
                     'small_unit_price' => $smallUnitPrice,
                     'is_active' => $isActive,
-                    'summary' => "إضافة منتج جديد: {$product->name} (كرتون: {$cartonPrice} ر.ي)",
+                    'summary' => "إضافة منتج جديد: {$product->name} ({$majorUnitName}: {$cartonPrice} ر.ي)",
                 ],
                 'is_red_flag' => false,
                 'device_created_at' => $deviceCreatedAt,
@@ -229,6 +247,12 @@ class AdminProductService
                 throw DomainValidationException::withMessage('carton_price', 'سعر الكرتون يجب أن يكون أكبر من صفر.');
             }
 
+            $majorUnitName = isset($data['major_unit_name']) && trim((string) $data['major_unit_name']) !== ''
+                ? trim((string) $data['major_unit_name'])
+                : (isset($data['large_unit_name']) && trim((string) $data['large_unit_name']) !== ''
+                    ? trim((string) $data['large_unit_name'])
+                    : $locked->majorUnitName());
+
             if ($hasHistory) {
                 $unitsPerCarton = $currentUnitsPerCarton;
                 if ($requestedCartonOnly && $currentUnitsPerCarton > 1) {
@@ -253,7 +277,7 @@ class AdminProductService
                     : $requestedUnitsPerCarton;
 
                 if ($requestedCartonOnly && $unitsPerCarton === 1) {
-                    $smallUnitName = 'كرتون';
+                    $smallUnitName = $majorUnitName;
                     $smallUnitPrice = $cartonPrice;
                 } else {
                     $smallUnitName = isset($data['small_unit_name']) && trim((string) $data['small_unit_name']) !== ''
@@ -295,11 +319,10 @@ class AdminProductService
             $locked->update([
                 'category_id' => $categoryId,
                 'sku' => $newSku,
+                'major_unit_name' => $majorUnitName,
                 'name' => $newName,
                 'small_unit_name' => $smallUnitName,
-                'large_unit_name' => isset($data['large_unit_name']) && trim((string) $data['large_unit_name']) !== ''
-                    ? trim((string) $data['large_unit_name'])
-                    : $locked->large_unit_name,
+                'large_unit_name' => $majorUnitName,
                 'units_per_carton' => $unitsPerCarton,
                 'is_carton_only' => $effectiveCartonOnly,
                 'carton_price' => number_format($cartonPrice, 2, '.', ''),
@@ -382,6 +405,10 @@ class AdminProductService
             'clearanceDiscounts' => fn ($query) => $query->orderByDesc('id'),
         ]);
         $loaded->setAttribute('units_per_carton_locked', $loaded->hasInventoryOrHistory());
+        $loaded->setAttribute(
+            'active_distributor_clearances_count',
+            DistributorProductClearance::query()->activeAvailable()->where('product_id', $loaded->id)->count()
+        );
 
         return $loaded;
     }

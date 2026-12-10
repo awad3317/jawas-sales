@@ -72,7 +72,7 @@
                     <tr class="bg-[#F7F9FC] dark:bg-[#313D4A] border-b border-[#E2E8F0] dark:border-[#2E3A47] text-xs font-semibold text-[#64748B] dark:text-slate-300">
                         <th class="py-3.5 px-4">المنتج والرمز</th>
                         <th class="py-3.5 px-4 text-center">التعبئة والوحدة</th>
-                        <th class="py-3.5 px-4">سعر الكرتون</th>
+                        <th class="py-3.5 px-4">سعر الوحدة الكبرى</th>
                         <th class="py-3.5 px-4">سعر الوحدة الصغرى</th>
                         <th class="py-3.5 px-4">التصفية / الخصم</th>
                         <th class="py-3.5 px-4 text-center">الحالة</th>
@@ -101,27 +101,40 @@
                                 <span
                                     x-show="isCartonOnlyItem(prod)"
                                     class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300 text-[11px] font-extrabold border border-indigo-200/70 dark:border-indigo-500/30"
-                                >كرتون فقط</span>
+                                    x-text="(prod.major_unit_name || prod.large_unit_name || 'كرتون') + ' فقط'"
+                                ></span>
                                 <span x-show="!isCartonOnlyItem(prod)">
                                     <span x-text="prod.units_per_carton"></span>
                                     <span class="text-[#64748B] dark:text-[#94A3B8]" x-text="prod.small_unit_name || 'باكت'"></span>
+                                    <span class="text-[#64748B] dark:text-[#94A3B8]" x-text="' / ' + (prod.major_unit_name || prod.large_unit_name || 'كرتون')"></span>
                                 </span>
                             </td>
 
-                            <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap" x-text="formatMoney(prod.carton_price) + ' ر.ي'"></td>
+                            <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap">
+                                <span x-text="formatMoney(prod.carton_price) + ' ر.ي'"></span>
+                                <span class="text-[10.5px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="'/ ' + (prod.major_unit_name || prod.large_unit_name || 'كرتون')"></span>
+                            </td>
 
                             <td class="py-3.5 px-4 font-bold text-[#64748B] dark:text-slate-200 tabular-nums whitespace-nowrap" x-text="isCartonOnlyItem(prod) ? '—' : (formatMoney(prod.small_unit_price) + ' ر.ي')"></td>
 
                             <td class="py-3.5 px-4">
-                                <template x-if="prod.has_clearance && prod.clearance_carton_price">
-                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[11px] font-extrabold tabular-nums border border-amber-200/70 dark:border-amber-500/30">
-                                        <span>تصفية:</span>
-                                        <span x-text="formatMoney(prod.clearance_carton_price) + ' ر.ي'"></span>
-                                    </span>
-                                </template>
-                                <template x-if="!prod.has_clearance || !prod.clearance_carton_price">
-                                    <span class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">—</span>
-                                </template>
+                                <div class="flex flex-col items-start gap-1">
+                                    <template x-if="prod.has_clearance && prod.clearance_carton_price">
+                                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[11px] font-extrabold tabular-nums border border-amber-200/70 dark:border-amber-500/30">
+                                            <span>تصفية:</span>
+                                            <span x-text="formatMoney(prod.clearance_carton_price) + ' ر.ي'"></span>
+                                        </span>
+                                    </template>
+                                    <template x-if="Number(prod.active_distributor_clearances_count || 0) > 0">
+                                        <span
+                                            class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300 text-[10.5px] font-extrabold tabular-nums border border-indigo-200/70 dark:border-indigo-500/30"
+                                            x-text="'تصفية خاصة (' + prod.active_distributor_clearances_count + ' موزع)'"
+                                        ></span>
+                                    </template>
+                                    <template x-if="(!prod.has_clearance || !prod.clearance_carton_price) && Number(prod.active_distributor_clearances_count || 0) === 0">
+                                        <span class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">—</span>
+                                    </template>
+                                </div>
                             </td>
 
                             <td class="py-3.5 px-4 text-center">
@@ -177,8 +190,8 @@
                         </div>
                         <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-0.5 tabular-nums flex items-center gap-1.5 flex-wrap">
                             <span x-show="prod.sku" dir="ltr" x-text="prod.sku + ' • '"></span>
-                            <span x-show="isCartonOnlyItem(prod)" class="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300 text-[10px] font-extrabold">كرتون فقط</span>
-                            <span x-show="!isCartonOnlyItem(prod)" x-text="prod.units_per_carton + ' ' + (prod.small_unit_name || 'باكت') + ' / ' + (prod.large_unit_name || 'كرتون')"></span>
+                            <span x-show="isCartonOnlyItem(prod)" class="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300 text-[10px] font-extrabold" x-text="(prod.major_unit_name || prod.large_unit_name || 'كرتون') + ' فقط'"></span>
+                            <span x-show="!isCartonOnlyItem(prod)" x-text="prod.units_per_carton + ' ' + (prod.small_unit_name || 'باكت') + ' / ' + (prod.major_unit_name || prod.large_unit_name || 'كرتون')"></span>
                         </div>
                     </div>
 
@@ -193,7 +206,7 @@
 
                 <div class="grid grid-cols-2 gap-2 rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] p-2.5 text-xs tabular-nums">
                     <div>
-                        <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">سعر الكرتون</div>
+                        <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]" x-text="'سعر ' + (prod.major_unit_name || prod.large_unit_name || 'كرتون')"></div>
                         <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(prod.carton_price) + ' ر.ي'"></div>
                     </div>
                     <div>
@@ -203,8 +216,10 @@
                 </div>
 
                 <div x-show="prod.has_clearance && prod.clearance_carton_price" class="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[11px] font-extrabold tabular-nums">
-                    عرض تصفية نشط: <span x-text="formatMoney(prod.clearance_carton_price) + ' ر.ي / كرتون'"></span>
+                    عرض تصفية نشط: <span x-text="formatMoney(prod.clearance_carton_price) + ' ر.ي / ' + (prod.major_unit_name || prod.large_unit_name || 'كرتون')"></span>
                 </div>
+
+                <div x-show="Number(prod.active_distributor_clearances_count || 0) > 0" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300 text-[11px] font-extrabold tabular-nums" x-text="'تصفية خاصة (' + prod.active_distributor_clearances_count + ' موزع)'"></div>
 
                 <div class="pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47] grid grid-cols-2 gap-2">
                     <button

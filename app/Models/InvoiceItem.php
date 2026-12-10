@@ -22,6 +22,7 @@ class InvoiceItem extends Model
         'small_unit_price_snapshot',
         'is_clearance',
         'clearance_discount_id',
+        'distributor_clearance_id',
         'discount_amount_base',
         'line_total_base',
     ];
@@ -58,5 +59,10 @@ class InvoiceItem extends Model
     public function clearanceDiscount(): BelongsTo
     {
         return $this->belongsTo(ClearanceDiscount::class);
+    }
+
+    public function distributorClearance(): BelongsTo
+    {
+        return $this->belongsTo(DistributorProductClearance::class, 'distributor_clearance_id');
     }
 }

@@ -668,7 +668,8 @@
             var smallPrice = Number(it.small_unit_price != null ? it.small_unit_price : (it.small_unit_price_snapshot != null ? it.small_unit_price_snapshot : prod.small_unit_price)) || 0;
             return Object.assign({}, it, {
                 product_name: it.product_name || it.name || prod.name || ('صنف #' + it.product_id),
-                large_unit_name: it.large_unit_name || prod.large_unit_name || 'كرتون',
+                major_unit_name: it.major_unit_name || prod.major_unit_name || it.large_unit_name || prod.large_unit_name || 'كرتون',
+                large_unit_name: it.major_unit_name || it.large_unit_name || prod.major_unit_name || prod.large_unit_name || 'كرتون',
                 small_unit_name: it.small_unit_name || prod.small_unit_name || 'حبة',
                 units_per_carton: Number(it.units_per_carton || prod.units_per_carton) || 12,
                 is_carton_only: Boolean(it.is_carton_only !== undefined ? it.is_carton_only : prod.is_carton_only) || Number(it.units_per_carton || prod.units_per_carton) === 1,

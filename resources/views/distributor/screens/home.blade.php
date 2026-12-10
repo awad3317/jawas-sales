@@ -173,9 +173,9 @@
             <template x-for="curr in $store.ui.currencies" :key="curr.code">
                 <div class="px-2.5 py-1 rounded-lg bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap shrink-0 tabular-nums">
                     <span class="font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="curr.code"></span>:
-                    <span x-show="curr.is_base">العملة الأساسية (1)</span>
+                    <span x-show="curr.is_base">العملة الأساسية (1.00)</span>
                     <span x-show="!curr.is_base">
-                        <span x-text="formatMoney(curr.exchange_rate)"></span> ر.ي
+                        <span x-text="formatExchangeRate(curr.exchange_rate)"></span> ر.ي
                     </span>
                 </div>
             </template>

@@ -17,7 +17,7 @@ class UpdateProductRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        foreach (['name', 'sku', 'small_unit_name', 'large_unit_name'] as $field) {
+        foreach (['name', 'sku', 'major_unit_name', 'small_unit_name', 'large_unit_name'] as $field) {
             if ($this->has($field) && is_string($this->input($field))) {
                 $trimmed = trim($this->input($field));
                 $this->merge([$field => $trimmed === '' ? null : $trimmed]);
@@ -34,6 +34,7 @@ class UpdateProductRequest extends FormRequest
             'category_id' => ['nullable', 'integer', 'exists:categories,id'],
             'sku' => ['nullable', 'string', 'max:50'],
             'name' => ['required', 'string', 'min:2', 'max:150'],
+            'major_unit_name' => ['nullable', 'string', 'max:50'],
             'small_unit_name' => ['nullable', 'string', 'max:30'],
             'large_unit_name' => ['nullable', 'string', 'max:30'],
             'units_per_carton' => ['nullable', 'integer', 'min:1', 'max:5000'],

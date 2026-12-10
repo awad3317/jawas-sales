@@ -369,7 +369,7 @@
                                     <span x-text="formatMoney(line.small_unit_price)"></span> ر.ي/<span x-text="line.small_unit_name"></span>
                                 </span>
                             </template>
-                            <span x-show="Boolean(line.is_carton_only) || Number(line.units_per_carton) === 1" class="text-primary dark:text-dark-success-text font-bold"> • كرتون فقط</span>
+                            <span x-show="Boolean(line.is_carton_only) || Number(line.units_per_carton) === 1" class="text-primary dark:text-dark-success-text font-bold"> • <span x-text="line.large_unit_name"></span> فقط</span>
                         </div>
 
                         {{-- Quantity Inputs: Large Unit (always shown) + Small Unit (hidden when carton-only) --}}

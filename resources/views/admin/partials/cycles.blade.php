@@ -161,6 +161,7 @@
                                             x-text="formatRemainingStockAction(cycle)"
                                         ></span>
                                     </div>
+                                    <div x-show="cycle.closed_by_name" class="text-[10.5px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-0.5" x-text="'أُغلقت بواسطة: ' + cycle.closed_by_name"></div>
                                 </template>
                             </td>
 
@@ -234,6 +235,7 @@
                     <div x-show="cycle.status === 'closed'">
                         <div class="text-[#64748B] dark:text-[#94A3B8]">المُسلّم / الفارق</div>
                         <div class="font-bold text-[#1C2434] dark:text-slate-200" x-text="formatMoney(cycle.actual_cash_yer) + ' ر.ي'"></div>
+                        <div x-show="cycle.closed_by_name" class="text-[10px] text-[#64748B] dark:text-[#94A3B8] mt-0.5" x-text="'أُغلقت بواسطة: ' + cycle.closed_by_name"></div>
                     </div>
                 </div>
 

@@ -46,7 +46,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=16">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=17">
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
@@ -262,6 +262,11 @@
                     minimumFractionDigits: 0,
                     maximumFractionDigits: 2
                 });
+            }
+
+            function formatExchangeRate(rate) {
+                var num = Number(rate);
+                return isFinite(num) ? num.toFixed(2) : '0.00';
             }
 
             function toWesternDigits(text) {
@@ -1061,7 +1066,7 @@
                         (displayItems || []).forEach(function (item) {
                             var prod = self.productById(item.product_id);
                             var upc = Math.max(1, Number((prod && prod.units_per_carton) || item.units_per_carton_snapshot || 1));
-                            var lName = (prod && prod.large_unit_name) || 'كرتون';
+                            var lName = (prod && (prod.major_unit_name || prod.large_unit_name)) || 'كرتون';
                             var sName = (prod && prod.small_unit_name) || 'باكت';
                             var addedBase = Math.max(0, Number(item.total_base_units) || 0);
 
@@ -1109,7 +1114,7 @@
                             }
                             var prod = self.productById(stock.product_id);
                             var upc = Math.max(1, Number((prod && prod.units_per_carton) || matchLine.units_per_carton || 1));
-                            var lName = (prod && prod.large_unit_name) || 'كرتون';
+                            var lName = (prod && (prod.major_unit_name || prod.large_unit_name)) || 'كرتون';
                             var sName = (prod && prod.small_unit_name) || 'باكت';
                             var nextBase = Math.max(0, (Number(stock.quantity_base_units) || 0) - (Number(matchLine.base_units_qty) || 0));
 
@@ -1122,33 +1127,44 @@
                             });
                         });
 
-                        // Update clearance used_base_units locally if any carton clearance was applied
+                        // Update clearance quota locally if any major-unit clearance was applied
                         this.products = this.products.map(function (prod) {
                             var clrLine = deductedLines.find(function (l) {
                                 return Number(l.product_id) === Number(prod.id) && l.is_clearance && Number(l.cartons_qty) > 0;
                             });
-                            if (!clrLine || !Array.isArray(prod.clearance_discounts) || prod.clearance_discounts.length === 0) {
+                            if (!clrLine) {
                                 return prod;
                             }
-                            var upc = Math.max(1, Number(prod.units_per_carton) || 1);
-                            var consumed = (Number(clrLine.cartons_qty) || 0) * upc;
-                            var updatedDiscounts = prod.clearance_discounts.map(function (d, idx) {
-                                if (idx !== 0) {
-                                    return d;
-                                }
-                                var nextUsed = (Number(d.used_base_units) || 0) + consumed;
-                                var nextRem = Math.max(0, (Number(d.max_base_units) || 0) - nextUsed);
-                                return Object.assign({}, d, {
-                                    used_base_units: nextUsed,
-                                    remaining_base_units: nextRem
-                                });
-                            }).filter(function (d) {
-                                return d.remaining_base_units === undefined || Number(d.remaining_base_units) > 0;
-                            });
+                            var nextProd = Object.assign({}, prod);
+                            var usedCartons = Number(clrLine.cartons_qty) || 0;
 
-                            return Object.assign({}, prod, {
-                                clearance_discounts: updatedDiscounts
-                            });
+                            if (prod.effective_is_clearance_active && prod.clearance_remaining_cartons != null) {
+                                var nextRemCartons = Math.max(0, Number(prod.clearance_remaining_cartons) - usedCartons);
+                                nextProd.clearance_remaining_cartons = nextRemCartons;
+                                if (nextRemCartons <= 0) {
+                                    nextProd.effective_is_clearance_active = false;
+                                }
+                            }
+
+                            if (Array.isArray(prod.clearance_discounts) && prod.clearance_discounts.length > 0) {
+                                var upc = Math.max(1, Number(prod.units_per_carton) || 1);
+                                var consumed = usedCartons * upc;
+                                nextProd.clearance_discounts = prod.clearance_discounts.map(function (d, idx) {
+                                    if (idx !== 0) {
+                                        return d;
+                                    }
+                                    var nextUsed = (Number(d.used_base_units) || 0) + consumed;
+                                    var nextRem = Math.max(0, (Number(d.max_base_units) || 0) - nextUsed);
+                                    return Object.assign({}, d, {
+                                        used_base_units: nextUsed,
+                                        remaining_base_units: nextRem
+                                    });
+                                }).filter(function (d) {
+                                    return d.remaining_base_units === undefined || Number(d.remaining_base_units) > 0;
+                                });
+                            }
+
+                            return nextProd;
                         });
 
                         // Update customer balance if numeric server customer
@@ -1267,7 +1283,7 @@
                         var mappedItems = (invoiceData.items || []).map(function (item) {
                             var prod = self.productById(item.product_id);
                             var upc = Math.max(1, Number(item.units_per_carton != null ? item.units_per_carton : (prod && prod.units_per_carton != null ? prod.units_per_carton : 12)) || 12);
-                            var largeName = item.large_unit_name || (prod && prod.large_unit_name) || 'كرتون';
+                            var largeName = item.major_unit_name || item.large_unit_name || (prod && (prod.major_unit_name || prod.large_unit_name)) || 'كرتون';
                             var smallName = item.small_unit_name || (prod && prod.small_unit_name) || 'حبة';
 
                             var cartons = Number(item.cartons_qty) || 0;
@@ -1982,7 +1998,8 @@
                         });
                     },
 
-                    formatMoney: formatMoney
+                    formatMoney: formatMoney,
+                    formatExchangeRate: formatExchangeRate
                 });
 
                 Alpine.data('loginScreen', function (config) {
@@ -2214,7 +2231,8 @@
                             return this.statementBaseUrl + '/' + id;
                         },
 
-                        formatMoney: formatMoney
+                        formatMoney: formatMoney,
+                        formatExchangeRate: formatExchangeRate
                     };
                 });
 
@@ -2254,7 +2272,7 @@
                                     code: String(p.code || p.sku || '').trim(),
                                     category_id: categoryId,
                                     category_name: categoryName,
-                                    large_unit_name: p.large_unit_name || 'كرتون',
+                                    large_unit_name: p.major_unit_name || p.large_unit_name || 'كرتون',
                                     small_unit_name: smallName,
                                     units_per_carton: Number(p.units_per_carton) || 12,
                                     is_carton_only: Boolean(p.is_carton_only) || Number(p.units_per_carton) === 1,
@@ -2804,7 +2822,7 @@
 
                         formatCustodyItemUnits: function (item) {
                             var prod = this.$store.ui.productById(item.product_id);
-                            var largeName = (prod && prod.large_unit_name) || 'كرتون';
+                            var largeName = (prod && (prod.major_unit_name || prod.large_unit_name)) || 'كرتون';
                             var smallName = (prod && prod.small_unit_name) || 'باكت';
                             var parts = [];
                             if (Number(item.cartons_qty) > 0) {
@@ -2817,7 +2835,8 @@
                         },
 
                         formatDateLabel: formatReceiptDateTime,
-                        formatMoney: formatMoney
+                        formatMoney: formatMoney,
+                        formatExchangeRate: formatExchangeRate
                     };
                 });
 
@@ -2932,7 +2951,7 @@
 
                         unitBreakdownLabel: function (stock) {
                             var prod = this.$store.ui.productById(stock.product_id);
-                            var largeName = (prod && prod.large_unit_name) || 'كرتون';
+                            var largeName = stock.major_unit_name || stock.large_unit_name || (prod && (prod.major_unit_name || prod.large_unit_name)) || 'كرتون';
                             var smallName = (prod && prod.small_unit_name) || 'باكت';
                             var upc = Math.max(1, Number(stock.units_per_carton != null ? stock.units_per_carton : (prod && prod.units_per_carton != null ? prod.units_per_carton : 12)));
                             var base = stock.quantity_base_units != null ? Math.max(0, Number(stock.quantity_base_units) || 0) : null;
@@ -2945,7 +2964,8 @@
                         },
 
                         formatDateLabel: formatReceiptDateTime,
-                        formatMoney: formatMoney
+                        formatMoney: formatMoney,
+                        formatExchangeRate: formatExchangeRate
                     };
                 });
 
@@ -3597,7 +3617,8 @@
                         },
 
                         formatDateLabel: formatReceiptDateTime,
-                        formatMoney: formatMoney
+                        formatMoney: formatMoney,
+                        formatExchangeRate: formatExchangeRate
                     };
                 });
 
@@ -3642,7 +3663,7 @@
                                     units_per_carton: Math.max(1, Number(fp.units_per_carton) || 12),
                                     is_carton_only: Boolean(fp.is_carton_only) || Number(fp.units_per_carton) === 1,
                                     stock_badge: fp.stock_badge || 'متوفر',
-                                    large_unit_name: fp.large_unit_name || 'كرتون',
+                                    large_unit_name: fp.major_unit_name || fp.large_unit_name || 'كرتون',
                                     small_unit_name: fp.small_unit_name || 'باكت',
                                     carton_price: Number(fp.carton_price) || 0,
                                     small_unit_price: Number(fp.small_unit_price != null ? fp.small_unit_price : fp.packet_price) || 0,
@@ -3692,7 +3713,7 @@
                             var stock = stockByProduct[Number(p.id)] || null;
                             var upc = Math.max(1, Number(p.units_per_carton) || 1);
                             var availBase = stock ? Math.max(0, Number(stock.quantity_base_units) || 0) : 0;
-                            var largeName = p.large_unit_name || 'كرتون';
+                            var largeName = p.major_unit_name || p.large_unit_name || 'كرتون';
                             var smallName = p.small_unit_name || 'باكت';
 
                             var activeDiscounts = Array.isArray(p.clearance_discounts)
@@ -3701,6 +3722,15 @@
                                 })
                                 : [];
                             var discount = activeDiscounts.length > 0 ? activeDiscounts[0] : null;
+                            var hasEffectiveClearance = Boolean(p.effective_is_clearance_active) && Number(p.effective_clearance_carton_price) > 0;
+                            var clearancePriceVal = hasEffectiveClearance
+                                ? Number(p.effective_clearance_carton_price)
+                                : (discount ? (Number(discount.clearance_carton_price) || 0) : 0);
+                            var clearanceScope = hasEffectiveClearance ? (p.clearance_scope || 'global') : (discount ? 'global' : null);
+                            var clearanceRemCartons = hasEffectiveClearance
+                                ? (p.clearance_remaining_cartons != null ? Number(p.clearance_remaining_cartons) : null)
+                                : (discount && discount.remaining_base_units != null ? Math.floor(Number(discount.remaining_base_units) / upc) : null);
+                            var hasClearance = (hasEffectiveClearance || Boolean(discount)) && clearancePriceVal > 0 && (clearanceRemCartons === null || clearanceRemCartons > 0);
                             var prev = prevMap[p.id] || null;
                             var prevCartons = prev ? prev.cartons_qty : 0;
 
@@ -3717,20 +3747,25 @@
                                 stock_badge: availBase > 0
                                     ? (stock && stock.formatted ? stock.formatted : formatStockArabic(availBase, upc, largeName, smallName))
                                     : 'نفد (0)',
+                                major_unit_name: largeName,
                                 large_unit_name: largeName,
                                 small_unit_name: smallName,
                                 carton_price: Number(p.carton_price) || 0,
                                 small_unit_price: Number(p.small_unit_price) || 0,
-                                has_clearance: Boolean(discount),
-                                clearance_price: discount ? (Number(discount.clearance_carton_price) || 0) : 0,
-                                clearance_remaining_base_units: discount ? (Number(discount.remaining_base_units) || 0) : 0,
-                                clearance_label: discount
-                                    ? ('تطبيق سعر التصفية (' + formatMoney(discount.clearance_carton_price) + ' ر.ي / ' + largeName + ')')
+                                has_clearance: hasClearance,
+                                clearance_price: clearancePriceVal,
+                                clearance_scope: clearanceScope,
+                                clearance_remaining_cartons: clearanceRemCartons,
+                                clearance_max_cartons: hasEffectiveClearance && p.clearance_max_cartons != null ? Number(p.clearance_max_cartons) : null,
+                                clearance_reason: hasEffectiveClearance ? (p.clearance_reason || '') : '',
+                                clearance_remaining_base_units: clearanceRemCartons !== null ? (clearanceRemCartons * upc) : 0,
+                                clearance_label: hasClearance
+                                    ? ('تطبيق سعر التصفية (' + formatMoney(clearancePriceVal) + ' ر.ي / ' + largeName + (clearanceRemCartons !== null ? (' • متبقي ' + clearanceRemCartons) : '') + ')')
                                     : '',
                                 is_top_seller: Boolean(topSet[Number(p.id)]),
                                 cartons_qty: prevCartons,
                                 small_units_qty: prev ? prev.small_units_qty : 0,
-                                use_clearance: Boolean(discount && prev && prev.use_clearance && prevCartons > 0)
+                                use_clearance: Boolean(hasClearance && prev && prev.use_clearance && prevCartons > 0 && (clearanceRemCartons === null || prevCartons <= clearanceRemCartons))
                             };
                         });
                     }
@@ -3936,6 +3971,16 @@
                             return this.requestedBaseUnits(product) > (Number(product.available_base_units) || 0);
                         },
 
+                        exceedsClearanceCap: function (product) {
+                            if (!product || !product.has_clearance || !product.use_clearance) {
+                                return false;
+                            }
+                            if (product.clearance_remaining_cartons === null || product.clearance_remaining_cartons === undefined) {
+                                return false;
+                            }
+                            return this.cartonsQty(product) > Number(product.clearance_remaining_cartons);
+                        },
+
                         canIncrementCarton: function (product) {
                             var upc = Math.max(1, Number(product.units_per_carton) || 1);
                             return (this.requestedBaseUnits(product) + upc) <= (Number(product.available_base_units) || 0);
@@ -4074,9 +4119,14 @@
                             if (!product.has_clearance) {
                                 return;
                             }
-                            if (this.cartonsQty(product) <= 0) {
+                            var qty = this.cartonsQty(product);
+                            if (qty <= 0) {
                                 product.use_clearance = false;
-                                this.$store.ui.notify('سعر التصفية يطبق على الكراتين فقط — أضف كرتوناً واحداً على الأقل أولاً.', 'warning');
+                                this.$store.ui.notify('سعر التصفية يطبق على الـ' + (product.large_unit_name || 'كرتون') + ' فقط — أضف وحدة واحدة على الأقل أولاً.', 'warning');
+                                return;
+                            }
+                            if (!product.use_clearance && product.clearance_remaining_cartons != null && qty > Number(product.clearance_remaining_cartons)) {
+                                this.$store.ui.notify('الحد المتاح للتصفية هو ' + product.clearance_remaining_cartons + ' ' + (product.large_unit_name || 'كرتون') + ' فقط.', 'warning');
                                 return;
                             }
                             product.use_clearance = !product.use_clearance;
@@ -4098,6 +4148,13 @@
                             var self = this;
                             return this.products.some(function (p) {
                                 return self.exceedsVanStock(p);
+                            });
+                        },
+
+                        get hasAnyClearanceCapOverflow() {
+                            var self = this;
+                            return this.products.some(function (p) {
+                                return self.exceedsClearanceCap(p);
                             });
                         },
 
@@ -4226,6 +4283,11 @@
                                 return;
                             }
 
+                            if (this.hasAnyClearanceCapOverflow) {
+                                this.$store.ui.notify('توجد أصناف تتجاوز الحد المتبقي المسموح به بسعر التصفية — يرجى تخفيض الكمية أو إلغاء التصفية.', 'danger');
+                                return;
+                            }
+
                             if (this.exceedsGrandTotal) {
                                 this.$store.ui.notify('المبلغ المدفوع يتجاوز إجمالي الفاتورة — لتسجيل دفعة إضافية استخدم سند قبض مستقل.', 'danger');
                                 return;
@@ -4261,6 +4323,7 @@
                                 return {
                                     product_id: Number(p.id),
                                     product_name: p.name,
+                                    major_unit_name: p.major_unit_name || p.large_unit_name,
                                     large_unit_name: p.large_unit_name,
                                     small_unit_name: p.small_unit_name,
                                     units_per_carton: Number(p.units_per_carton) || 1,
@@ -4405,7 +4468,8 @@
                             });
                         },
 
-                        formatMoney: formatMoney
+                        formatMoney: formatMoney,
+                        formatExchangeRate: formatExchangeRate
                     };
                 });
             });

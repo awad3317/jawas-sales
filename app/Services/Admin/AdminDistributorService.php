@@ -8,8 +8,10 @@ use App\Models\AdminSyncLog;
 use App\Models\AuditLog;
 use App\Models\Custody;
 use App\Models\Customer;
+use App\Models\DistributorProductClearance;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\Product;
 use App\Models\Region;
 use App\Models\SettlementCycle;
 use App\Models\User;
@@ -424,6 +426,8 @@ class AdminDistributorService
             ->with([
                 'distributor:id,name,phone,region_id',
                 'distributor.assignedRegions:id,name',
+                'openedBy:id,name',
+                'closedBy:id,name',
                 'closedByUser:id,name',
             ])
             ->where('distributor_id', $loadedDistributor->id)
@@ -468,12 +472,29 @@ class AdminDistributorService
         }
 
         $vanStocksRows = VanStock::query()
-            ->with('product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price')
+            ->with('product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price')
             ->where('distributor_id', $loadedDistributor->id)
             ->where('quantity_base_units', '>', 0)
             ->orderBy('product_id')
             ->get();
         $vanSnapshot = $this->cycleService->buildVanStockSnapshot($vanStocksRows);
+
+        $activeClearancesByProduct = DistributorProductClearance::query()
+            ->activeAvailable()
+            ->with('createdBy:id,name')
+            ->where('distributor_id', $loadedDistributor->id)
+            ->orderByDesc('id')
+            ->get()
+            ->keyBy('product_id');
+
+        $vanSnapshot['items'] = array_map(function (array $item) use ($activeClearancesByProduct): array {
+            /** @var DistributorProductClearance|null $clearance */
+            $clearance = $activeClearancesByProduct->get((int) ($item['product_id'] ?? 0));
+            $item['whole_cartons'] = (int) ($item['cartons_qty'] ?? 0);
+            $item['active_clearance'] = $clearance !== null ? $this->formatDistributorClearance($clearance) : null;
+
+            return $item;
+        }, $vanSnapshot['items']);
 
         // Current Cycle Financial Stats
         $currentStats = [
@@ -554,7 +575,7 @@ class AdminDistributorService
 
         // Recent Custodies (15)
         $recentCustodies = Custody::query()
-            ->with(['items.product:id,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
+            ->with(['items.product:id,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
             ->where('distributor_id', $loadedDistributor->id)
             ->orderByDesc('device_created_at')
             ->orderByDesc('id')
@@ -582,7 +603,7 @@ class AdminDistributorService
                 'customer:id,name,phone,region_id,address,current_balance',
                 'customer.region:id,name',
                 'distributor:id,name',
-                'items.product:id,name,sku,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
             ])
             ->where('distributor_id', $loadedDistributor->id)
             ->orderByDesc('id')
@@ -650,6 +671,208 @@ class AdminDistributorService
             'recent_payments' => $recentPayments,
             'cycles_history' => $cyclesHistory,
             'route_customers' => $routeCustomers,
+        ];
+    }
+
+    /**
+     * Assign or replace a distributor-specific product clearance price with strict quantity cap.
+     *
+     * @param  array{product_id: int|string, clearance_price: float|int|string, max_cartons: int|string, reason?: ?string}  $data
+     * @return array<string, mixed>
+     */
+    public function createDistributorClearance(User $admin, User $distributor, array $data): array
+    {
+        $this->ensureTargetIsDistributor($distributor);
+
+        return DB::transaction(function () use ($admin, $distributor, $data): array {
+            $now = now('Asia/Aden');
+
+            /** @var SettlementCycle|null $activeCycle */
+            $activeCycle = SettlementCycle::query()
+                ->where('distributor_id', $distributor->id)
+                ->where('status', 'open')
+                ->latest('opened_at')
+                ->lockForUpdate()
+                ->first();
+
+            if ($activeCycle === null) {
+                throw DomainValidationException::withMessage(
+                    'settlement_cycle_id',
+                    'لا توجد دورة تصفية مفتوحة لهذا الموزع حالياً.'
+                );
+            }
+
+            /** @var Product|null $product */
+            $product = Product::query()
+                ->whereKey((int) $data['product_id'])
+                ->where('is_active', true)
+                ->lockForUpdate()
+                ->first();
+
+            if ($product === null) {
+                throw DomainValidationException::withMessage(
+                    'product_id',
+                    'المنتج المحدد غير موجود أو معطّل.'
+                );
+            }
+
+            $majorUnit = $product->majorUnitName();
+            $regularPrice = round((float) $product->carton_price, 2);
+            $clearancePrice = round((float) $data['clearance_price'], 2);
+
+            if ($clearancePrice <= 0.0 || $clearancePrice >= $regularPrice) {
+                throw DomainValidationException::withMessage(
+                    'clearance_price',
+                    "سعر التصفية يجب أن يكون أكبر من صفر وأقل من سعر الـ {$majorUnit} الأساسي (".number_format($regularPrice, 2).' ر.ي).'
+                );
+            }
+
+            $vanStock = VanStock::query()
+                ->where('distributor_id', $distributor->id)
+                ->where('product_id', $product->id)
+                ->lockForUpdate()
+                ->first();
+
+            $unitsPerCarton = max(1, (int) $product->units_per_carton);
+            $wholeCartons = $vanStock !== null
+                ? intdiv((int) $vanStock->quantity_base_units, $unitsPerCarton)
+                : 0;
+            $maxCartons = (int) $data['max_cartons'];
+
+            if ($wholeCartons <= 0) {
+                throw DomainValidationException::withMessage(
+                    'max_cartons',
+                    "لا توجد وحدات كبرى ({$majorUnit}) متاحة في سيارة الموزع لهذا الصنف."
+                );
+            }
+
+            if ($maxCartons > $wholeCartons) {
+                throw DomainValidationException::withMessage(
+                    'max_cartons',
+                    "الحد الأقصى المطلوب ({$maxCartons} {$majorUnit}) يتجاوز المتوفر في سيارة الموزع ({$wholeCartons} {$majorUnit})."
+                );
+            }
+
+            $reason = isset($data['reason']) && trim((string) $data['reason']) !== ''
+                ? trim((string) $data['reason'])
+                : null;
+
+            DistributorProductClearance::query()
+                ->where('distributor_id', $distributor->id)
+                ->where('product_id', $product->id)
+                ->where('is_active', true)
+                ->update([
+                    'is_active' => false,
+                    'deactivated_at' => $now,
+                ]);
+
+            $clearance = DistributorProductClearance::query()->create([
+                'distributor_id' => $distributor->id,
+                'product_id' => $product->id,
+                'settlement_cycle_id' => $activeCycle->id,
+                'clearance_price' => number_format($clearancePrice, 2, '.', ''),
+                'max_cartons' => $maxCartons,
+                'used_cartons' => 0,
+                'reason' => $reason,
+                'is_active' => true,
+                'created_by' => $admin->id,
+                'deactivated_at' => null,
+            ]);
+            $clearance->setRelation('createdBy', $admin);
+
+            AuditLog::query()->create([
+                'user_id' => $admin->id,
+                'action' => 'distributor_clearance_created',
+                'entity_type' => 'DistributorProductClearance',
+                'entity_id' => $clearance->id,
+                'old_values' => null,
+                'new_values' => [
+                    'distributor_id' => $distributor->id,
+                    'distributor_name' => $distributor->name,
+                    'product_id' => $product->id,
+                    'product_name' => $product->name,
+                    'clearance_price' => $clearancePrice,
+                    'max_cartons' => $maxCartons,
+                    'reason' => $reason,
+                    'summary' => "تخصيص سعر تصفية للموزع {$distributor->name} — {$product->name}: ".number_format($clearancePrice, 2)." ر.ي / {$majorUnit} (سقف {$maxCartons} {$majorUnit})",
+                ],
+                'is_red_flag' => false,
+                'device_created_at' => $now,
+                'created_at' => $now,
+            ]);
+
+            return $this->formatDistributorClearance($clearance);
+        });
+    }
+
+    /**
+     * Deactivate a distributor-specific product clearance with audit logging.
+     *
+     * @return array<string, mixed>
+     */
+    public function deactivateDistributorClearance(User $admin, User $distributor, DistributorProductClearance $clearance): array
+    {
+        $this->ensureTargetIsDistributor($distributor);
+
+        return DB::transaction(function () use ($admin, $distributor, $clearance): array {
+            /** @var DistributorProductClearance $locked */
+            $locked = DistributorProductClearance::query()
+                ->with(['product:id,name,major_unit_name,large_unit_name', 'createdBy:id,name'])
+                ->whereKey($clearance->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ((int) $locked->distributor_id !== (int) $distributor->id) {
+                throw DomainValidationException::withMessage(
+                    'clearance',
+                    'عرض التصفية المحدد لا يتبع هذا الموزع.'
+                );
+            }
+
+            $now = now('Asia/Aden');
+            $locked->update([
+                'is_active' => false,
+                'deactivated_at' => $now,
+            ]);
+
+            AuditLog::query()->create([
+                'user_id' => $admin->id,
+                'action' => 'distributor_clearance_deactivated',
+                'entity_type' => 'DistributorProductClearance',
+                'entity_id' => $locked->id,
+                'old_values' => ['is_active' => true],
+                'new_values' => [
+                    'is_active' => false,
+                    'distributor_id' => $distributor->id,
+                    'product_id' => $locked->product_id,
+                    'summary' => "إلغاء سعر التصفية الخاص للموزع {$distributor->name} — ".($locked->product?->name ?? "صنف #{$locked->product_id}"),
+                ],
+                'is_red_flag' => false,
+                'device_created_at' => $now,
+                'created_at' => $now,
+            ]);
+
+            return $this->formatDistributorClearance($locked->fresh(['createdBy:id,name']) ?? $locked);
+        });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function formatDistributorClearance(DistributorProductClearance $clearance): array
+    {
+        return [
+            'id' => (int) $clearance->id,
+            'distributor_id' => (int) $clearance->distributor_id,
+            'product_id' => (int) $clearance->product_id,
+            'settlement_cycle_id' => $clearance->settlement_cycle_id !== null ? (int) $clearance->settlement_cycle_id : null,
+            'clearance_price' => number_format((float) $clearance->clearance_price, 2, '.', ''),
+            'max_cartons' => (int) $clearance->max_cartons,
+            'used_cartons' => (int) $clearance->used_cartons,
+            'remaining_cartons' => $clearance->remainingCartons(),
+            'reason' => $clearance->reason,
+            'is_active' => (bool) $clearance->is_active,
+            'created_by_name' => $clearance->relationLoaded('createdBy') ? $clearance->createdBy?->name : null,
         ];
     }
 

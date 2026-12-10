@@ -58,7 +58,7 @@
                     <div class="flex items-baseline justify-between gap-2 tabular-nums">
                         <span class="text-lg font-extrabold text-[#1C2434] dark:text-white" dir="ltr">
                             1 <span x-text="curr.code"></span> =
-                            <span class="text-[#059669] dark:text-[#10B981]" x-text="formatMoney(curr.exchange_rate)"></span>
+                            <span class="text-[#059669] dark:text-[#10B981]" x-text="formatExchangeRate(curr.exchange_rate)"></span>
                         </span>
                         <span class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">ر.ي</span>
                     </div>

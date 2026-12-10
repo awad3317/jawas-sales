@@ -14,6 +14,7 @@ class Product extends Model
     protected $fillable = [
         'category_id',
         'sku',
+        'major_unit_name',
         'name',
         'small_unit_name',
         'large_unit_name',
@@ -131,11 +132,21 @@ class Product extends Model
     }
 
     /**
+     * Resolve the major packaging unit label (defaulting to كرتون).
+     */
+    public function majorUnitName(): string
+    {
+        $raw = trim((string) ($this->major_unit_name ?: $this->large_unit_name ?: ''));
+
+        return $raw !== '' ? $raw : 'كرتون';
+    }
+
+    /**
      * Format base units into a human-readable Arabic stock string (e.g., "8 كرتون و 9 باكت").
      */
     public function formatStock(int $baseUnits): string
     {
-        $largeUnit = $this->large_unit_name ?: 'كرتون';
+        $largeUnit = $this->majorUnitName();
         $smallUnit = $this->small_unit_name ?: 'باكت';
 
         if ($baseUnits <= 0) {
@@ -165,6 +176,11 @@ class Product extends Model
     public function clearanceDiscounts(): HasMany
     {
         return $this->hasMany(ClearanceDiscount::class);
+    }
+
+    public function distributorClearances(): HasMany
+    {
+        return $this->hasMany(DistributorProductClearance::class);
     }
 
     public function custodyItems(): HasMany

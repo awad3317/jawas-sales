@@ -134,7 +134,7 @@
                             <span
                                 x-show="!curr.is_base"
                                 class="text-[10px] opacity-85"
-                                x-text="$store.ui.formatMoney(curr.exchange_rate) + ' ر.ي'"
+                                x-text="$store.ui.formatExchangeRate(curr.exchange_rate) + ' ر.ي'"
                             ></span>
                         </button>
                     </template>
@@ -175,7 +175,7 @@
                     <div class="flex items-center justify-between">
                         <span>سعر الصرف المعتمد:</span>
                         <span dir="ltr" class="jawas-bidi-ltr font-extrabold">
-                            1 <span x-text="$store.ui.paymentForm.currency_code"></span> = <span x-text="$store.ui.formatMoney($store.ui.paymentFormExchangeRate)"></span> ر.ي
+                            1 <span x-text="$store.ui.paymentForm.currency_code"></span> = <span x-text="$store.ui.formatExchangeRate($store.ui.paymentFormExchangeRate)"></span> ر.ي
                         </span>
                     </div>
                     <div class="flex items-center justify-between font-extrabold">

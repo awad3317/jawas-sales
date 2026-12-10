@@ -10,6 +10,7 @@ class SettlementCycle extends Model
 {
     protected $fillable = [
         'distributor_id',
+        'opened_by',
         'status',
         'opened_at',
         'closed_at',
@@ -56,9 +57,24 @@ class SettlementCycle extends Model
         return $this->belongsTo(User::class, 'distributor_id');
     }
 
+    public function openedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'opened_by');
+    }
+
+    public function closedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'closed_by');
+    }
+
     public function closedByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'closed_by');
+    }
+
+    public function distributorClearances(): HasMany
+    {
+        return $this->hasMany(DistributorProductClearance::class);
     }
 
     public function custodies(): HasMany

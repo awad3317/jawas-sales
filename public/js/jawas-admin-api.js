@@ -168,6 +168,14 @@
         }
     }
 
+    function formatExchangeRate(rate) {
+        var n = Number(rate);
+        if (!isFinite(n)) {
+            return '0.00';
+        }
+        return n.toFixed(2);
+    }
+
     function getToken() {
         return safeGet(TOKEN_KEY) || '';
     }
@@ -563,6 +571,17 @@
                 include_bootstrap: includeBootstrap !== false,
                 operations: operations || []
             });
-        }
+        },
+
+        createDistributorClearance: function (distributorId, payload) {
+            return request('POST', '/distributors/' + encodeURIComponent(String(distributorId)) + '/clearances', payload);
+        },
+
+        deleteDistributorClearance: function (distributorId, clearanceId) {
+            return request('DELETE', '/distributors/' + encodeURIComponent(String(distributorId)) + '/clearances/' + encodeURIComponent(String(clearanceId)));
+        },
+
+        formatDateTime12h: formatDateTime12h,
+        formatExchangeRate: formatExchangeRate
     };
 })(window);

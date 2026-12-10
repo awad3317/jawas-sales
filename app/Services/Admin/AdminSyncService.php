@@ -474,13 +474,20 @@ class AdminSyncService
             throw DomainValidationException::withMessage('units_per_carton', 'عدد الوحدات في الكرتون يجب أن يكون 1 على الأقل.');
         }
 
+        $majorUnit = isset($payload['major_unit_name']) && trim((string) $payload['major_unit_name']) !== ''
+            ? trim((string) $payload['major_unit_name'])
+            : (isset($payload['large_unit_name']) && trim((string) $payload['large_unit_name']) !== ''
+                ? trim((string) $payload['large_unit_name'])
+                : 'كرتون');
+
         $res = $this->productService->create($admin, [
             'client_uuid' => $clientUuid,
             'category_id' => $payload['category_id'] ?? null,
             'sku' => $payload['sku'] ?? null,
+            'major_unit_name' => $majorUnit,
             'name' => $name,
-            'small_unit_name' => $isCartonOnly ? 'كرتون' : ($payload['small_unit_name'] ?? 'باكت'),
-            'large_unit_name' => $payload['large_unit_name'] ?? 'كرتون',
+            'small_unit_name' => $isCartonOnly ? $majorUnit : ($payload['small_unit_name'] ?? 'باكت'),
+            'large_unit_name' => $majorUnit,
             'units_per_carton' => $unitsPerCarton,
             'is_carton_only' => $isCartonOnly,
             'carton_price' => $payload['carton_price'] ?? 0,
@@ -512,12 +519,19 @@ class AdminSyncService
         $productId = $this->resolveProductId($payload['product_id'] ?? $payload['id'] ?? $payload['product_client_uuid'] ?? null, $productUuidMap);
         $product = Product::query()->findOrFail($productId);
 
+        $majorUnit = isset($payload['major_unit_name']) && trim((string) $payload['major_unit_name']) !== ''
+            ? trim((string) $payload['major_unit_name'])
+            : (isset($payload['large_unit_name']) && trim((string) $payload['large_unit_name']) !== ''
+                ? trim((string) $payload['large_unit_name'])
+                : $product->majorUnitName());
+
         $updateData = [
             'category_id' => $payload['category_id'] ?? $product->category_id,
             'sku' => array_key_exists('sku', $payload) ? $payload['sku'] : $product->sku,
+            'major_unit_name' => $majorUnit,
             'name' => trim((string) ($payload['name'] ?? $product->name)),
             'small_unit_name' => $payload['small_unit_name'] ?? $product->small_unit_name,
-            'large_unit_name' => $payload['large_unit_name'] ?? $product->large_unit_name,
+            'large_unit_name' => $majorUnit,
             'units_per_carton' => array_key_exists('units_per_carton', $payload) && $payload['units_per_carton'] !== null
                 ? (int) $payload['units_per_carton']
                 : (int) $product->units_per_carton,

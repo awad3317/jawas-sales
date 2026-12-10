@@ -8,6 +8,7 @@ use App\Models\AuditLog;
 use App\Models\Currency;
 use App\Models\Custody;
 use App\Models\Customer;
+use App\Models\DistributorProductClearance;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\SettlementCycle;
@@ -32,6 +33,8 @@ class AdminCycleService
             ->with([
                 'distributor:id,name,phone,region_id',
                 'distributor.assignedRegions:id,name',
+                'openedBy:id,name',
+                'closedBy:id,name',
                 'closedByUser:id,name',
             ])
             ->where('status', 'open')
@@ -42,6 +45,8 @@ class AdminCycleService
             ->with([
                 'distributor:id,name,phone,region_id',
                 'distributor.assignedRegions:id,name',
+                'openedBy:id,name',
+                'closedBy:id,name',
                 'closedByUser:id,name',
             ])
             ->where('status', 'closed')
@@ -63,6 +68,8 @@ class AdminCycleService
             ->with([
                 'distributor:id,name,phone,region_id',
                 'distributor.assignedRegions:id,name',
+                'openedBy:id,name',
+                'closedBy:id,name',
                 'closedByUser:id,name',
             ])
             ->when(in_array($status, ['open', 'closed'], true), fn ($q) => $q->where('status', $status))
@@ -86,6 +93,8 @@ class AdminCycleService
         $cycle->loadMissing([
             'distributor:id,name,phone,region_id',
             'distributor.assignedRegions:id,name',
+            'openedBy:id,name',
+            'closedBy:id,name',
             'closedByUser:id,name',
             'carriedOverFromCycle:id,opened_at,closed_at,remaining_stock_value_yer,remaining_stock_snapshot',
         ]);
@@ -93,7 +102,7 @@ class AdminCycleService
         $summary = $this->formatCycleSummaries(collect([$cycle]), $now)[0];
 
         $custodies = Custody::query()
-            ->with(['items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
+            ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
             ->where('settlement_cycle_id', $cycle->id)
             ->orderByDesc('device_created_at')
             ->orderByDesc('id')
@@ -117,13 +126,15 @@ class AdminCycleService
                 'device_created_at' => $custody->device_created_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
                 'items' => $custody->items->map(static function ($item): array {
                     $product = $item->product;
+                    $majorUnit = $product !== null ? $product->majorUnitName() : 'كرتون';
 
                     return [
                         'id' => (int) $item->id,
                         'product_id' => (int) $item->product_id,
                         'product_name' => $product?->name ?? "صنف #{$item->product_id}",
+                        'major_unit_name' => $majorUnit,
                         'small_unit_name' => $product?->small_unit_name ?? 'باكت',
-                        'large_unit_name' => $product?->large_unit_name ?? 'كرتون',
+                        'large_unit_name' => $majorUnit,
                         'units_per_carton' => max(1, (int) ($product?->units_per_carton ?? 1)),
                         'is_carton_only' => $product !== null ? $product->isCartonOnly() : ((int) ($product?->units_per_carton ?? 1) === 1),
                         'cartons_qty' => (int) $item->cartons_qty,
@@ -138,16 +149,58 @@ class AdminCycleService
         $vanStocks = $this->resolveCycleVanStocks($cycle);
 
         $invoices = Invoice::query()
-            ->with('customer:id,name')
+            ->with([
+                'customer:id,name,phone,region_id,address,current_balance',
+                'customer.region:id,name',
+                'distributor:id,name',
+                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+            ])
             ->where('settlement_cycle_id', $cycle->id)
             ->orderByDesc('id')
             ->get();
 
         $payments = Payment::query()
-            ->with('customer:id,name')
+            ->with([
+                'customer:id,name,phone,region_id,address,current_balance',
+                'customer.region:id,name',
+                'distributor:id,name',
+                'currency:code,name_ar,symbol',
+                'invoice:id,invoice_number',
+            ])
             ->where('settlement_cycle_id', $cycle->id)
             ->orderByDesc('id')
             ->get();
+
+        /** @var AdminTransactionService $txService */
+        $txService = app(AdminTransactionService::class);
+        $formattedInvoices = $invoices->map(function (Invoice $inv) use ($txService, $now): array {
+            $base = $txService->formatInvoiceItem($inv, $now);
+            $summaryParts = [];
+            foreach ($base['items'] as $it) {
+                $qtyParts = [];
+                $major = (string) ($it['major_unit_name'] ?? $it['large_unit_name'] ?? 'كرتون');
+                $small = (string) ($it['small_unit_name'] ?? 'باكت');
+                if ((int) ($it['cartons_qty'] ?? 0) > 0) {
+                    $qtyParts[] = "{$it['cartons_qty']} {$major}";
+                }
+                if ((int) ($it['small_units_qty'] ?? 0) > 0) {
+                    $qtyParts[] = "{$it['small_units_qty']} {$small}";
+                }
+                $summaryParts[] = $it['product_name'].($qtyParts !== [] ? ' ('.implode(' + ', $qtyParts).')' : '');
+            }
+            $base['items_summary'] = implode('، ', $summaryParts);
+            $base['created_at'] = $base['issued_at'];
+
+            return $base;
+        })->values()->all();
+
+        $formattedPayments = $payments->map(function (Payment $pay) use ($txService, $now): array {
+            $base = $txService->formatPaymentItem($pay, $now);
+            $base['collected_by_type'] = $pay->distributor_id === null ? 'office' : 'distributor';
+            $base['created_at'] = $base['paid_at'];
+
+            return $base;
+        })->values()->all();
 
         $currencyBuckets = $this->buildCurrencyBreakdown($invoices, $payments);
 
@@ -175,6 +228,9 @@ class AdminCycleService
             'cycle' => $summary,
             'custodies' => $formattedCustodies,
             'van_stocks' => $vanStocks,
+            'remaining_stock' => $vanStocks,
+            'invoices' => $formattedInvoices,
+            'payments' => $formattedPayments,
             'carried_over_from_cycle' => $carriedOverFromInfo,
             'remaining_stock_action' => (string) ($cycle->remaining_stock_action ?? 'none'),
             'remaining_stock_value_yer' => round((float) ($cycle->remaining_stock_value_yer ?? 0), 2),
@@ -199,26 +255,8 @@ class AdminCycleService
                 'cash_variance_yer' => $summary['cash_variance_yer'],
                 'currency_breakdown' => $currencyBuckets,
             ],
-            'recent_invoices' => $invoices->take(30)->map(static fn (Invoice $inv): array => [
-                'id' => (int) $inv->id,
-                'invoice_number' => (string) $inv->invoice_number,
-                'customer_name' => $inv->customer?->name ?? 'بقالة',
-                'payment_type' => (string) $inv->payment_type,
-                'total_amount' => round((float) $inv->grand_total_base, 2),
-                'paid_amount' => round((float) $inv->paid_amount_base, 2),
-                'remaining_amount' => round((float) $inv->remaining_credit_base, 2),
-                'issued_at' => ($inv->device_created_at ?? $inv->created_at)?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
-            ])->values()->all(),
-            'recent_payments' => $payments->take(30)->map(static fn (Payment $pay): array => [
-                'id' => (int) $pay->id,
-                'receipt_number' => (string) $pay->receipt_number,
-                'customer_name' => $pay->customer?->name ?? 'بقالة',
-                'currency_code' => (string) $pay->currency_code,
-                'amount_original' => round((float) $pay->amount_original, 2),
-                'amount_base' => round((float) $pay->amount_base, 2),
-                'is_invoice_linked' => $pay->invoice_id !== null,
-                'paid_at' => ($pay->device_created_at ?? $pay->created_at)?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
-            ])->values()->all(),
+            'recent_invoices' => array_slice($formattedInvoices, 0, 30),
+            'recent_payments' => array_slice($formattedPayments, 0, 30),
         ];
     }
 
@@ -301,6 +339,7 @@ class AdminCycleService
 
             $cycle = SettlementCycle::query()->create([
                 'distributor_id' => $distributor->id,
+                'opened_by' => $admin->id,
                 'status' => 'open',
                 'opened_at' => $openedAt,
                 'expected_cash' => '0.00',
@@ -417,6 +456,8 @@ class AdminCycleService
             $cycle->load([
                 'distributor:id,name,phone,region_id',
                 'distributor.assignedRegions:id,name',
+                'openedBy:id,name',
+                'closedBy:id,name',
                 'closedByUser:id,name',
             ]);
 
@@ -475,7 +516,7 @@ class AdminCycleService
             $vanStocks = VanStock::query()
                 ->where('distributor_id', $lockedCycle->distributor_id)
                 ->where('quantity_base_units', '>', 0)
-                ->with('product:id,sku,name,units_per_carton,is_carton_only,small_unit_name,large_unit_name,carton_price,small_unit_price')
+                ->with('product:id,sku,major_unit_name,name,units_per_carton,is_carton_only,small_unit_name,large_unit_name,carton_price,small_unit_price')
                 ->orderBy('product_id')
                 ->lockForUpdate()
                 ->get();
@@ -556,6 +597,15 @@ class AdminCycleService
                 'remaining_stock_snapshot' => $snapshot['items'],
                 'notes' => $notes,
             ]);
+
+            // Auto-expire all distributor-specific clearance offers when their settlement cycle closes
+            DistributorProductClearance::query()
+                ->where('distributor_id', $lockedCycle->distributor_id)
+                ->where('is_active', true)
+                ->update([
+                    'is_active' => false,
+                    'deactivated_at' => $now,
+                ]);
 
             $hasVariance = abs($cashVarianceYer) > 0.009;
             $varianceText = 'مطابق (0 ر.ي)';
@@ -712,8 +762,9 @@ class AdminCycleService
                 'regions' => $assignedRegionNames,
                 'status' => (string) $cycle->status,
                 'opened_at' => $openedAtAden->toIso8601String(),
+                'opened_by_name' => $cycle->openedBy?->name,
                 'closed_at' => $cycle->closed_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
-                'closed_by_name' => $cycle->closedByUser?->name,
+                'closed_by_name' => $cycle->closedBy?->name ?? $cycle->closedByUser?->name,
                 'days_open' => $daysOpen,
                 'hours_open' => $hoursOpen,
                 'total_hours_open' => $totalHoursOpen,
@@ -767,12 +818,15 @@ class AdminCycleService
 
             $totalValueYer = round($totalValueYer + $estimatedValue, 2);
 
+            $majorUnit = $product !== null ? $product->majorUnitName() : 'كرتون';
+
             $items[] = [
                 'product_id' => (int) $stock->product_id,
                 'sku' => $product?->sku,
                 'product_name' => $product?->name ?? "صنف #{$stock->product_id}",
+                'major_unit_name' => $majorUnit,
                 'small_unit_name' => $product?->small_unit_name ?? 'باكت',
-                'large_unit_name' => $product?->large_unit_name ?? 'كرتون',
+                'large_unit_name' => $majorUnit,
                 'units_per_carton' => $unitsPerCarton,
                 'is_carton_only' => $product !== null ? $product->isCartonOnly() : ($unitsPerCarton === 1),
                 'cartons_qty' => $cartons,
@@ -852,7 +906,7 @@ class AdminCycleService
     {
         if ($cycle->status === 'open') {
             $stocks = VanStock::query()
-                ->with('product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price')
+                ->with('product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price')
                 ->where('distributor_id', $cycle->distributor_id)
                 ->where('quantity_base_units', '>', 0)
                 ->orderBy('product_id')
@@ -866,7 +920,7 @@ class AdminCycleService
         }
 
         $movements = StockMovement::query()
-            ->with('product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price')
+            ->with('product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price')
             ->where('settlement_cycle_id', $cycle->id)
             ->whereIn('movement_type', ['settlement_carryover', 'return_in'])
             ->whereIn('reference_type', ['settlement_cycle', 'settlement_cycle_return'])
@@ -885,12 +939,15 @@ class AdminCycleService
                 2
             );
 
+            $majorUnit = $product !== null ? $product->majorUnitName() : 'كرتون';
+
             return [
                 'product_id' => (int) $movement->product_id,
                 'sku' => $product?->sku,
                 'product_name' => $product?->name ?? "صنف #{$movement->product_id}",
+                'major_unit_name' => $majorUnit,
                 'small_unit_name' => $product?->small_unit_name ?? 'باكت',
-                'large_unit_name' => $product?->large_unit_name ?? 'كرتون',
+                'large_unit_name' => $majorUnit,
                 'units_per_carton' => $unitsPerCarton,
                 'is_carton_only' => $product !== null ? $product->isCartonOnly() : ($unitsPerCarton === 1),
                 'cartons_qty' => $cartons,

@@ -555,6 +555,18 @@ class SyncService
                         FILTER_VALIDATE_BOOLEAN,
                         FILTER_NULL_ON_FAILURE
                     ) ?? $line['apply_clearance'];
+                } elseif (array_key_exists('use_clearance_price', $line)) {
+                    $normalized['items'][$idx]['apply_clearance'] = filter_var(
+                        $line['use_clearance_price'],
+                        FILTER_VALIDATE_BOOLEAN,
+                        FILTER_NULL_ON_FAILURE
+                    ) ?? $line['use_clearance_price'];
+                } elseif (array_key_exists('is_clearance', $line)) {
+                    $normalized['items'][$idx]['apply_clearance'] = filter_var(
+                        $line['is_clearance'],
+                        FILTER_VALIDATE_BOOLEAN,
+                        FILTER_NULL_ON_FAILURE
+                    ) ?? $line['is_clearance'];
                 }
             }
         }

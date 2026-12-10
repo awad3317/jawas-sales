@@ -181,7 +181,7 @@
                                     </div>
                                     <div class="tr-row">
                                         <span>سعر الصرف المعتمد:</span>
-                                        <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.exchange_rate)"></span> ر.ي</span>
+                                        <span class="tr-val"><span x-text="$store.ui.formatExchangeRate($store.ui.activeReceipt.exchange_rate)"></span> ر.ي</span>
                                     </div>
                                 </div>
 
@@ -222,7 +222,7 @@
                                 </div>
                                 <div class="tr-row">
                                     <span>سعر الصرف المعتمد:</span>
-                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.exchange_rate)"></span> ر.ي</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatExchangeRate($store.ui.activeReceipt.exchange_rate)"></span> ر.ي</span>
                                 </div>
                                 <div class="tr-row">
                                     <span class="tr-label">المعادل المقيد بالريال اليمني:</span>

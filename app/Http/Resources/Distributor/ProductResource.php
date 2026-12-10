@@ -16,17 +16,28 @@ class ProductResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $majorUnit = $this->resource->majorUnitName();
+        $attrs = $this->resource->getAttributes();
+        $hasEffectiveClearance = array_key_exists('effective_is_clearance_active', $attrs);
+
         return [
             'id' => $this->id,
             'category_id' => $this->category_id,
             'sku' => $this->sku,
+            'major_unit_name' => $majorUnit,
             'name' => $this->name,
             'small_unit_name' => $this->small_unit_name,
-            'large_unit_name' => $this->large_unit_name,
+            'large_unit_name' => $majorUnit,
             'units_per_carton' => (int) $this->units_per_carton,
             'is_carton_only' => $this->resource->isCartonOnly(),
             'small_unit_price' => $this->small_unit_price,
             'carton_price' => $this->carton_price,
+            'effective_is_clearance_active' => $hasEffectiveClearance ? (bool) $attrs['effective_is_clearance_active'] : false,
+            'effective_clearance_carton_price' => $hasEffectiveClearance ? $attrs['effective_clearance_carton_price'] : null,
+            'clearance_scope' => $hasEffectiveClearance ? ($attrs['clearance_scope'] ?? null) : null,
+            'clearance_max_cartons' => $hasEffectiveClearance ? ($attrs['clearance_max_cartons'] ?? null) : null,
+            'clearance_remaining_cartons' => $hasEffectiveClearance ? ($attrs['clearance_remaining_cartons'] ?? null) : null,
+            'clearance_reason' => $hasEffectiveClearance ? ($attrs['clearance_reason'] ?? null) : null,
             'clearance_discounts' => ClearanceDiscountResource::collection(
                 $this->whenLoaded('clearanceDiscounts')
             ),

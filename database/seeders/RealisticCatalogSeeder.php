@@ -61,7 +61,8 @@ class RealisticCatalogSeeder extends Seeder
                     $sku = sprintf('JWS-%03d', $seq);
                     $isCartonOnly = (bool) $item[1];
                     $unitsPerCarton = $isCartonOnly ? 1 : (int) $item[2];
-                    $smallUnitName = $isCartonOnly ? 'كرتون' : (string) $item[3];
+                    $majorUnitName = $this->inferMajorUnitName((string) $item[0], $categoryName, $isCartonOnly);
+                    $smallUnitName = $isCartonOnly ? $majorUnitName : (string) $item[3];
                     $cartonPrice = (float) $item[4];
                     $smallUnitPrice = $isCartonOnly
                         ? $cartonPrice
@@ -74,8 +75,9 @@ class RealisticCatalogSeeder extends Seeder
                         [
                             'category_id' => $category->id,
                             'name' => $item[0],
+                            'major_unit_name' => $majorUnitName,
                             'small_unit_name' => $smallUnitName,
-                            'large_unit_name' => 'كرتون',
+                            'large_unit_name' => $majorUnitName,
                             'units_per_carton' => $unitsPerCarton,
                             'is_carton_only' => $isCartonOnly,
                             'carton_price' => number_format($cartonPrice, 2, '.', ''),
@@ -125,6 +127,39 @@ class RealisticCatalogSeeder extends Seeder
                 }
             }
         });
+    }
+
+    private function inferMajorUnitName(string $name, string $categoryName, bool $isCartonOnly): string
+    {
+        if (str_contains($name, '50 كجم')) {
+            return 'قطمة';
+        }
+        if (str_contains($name, '40 كجم') || str_contains($name, '25 كجم') || (str_contains($name, '10 كجم') && $isCartonOnly && ! str_contains($name, '('))) {
+            return 'كيس';
+        }
+        if (str_contains($name, 'تنكة واحدة') || str_contains($name, 'جالون 17 لتر')) {
+            return 'جالون';
+        }
+        if (str_contains($name, 'جالون سعة 5 لتر') || str_contains($name, 'جالون 5 لتر') || str_contains($name, 'جالون 9 لتر')) {
+            return 'دبة';
+        }
+        if (str_contains($name, 'مياه ') && ! str_contains($name, 'بيريه')) {
+            return 'شدة';
+        }
+        if ($categoryName === 'أخرى' && (str_contains($name, 'أكياس') || str_contains($name, 'أطباق') || str_contains($name, 'مفارش') || str_contains($name, 'سفرة'))) {
+            return 'ربطة';
+        }
+        if (str_contains($name, 'بامبرز') || str_contains($name, 'مناديل')) {
+            return 'ربطة';
+        }
+        if (str_contains($name, 'بيبسي') || str_contains($name, 'كوكا كولا') || str_contains($name, 'سفن أب') || str_contains($name, 'ميرندا') || str_contains($name, 'ديو') || str_contains($name, 'فانتا')) {
+            return 'شدة';
+        }
+        if (str_contains($name, 'عسل ') || str_contains($name, 'تونة ')) {
+            return 'صندوق';
+        }
+
+        return 'كرتون';
     }
 
     /**

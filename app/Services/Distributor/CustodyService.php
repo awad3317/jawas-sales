@@ -35,7 +35,7 @@ class CustodyService
     {
         return Custody::query()
             ->where('distributor_id', $distributor->id)
-            ->with(['items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
+            ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
             ->orderByDesc('device_created_at')
             ->orderByDesc('id')
             ->get();
@@ -68,7 +68,7 @@ class CustodyService
         // 1. Idempotency Check FIRST (by client_uuid)
         $existing = Custody::query()
             ->where('client_uuid', $clientUuid)
-            ->with(['items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
+            ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
             ->first();
 
         if ($existing !== null) {
@@ -364,7 +364,7 @@ class CustodyService
             $concurrentExisting = Custody::query()
                 ->where('client_uuid', $clientUuid)
                 ->where('distributor_id', $distributor->id)
-                ->with(['items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
+                ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
                 ->first();
 
             if ($concurrentExisting !== null) {
@@ -392,7 +392,7 @@ class CustodyService
             throw $e;
         }
 
-        $custody->load(['items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only']);
+        $custody->load(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only']);
         $vanStocks = $this->loadDistributorVanStocks($distributor->id);
 
         return [
@@ -413,7 +413,7 @@ class CustodyService
         return VanStock::query()
             ->select(['id', 'distributor_id', 'product_id', 'quantity_base_units', 'updated_at'])
             ->where('distributor_id', $distributorId)
-            ->with(['product:id,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
+            ->with(['product:id,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
             ->orderBy('product_id')
             ->get();
     }

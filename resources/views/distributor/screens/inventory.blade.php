@@ -128,7 +128,7 @@
                         <span x-text="unitBreakdownLabel(stock)"></span>
                         <div class="flex items-center gap-2">
                             <span x-show="!isCartonOnlyStock(stock) || Number(stock.packets) > 0">إجمالي الوحدات الصغرى: <strong class="text-light-on-surface dark:text-dark-on-surface" x-text="stock.quantity_base_units"></strong></span>
-                            <span x-show="isCartonOnlyStock(stock)" class="font-bold text-primary dark:text-dark-success-text">كرتون فقط</span>
+                            <span x-show="isCartonOnlyStock(stock)" class="font-bold text-primary dark:text-dark-success-text" x-text="(stock.major_unit_name || stock.large_unit_name || ($store.ui.productById(stock.product_id) ? ($store.ui.productById(stock.product_id).major_unit_name || $store.ui.productById(stock.product_id).large_unit_name) : '') || 'كرتون') + ' فقط'"></span>
                         </div>
                     </div>
                 </div>

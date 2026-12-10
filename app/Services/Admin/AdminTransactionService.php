@@ -25,7 +25,7 @@ class AdminTransactionService
                 'customer:id,name,phone,region_id,address,current_balance',
                 'customer.region:id,name',
                 'distributor:id,name',
-                'items.product:id,name,sku,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
             ])
             ->orderByDesc('id')
             ->limit($limit)
@@ -71,7 +71,7 @@ class AdminTransactionService
                 'customer:id,name,phone,region_id,address,current_balance',
                 'customer.region:id,name',
                 'distributor:id,name',
-                'items.product:id,name,sku,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
             ]);
 
         if (isset($filters['distributor_id']) && is_numeric($filters['distributor_id']) && (int) $filters['distributor_id'] > 0) {
@@ -158,7 +158,7 @@ class AdminTransactionService
             'customer:id,name,phone,region_id,address,current_balance',
             'customer.region:id,name',
             'distributor:id,name,phone',
-            'items.product:id,name,sku,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+            'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
         ]);
 
         return $this->formatInvoiceItem($invoice, now('Asia/Aden'));
@@ -309,7 +309,8 @@ class AdminTransactionService
                 'cartons_qty' => (int) ($resolved['cartons_qty'] ?? 0),
                 'small_units_qty' => (int) ($resolved['small_units_qty'] ?? 0),
                 'small_unit_name' => (string) ($resolved['small_unit_name'] ?? 'حبة'),
-                'large_unit_name' => (string) ($resolved['large_unit_name'] ?? 'كرتون'),
+                'large_unit_name' => (string) ($resolved['major_unit_name'] ?? $resolved['large_unit_name'] ?? 'كرتون'),
+                'major_unit_name' => (string) ($resolved['major_unit_name'] ?? $resolved['large_unit_name'] ?? 'كرتون'),
                 'units_per_carton' => (int) ($resolved['units_per_carton'] ?? 1),
                 'is_carton_only' => (bool) ($resolved['is_carton_only'] ?? ((int) ($resolved['units_per_carton'] ?? 1) === 1)),
                 'carton_price' => round((float) ($resolved['carton_price'] ?? 0), 2),

@@ -506,7 +506,7 @@ class AdminPhase3ApiAndPwaTest extends TestCase
     {
         $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=12', false)
+            ->assertSee('assets/css/admin-overrides.css?v=13', false)
             ->assertDontSee('قريباً', false)
             ->assertDontSee('الدفعة القادمة', false)
             ->assertSee('الفواتير وسندات القبض', false)
@@ -524,7 +524,7 @@ class AdminPhase3ApiAndPwaTest extends TestCase
             ->assertSee('switchCycleFilter', false);
 
         $swRes = $this->get('/admin/sw.js')->assertOk();
-        $this->assertStringContainsString('jawas-admin-pwa-v12', (string) $swRes->getContent());
+        $this->assertStringContainsString('jawas-admin-pwa-v13', (string) $swRes->getContent());
 
         $offlineJs = (string) file_get_contents(public_path('js/jawas-admin-offline.js'));
         $this->assertStringContainsString('customers', $offlineJs);

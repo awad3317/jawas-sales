@@ -160,7 +160,7 @@
             <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">مبيعات الدورة الحالية</div>
             <div class="text-xl font-extrabold text-[#1C2434] dark:text-white mt-1.5" x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.total_sales_yer : 0) + ' ر.ي'"></div>
             <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-1">
-                <span x-text="distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.invoices_count : 0">0</span> فاتورة مصدرة
+                <span x-text="distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.invoices_count : 0">0</span> فاتورة مبيعات مصدرة
             </div>
         </div>
 
@@ -196,7 +196,7 @@
                 @click="distributorProfileTab = 'transactions'"
                 class="px-4 h-9 rounded-lg text-xs font-extrabold whitespace-nowrap transition tabular-nums"
                 :class="distributorProfileTab === 'transactions' ? 'bg-[#1C2434] text-white dark:bg-[#333A48]' : 'text-[#64748B] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1A222C]'"
-            >الفواتير والسندات</button>
+            >فواتير المبيعات والسندات</button>
 
             <button
                 type="button"
@@ -313,10 +313,10 @@
         <div x-show="distributorProfileTab === 'transactions'" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
                 <div class="px-4 py-3 bg-[#F7F9FC] dark:bg-[#313D4A] border-b border-[#E2E8F0] dark:border-[#2E3A47] text-xs font-extrabold text-[#1C2434] dark:text-white">
-                    آخر الفواتير الصادرة
+                    آخر فواتير المبيعات الصادرة
                 </div>
                 <div x-show="!distributorProfileData || !distributorProfileData.recent_invoices || distributorProfileData.recent_invoices.length === 0" class="p-8 text-center text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">
-                    لا توجد فواتير مسجلة.
+                    لا توجد فواتير مبيعات مسجلة.
                 </div>
                 <div class="divide-y divide-[#E2E8F0] dark:divide-[#2E3A47]">
                     <template x-for="inv in (distributorProfileData && distributorProfileData.recent_invoices ? distributorProfileData.recent_invoices : [])" :key="'fp-inv-' + inv.id">

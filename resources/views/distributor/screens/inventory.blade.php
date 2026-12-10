@@ -1,6 +1,6 @@
 @extends('distributor.layouts.app')
 
-@section('title', 'جرد السيارة والفواتير — شركة جواس')
+@section('title', 'جرد السيارة وفواتير المبيعات — شركة جواس')
 
 @section('content')
 <div
@@ -22,7 +22,7 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 5l7 7-7 7" />
                     </svg>
                 </a>
-                <h1 class="text-base font-extrabold truncate">جرد السيارة والفواتير</h1>
+                <h1 class="text-base font-extrabold truncate">جرد السيارة وفواتير المبيعات</h1>
             </div>
 
             <button
@@ -38,7 +38,7 @@
             </button>
         </div>
 
-        {{-- Segmented Tabs: [ جرد السيارة ] | [ فواتير الفترة ] --}}
+        {{-- Segmented Tabs: [ جرد السيارة ] | [ فواتير المبيعات ] --}}
         <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-black/20">
             <button
                 type="button"
@@ -58,7 +58,7 @@
                     : 'text-emerald-100 hover:bg-white/10'"
                 class="h-9 rounded-lg text-xs font-extrabold transition"
             >
-                فواتير الفترة (<span class="tabular-nums" x-text="combinedInvoices.length">0</span>)
+                فواتير المبيعات (<span class="tabular-nums" x-text="combinedInvoices.length">0</span>)
             </button>
         </div>
     </header>
@@ -73,7 +73,7 @@
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" />
                 </svg>
-                <span>فاتورة بيع جديدة</span>
+                <span>فاتورة مبيعات جديدة</span>
             </a>
             <a
                 href="{{ route('distributor.custody') }}"
@@ -141,7 +141,7 @@
                 x-show="loadingInvoices && combinedInvoices.length === 0"
                 class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-6 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
             >
-                جاري تحميل فواتير الدورة الحالية...
+                جاري تحميل فواتير المبيعات للدورة الحالية...
             </div>
 
             <div

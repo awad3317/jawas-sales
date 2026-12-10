@@ -130,7 +130,7 @@
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h3 class="text-sm font-extrabold text-[#1C2434] dark:text-white">حركة المبيعات مقابل التحصيلات (آخر 7 أيام)</h3>
-                    <p class="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8] mt-0.5">مقارنة الفواتير اليومية مع إجمالي النقد المحصل (تعمل أوفلاين)</p>
+                    <p class="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8] mt-0.5">مقارنة فواتير المبيعات اليومية مع إجمالي النقد المحصل (تعمل أوفلاين)</p>
                 </div>
 
                 <div class="flex items-center gap-3 text-[11px] font-bold">
@@ -424,7 +424,7 @@
                         <th class="py-3 px-4 font-bold">خط السير / المناطق</th>
                         <th class="py-3 px-4 font-bold">تاريخ الفتح</th>
                         <th class="py-3 px-4 font-bold">المدة المنقضية</th>
-                        <th class="py-3 px-4 font-bold">العهد والفواتير</th>
+                        <th class="py-3 px-4 font-bold">العُهد وفواتير المبيعات</th>
                         <th class="py-3 px-4 font-bold">المبيعات</th>
                         <th class="py-3 px-4 font-bold">التحصيلات</th>
                         <th class="py-3 px-4 font-bold text-left">ملف الموزع</th>
@@ -464,7 +464,7 @@
                             </td>
                             <td class="py-3.5 px-4 tabular-nums whitespace-nowrap text-[#1C2434] dark:text-slate-200 font-semibold">
                                 <span x-text="cycle.custodies_count">0</span> عهدة •
-                                <span x-text="cycle.invoices_count">0</span> فاتورة
+                                <span x-text="cycle.invoices_count">0</span> فاتورة مبيعات
                             </td>
                             <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_sales_yer) + ' ر.ي'"></td>
                             <td class="py-3.5 px-4 font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_collections_yer) + ' ر.ي'"></td>
@@ -530,7 +530,7 @@
                         <div>
                             <div class="text-[#64748B] dark:text-[#94A3B8]">النشاط</div>
                             <div class="font-bold text-[#1C2434] dark:text-slate-200">
-                                <span x-text="cycle.custodies_count">0</span> عهدة • <span x-text="cycle.invoices_count">0</span> فاتورة
+                                <span x-text="cycle.custodies_count">0</span> عهدة • <span x-text="cycle.invoices_count">0</span> فاتورة مبيعات
                             </div>
                         </div>
                         <div>

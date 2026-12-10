@@ -137,7 +137,7 @@
             </div>
         </section>
 
-        {{-- Filter Pills: الكل / فواتير (عليه) / سندات قبض (له) --}}
+        {{-- Filter Pills: الكل / فواتير المبيعات (عليه) / سندات قبض (له) --}}
         <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
             <button
                 type="button"
@@ -157,7 +157,7 @@
                     : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
                 class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold whitespace-nowrap transition shrink-0"
             >
-                فواتير (عليه)
+                فواتير المبيعات (عليه)
             </button>
             <button
                 type="button"
@@ -247,7 +247,7 @@
                         لا توجد حركات مالية مسجلة حتى الآن
                     </div>
                     <p class="text-xs font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                        ابدأ بإصدار أول فاتورة بيع أو تسجيل سند قبض لهذا العميل
+                        ابدأ بإصدار أول فاتورة مبيعات أو تسجيل سند قبض لهذا العميل
                     </p>
                 </div>
                 <div class="flex items-center justify-center gap-2 pt-1">
@@ -256,7 +256,7 @@
                         @click="openNewSaleForCustomer()"
                         class="jawas-tap px-3.5 py-2 rounded-xl bg-light-danger-text text-white text-xs font-extrabold shadow-2xs"
                     >
-                        + فاتورة بيع
+                        + فاتورة مبيعات
                     </button>
                     <button
                         type="button"
@@ -377,7 +377,7 @@
                 @click="openNewSaleForCustomer()"
                 class="jawas-tap h-12 rounded-xl bg-light-danger-text text-white text-sm font-extrabold flex items-center justify-center gap-1.5 shadow-sm hover:opacity-95 transition"
             >
-                <span>عليه (فاتورة بيع)</span>
+                <span>عليه (فاتورة مبيعات)</span>
             </button>
 
             <button

@@ -170,7 +170,7 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5l-3-2-3 2-3-2-3 2V5a2 2 0 012-2h10a2 2 0 012 2v16z" />
                             </svg>
                         </span>
-                        <span class="flex-1">فواتير الفترة الحالية</span>
+                        <span class="flex-1">فواتير المبيعات (الدورة الحالية)</span>
                     </a>
 
                     {{-- 4. تحديث البيانات الآن --}}

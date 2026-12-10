@@ -24,7 +24,7 @@
                 </svg>
                 <h3
                     class="text-sm font-extrabold truncate"
-                    x-text="$store.ui.activeReceipt && $store.ui.activeReceipt.type === 'payment' ? 'معاينة وطباعة سند القبض' : 'معاينة وطباعة فاتورة البيع'"
+                    x-text="$store.ui.activeReceipt && $store.ui.activeReceipt.type === 'payment' ? 'معاينة وطباعة سند القبض' : 'معاينة وطباعة فاتورة المبيعات'"
                 >
                     معاينة وطباعة الإيصال
                 </h3>
@@ -154,7 +154,7 @@
                                 </div>
 
                                 <div class="tr-row">
-                                    <span class="tr-label">صافي الفاتورة:</span>
+                                    <span class="tr-label">صافي فاتورة المبيعات:</span>
                                     <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.grand_total_base)"></span> ر.ي</span>
                                 </div>
 

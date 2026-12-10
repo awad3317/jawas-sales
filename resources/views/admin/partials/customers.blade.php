@@ -176,7 +176,7 @@
                         <th class="py-3.5 px-4">البقالة والمنطقة</th>
                         <th class="py-3.5 px-4">الهاتف والعنوان</th>
                         <th class="py-3.5 px-4">الرصيد الحالي</th>
-                        <th class="py-3.5 px-4 text-center">الفواتير / السندات</th>
+                        <th class="py-3.5 px-4 text-center">فواتير المبيعات / السندات</th>
                         <th class="py-3.5 px-4 text-center">الحالة</th>
                         <th class="py-3.5 px-4 text-left">الإجراءات</th>
                     </tr>
@@ -206,7 +206,7 @@
                                 ></span>
                             </td>
                             <td class="py-3.5 px-4 text-center tabular-nums font-bold text-[#64748B] dark:text-slate-300">
-                                <span x-text="cust.invoices_count || 0">0</span> فاتورة • <span x-text="cust.payments_count || 0">0</span> سند
+                                <span x-text="cust.invoices_count || 0">0</span> فاتورة مبيعات • <span x-text="cust.payments_count || 0">0</span> سند
                             </td>
                             <td class="py-3.5 px-4 text-center">
                                 <span
@@ -282,7 +282,7 @@
                         x-text="formatBalanceLabel(cust.current_balance)"
                     ></span>
                     <span class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tabular-nums">
-                        <span x-text="cust.invoices_count || 0">0</span> فاتورة • <span x-text="cust.payments_count || 0">0</span> سند
+                        <span x-text="cust.invoices_count || 0">0</span> فاتورة مبيعات • <span x-text="cust.payments_count || 0">0</span> سند
                     </span>
                 </div>
 

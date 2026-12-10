@@ -4,11 +4,13 @@ namespace App\Services\Admin;
 
 use App\Exceptions\DomainValidationException;
 use App\Http\Resources\Admin\AdminCustomerResource;
+use App\Http\Resources\Distributor\LedgerEntryResource;
 use App\Models\AdminSyncLog;
 use App\Models\AuditLog;
 use App\Models\Currency;
 use App\Models\Customer;
 use App\Models\CustomerLedgerEntry;
+use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Region;
 use App\Models\User;
@@ -348,14 +350,231 @@ class AdminCustomerService
     }
 
     /**
-     * Return full customer statement across all distributors and direct office receipts.
+     * Return full lifetime customer statement across all distributors and direct office receipts.
      *
      * @param  array<string, mixed>  $filters
      * @return array<string, mixed>
      */
     public function getStatement(Customer $customer, array $filters = []): array
     {
-        return $this->statementService->getCustomerStatement($customer, $filters, null);
+        StatementService::reconcileCustomerOpeningBalance($customer);
+        $customer->refresh();
+        $customer->loadMissing(['region:id,name']);
+
+        $now = now('Asia/Aden');
+
+        $from = (! empty($filters['from_date']) && is_string($filters['from_date']))
+            ? Carbon::parse($filters['from_date'], 'Asia/Aden')->startOfDay()
+            : null;
+        $to = (! empty($filters['to_date']) && is_string($filters['to_date']))
+            ? Carbon::parse($filters['to_date'], 'Asia/Aden')->endOfDay()
+            : null;
+
+        $openingBalance = 0.0;
+        if ($from !== null) {
+            $preSums = CustomerLedgerEntry::query()
+                ->where('customer_id', $customer->id)
+                ->where('created_at', '<', $from)
+                ->selectRaw('COALESCE(SUM(debit), 0) as total_debit, COALESCE(SUM(credit), 0) as total_credit')
+                ->first();
+            $openingBalance = round((float) ($preSums->total_debit ?? 0) - (float) ($preSums->total_credit ?? 0), 2);
+        }
+
+        $baseQuery = CustomerLedgerEntry::query()
+            ->where('customer_id', $customer->id);
+
+        if ($from !== null) {
+            $baseQuery->where('created_at', '>=', $from);
+        }
+
+        if ($to !== null) {
+            $baseQuery->where('created_at', '<=', $to);
+        }
+
+        $periodSums = (clone $baseQuery)
+            ->selectRaw('COALESCE(SUM(debit), 0) as total_debit, COALESCE(SUM(credit), 0) as total_credit')
+            ->first();
+
+        $totalDebitFloat = round((float) ($periodSums->total_debit ?? 0.0), 2);
+        $totalCreditFloat = round((float) ($periodSums->total_credit ?? 0.0), 2);
+        $totalDebit = number_format($totalDebitFloat, 2, '.', '');
+        $totalCredit = number_format($totalCreditFloat, 2, '.', '');
+
+        $filteredQuery = clone $baseQuery;
+        if (! empty($filters['type']) && is_string($filters['type'])) {
+            $type = strtolower(trim($filters['type']));
+            if (in_array($type, ['invoice', 'payment', 'adjustment', 'opening_balance'], true)) {
+                $filteredQuery->where('entry_type', $type);
+            } elseif ($type === 'debit') {
+                $filteredQuery->where('debit', '>', 0);
+            } elseif ($type === 'credit') {
+                $filteredQuery->where('credit', '>', 0);
+            }
+        }
+
+        $orderedQuery = $filteredQuery
+            ->orderByRaw("CASE WHEN entry_type = 'opening_balance' THEN 0 ELSE 1 END ASC")
+            ->orderBy('created_at')
+            ->orderBy('id');
+
+        $perPageParam = isset($filters['per_page']) && (int) $filters['per_page'] > 0
+            ? min(200, (int) $filters['per_page'])
+            : null;
+
+        if ($perPageParam !== null) {
+            $paginator = $orderedQuery->paginate($perPageParam);
+            $entries = $paginator->getCollection();
+            $paginationMeta = [
+                'current_page' => $paginator->currentPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'last_page' => $paginator->lastPage(),
+            ];
+        } else {
+            $entries = $orderedQuery->get();
+            $totalCount = $entries->count();
+            $paginationMeta = [
+                'current_page' => 1,
+                'per_page' => max(1, $totalCount),
+                'total' => $totalCount,
+                'last_page' => 1,
+            ];
+        }
+
+        StatementService::hydrateLedgerEntriesRelations($entries);
+
+        $actorIds = $entries->pluck('distributor_id')->filter()->unique()->values();
+        $actorsById = $actorIds->isNotEmpty()
+            ? User::query()->whereIn('id', $actorIds)->pluck('name', 'id')
+            : collect();
+
+        $resolvedEntries = [];
+        foreach ($entries as $entry) {
+            $resolved = (new LedgerEntryResource($entry))->resolve();
+            $entryType = (string) ($resolved['entry_type'] ?? $entry->entry_type);
+            $typeLabel = match ($entryType) {
+                'invoice' => 'فاتورة مبيعات',
+                'payment' => 'سند قبض',
+                'opening_balance' => 'رصيد افتتاحي',
+                default => 'تسوية رصيد',
+            };
+
+            $actorName = null;
+            if ($entryType === 'invoice') {
+                $actorName = $entry->invoice?->distributor?->name ?? ($actorsById[$entry->distributor_id] ?? 'الموزع');
+            } elseif ($entryType === 'payment') {
+                $actorName = ($entry->payment !== null && $entry->payment->distributor_id === null)
+                    ? 'الإدارة (تسديد مباشر)'
+                    : ($entry->payment?->distributor?->name ?? ($actorsById[$entry->distributor_id] ?? 'الإدارة'));
+            } elseif ($entry->distributor_id !== null) {
+                $actorName = $actorsById[$entry->distributor_id] ?? null;
+            }
+
+            $resolved['type'] = $entryType;
+            $resolved['type_label'] = $typeLabel;
+            $resolved['description'] = trim((string) ($resolved['note'] ?? '')) !== ''
+                ? (string) $resolved['note']
+                : $typeLabel;
+            $resolved['actor_name'] = $actorName;
+            $resolvedEntries[] = $resolved;
+        }
+
+        $customerInvoices = Invoice::query()
+            ->with([
+                'customer:id,name,phone,region_id,address,current_balance',
+                'customer.region:id,name',
+                'distributor:id,name',
+                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+            ])
+            ->where('customer_id', $customer->id)
+            ->orderByDesc('device_created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $formattedInvoices = $customerInvoices->map(function (Invoice $invoice) use ($now): array {
+            $item = $this->transactionService->formatInvoiceItem($invoice, $now);
+            $item['created_at'] = $item['issued_at'];
+
+            return $item;
+        })->values()->all();
+
+        $customerPayments = Payment::query()
+            ->with([
+                'customer:id,name,phone,region_id,address,current_balance',
+                'customer.region:id,name',
+                'distributor:id,name',
+                'currency:code,name_ar,symbol',
+                'invoice:id,invoice_number',
+            ])
+            ->where('customer_id', $customer->id)
+            ->orderByDesc('device_created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $formattedPayments = $customerPayments->map(function (Payment $payment) use ($now): array {
+            $item = $this->transactionService->formatPaymentItem($payment, $now);
+            $isOffice = $payment->distributor_id === null;
+            $item['collected_by_type'] = $isOffice ? 'admin' : 'distributor';
+            $item['collected_by_name'] = $isOffice
+                ? 'الإدارة (تسديد مباشر)'
+                : ($payment->distributor?->name ?? 'موزع غير معروف');
+            $item['created_at'] = $item['paid_at'];
+
+            return $item;
+        })->values()->all();
+
+        $lifetimeBounds = CustomerLedgerEntry::query()
+            ->where('customer_id', $customer->id)
+            ->selectRaw('MIN(COALESCE(device_created_at, created_at)) as first_tx_at, MAX(COALESCE(device_created_at, created_at)) as last_tx_at')
+            ->first();
+
+        $firstTxAt = $lifetimeBounds?->first_tx_at
+            ? Carbon::parse($lifetimeBounds->first_tx_at, 'Asia/Aden')->setTimezone('Asia/Aden')->toIso8601String()
+            : null;
+        $lastTxAt = $lifetimeBounds?->last_tx_at
+            ? Carbon::parse($lifetimeBounds->last_tx_at, 'Asia/Aden')->setTimezone('Asia/Aden')->toIso8601String()
+            : null;
+
+        $closingBalanceFloat = $to !== null
+            ? round($openingBalance + $totalDebitFloat - $totalCreditFloat, 2)
+            : round((float) $customer->current_balance, 2);
+
+        $createdAtIso = ($customer->created_at ?? $now)->copy()->setTimezone('Asia/Aden')->toIso8601String();
+
+        return [
+            'customer' => [
+                'id' => (int) $customer->id,
+                'client_uuid' => $customer->client_uuid,
+                'name' => $customer->name,
+                'phone' => $customer->phone,
+                'phone_local' => Customer::formatLocalPhone($customer->phone),
+                'address' => $customer->address,
+                'region_id' => $customer->region_id !== null ? (int) $customer->region_id : null,
+                'region' => $customer->region?->name,
+                'region_name' => $customer->region?->name,
+                'is_active' => (bool) $customer->is_active,
+                'current_balance' => $customer->current_balance,
+                'credit_limit' => $customer->credit_limit,
+                'created_at' => $createdAtIso,
+            ],
+            'summary' => [
+                'opening_balance' => number_format($openingBalance, 2, '.', ''),
+                'total_debit' => $totalDebit,
+                'total_credit' => $totalCredit,
+                'closing_balance' => number_format($closingBalanceFloat, 2, '.', ''),
+                'current_balance' => $customer->current_balance,
+                'entries_count' => $paginationMeta['total'],
+                'invoices_count' => count($formattedInvoices),
+                'payments_count' => count($formattedPayments),
+                'first_transaction_at' => $firstTxAt,
+                'last_transaction_at' => $lastTxAt,
+            ],
+            'ledger' => $resolvedEntries,
+            'entries' => $resolvedEntries,
+            'invoices' => $formattedInvoices,
+            'payments' => $formattedPayments,
+            'pagination' => $paginationMeta,
+        ];
     }
 
     /**

@@ -73,7 +73,7 @@
                         <th class="py-3.5 px-4">الدورة والموزع</th>
                         <th class="py-3.5 px-4 text-center">الحالة</th>
                         <th class="py-3.5 px-4">الفتح والمدة</th>
-                        <th class="py-3.5 px-4 text-center">العُهد والفواتير</th>
+                        <th class="py-3.5 px-4 text-center">العُهد وفواتير المبيعات</th>
                         <th class="py-3.5 px-4">إجمالي المبيعات</th>
                         <th class="py-3.5 px-4">الكاش المتوقع / التصفية</th>
                         <th class="py-3.5 px-4 text-left">الإجراء</th>
@@ -132,7 +132,7 @@
                             <td class="py-3.5 px-4 text-center space-y-1">
                                 <div class="font-bold text-[#1C2434] dark:text-slate-200 tabular-nums whitespace-nowrap">
                                     <span x-text="cycle.custodies_count || 0">0</span> عهدة •
-                                    <span x-text="cycle.invoices_count || 0">0</span> فاتورة
+                                    <span x-text="cycle.invoices_count || 0">0</span> فاتورة مبيعات
                                 </div>
                                 <div x-show="(cycle.unmatched_custodies_count || 0) > 0">
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300 text-[10px] font-extrabold tabular-nums">
@@ -227,9 +227,9 @@
                         <div class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(cycle.expected_cash_yer) + ' ر.ي'"></div>
                     </div>
                     <div>
-                        <div class="text-[#64748B] dark:text-[#94A3B8]">العهد والفواتير</div>
+                        <div class="text-[#64748B] dark:text-[#94A3B8]">العُهد وفواتير المبيعات</div>
                         <div class="font-bold text-[#1C2434] dark:text-slate-200">
-                            <span x-text="cycle.custodies_count || 0">0</span> عهدة • <span x-text="cycle.invoices_count || 0">0</span> فاتورة
+                            <span x-text="cycle.custodies_count || 0">0</span> عهدة • <span x-text="cycle.invoices_count || 0">0</span> فاتورة مبيعات
                         </div>
                     </div>
                     <div x-show="cycle.status === 'closed'">

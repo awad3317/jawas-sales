@@ -11,7 +11,7 @@
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
-                <span>فواتير البيع</span>
+                <span>فواتير المبيعات</span>
             </button>
             <button
                 type="button"
@@ -48,7 +48,7 @@
     {{-- Dynamic Summary Strip --}}
     <div x-show="txSubTab === 'invoices'" class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-            <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">عدد الفواتير</div>
+            <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">عدد فواتير المبيعات</div>
             <div class="text-lg font-extrabold text-[#1C2434] dark:text-white tabular-nums mt-1" x-text="displayedInvoiceSummary.count">0</div>
         </div>
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
@@ -109,7 +109,7 @@
                     type="search"
                     x-model="txFilters.search"
                     @input.debounce.350ms="applyTransactionFilters(1)"
-                    placeholder="بحث برقم الفاتورة / السند أو اسم البقالة..."
+                    placeholder="بحث برقم فاتورة المبيعات / السند أو اسم البقالة..."
                     class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] pr-9 pl-3 text-xs font-bold text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
                 >
             </div>
@@ -204,7 +204,7 @@
     {{-- Invoices List --}}
     <div x-show="!txLoading && txSubTab === 'invoices'">
         <div x-show="displayedInvoices.length === 0" class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-10 text-center space-y-2">
-            <div class="text-sm font-extrabold text-[#1C2434] dark:text-white">لا توجد فواتير مطابقة</div>
+            <div class="text-sm font-extrabold text-[#1C2434] dark:text-white">لا توجد فواتير مبيعات مطابقة</div>
             <p class="text-xs text-[#64748B] dark:text-[#94A3B8]">جرّب توسيع نطاق البحث أو التاريخ.</p>
         </div>
 

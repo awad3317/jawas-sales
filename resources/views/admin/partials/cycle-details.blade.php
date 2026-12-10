@@ -85,7 +85,7 @@
 
         <div x-show="loadingCycleDetail" class="rounded-xl bg-[#F7F9FC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] px-4 py-2.5 text-xs font-bold text-[#64748B] dark:text-[#94A3B8] flex items-center gap-2">
             <span class="w-2 h-2 rounded-full bg-[#10B981] animate-ping"></span>
-            <span>جاري جلب تفاصيل الدورة والفواتير والسندات والعُهد...</span>
+            <span>جاري جلب تفاصيل الدورة وفواتير المبيعات والسندات والعُهد...</span>
         </div>
 
         <div x-show="cycleDetailOfflineMode && !loadingCycleDetail" class="rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 px-4 py-2.5 text-xs font-bold text-[#D97706] dark:text-amber-300">
@@ -151,7 +151,7 @@
                 @click="cycleDetailsTab = 'invoices'"
                 class="px-4 h-9 rounded-lg text-xs font-extrabold whitespace-nowrap transition tabular-nums"
                 :class="cycleDetailsTab === 'invoices' ? 'bg-[#1C2434] text-white dark:bg-[#333A48]' : 'text-[#64748B] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1A222C]'"
-            >فواتير الدورة (<span x-text="cycleDetailInvoices.length">0</span>)</button>
+            >فواتير المبيعات (<span x-text="cycleDetailInvoices.length">0</span>)</button>
 
             <button
                 type="button"
@@ -275,7 +275,7 @@
                             </div>
 
                             <div x-show="!isOnline" class="rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 px-3.5 py-2.5 text-xs font-extrabold text-[#E11D48] dark:text-rose-300">
-                                إغلاق الدورة وتصفيتها يتطلب اتصالاً مباشراً بالإنترنت لضمان وصول جميع فواتير الموزع.
+                                إغلاق الدورة وتصفيتها يتطلب اتصالاً مباشراً بالإنترنت لضمان وصول جميع فواتير المبيعات.
                             </div>
 
                             <div x-show="closeCycleError !== ''" class="rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 px-3.5 py-2 text-xs font-extrabold text-[#E11D48] dark:text-rose-300" x-text="closeCycleError"></div>
@@ -458,7 +458,7 @@
         {{-- Sub-Tab 2: Cycle Invoices --}}
         <div x-show="cycleDetailsTab === 'invoices'" class="space-y-3">
             <div x-show="cycleDetailInvoices.length === 0" class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-10 text-center text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">
-                لا توجد فواتير مسجلة في هذه الدورة.
+                لا توجد فواتير مبيعات مسجلة في هذه الدورة.
             </div>
 
             {{-- Desktop Table --}}

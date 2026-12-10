@@ -1,6 +1,6 @@
 @extends('distributor.layouts.app')
 
-@section('title', 'فاتورة بيع جديدة — شركة جواس')
+@section('title', 'فاتورة مبيعات جديدة — شركة جواس')
 
 @section('content')
 <div
@@ -25,7 +25,7 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 5l7 7-7 7" />
                     </svg>
                 </a>
-                <h1 class="text-base font-extrabold truncate">فاتورة بيع جديدة</h1>
+                <h1 class="text-base font-extrabold truncate">فاتورة مبيعات جديدة</h1>
             </div>
 
             <button
@@ -187,7 +187,7 @@
             x-show="$store.ui.bootstrapLoaded && !$store.ui.hasOpenCycle"
             class="rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger px-3.5 py-2.5 text-xs font-extrabold text-light-danger-text dark:text-dark-danger-text"
         >
-            تنبيه: لا توجد دورة تصفية مفتوحة حالياً — تم إيقاف إصدار الفواتير حتى فتح دورة جديدة مع الإدارة.
+            تنبيه: لا توجد دورة تصفية مفتوحة حالياً — تم إيقاف إصدار فواتير المبيعات حتى فتح دورة جديدة مع الإدارة.
         </div>
 
         {{-- Empty State --}}
@@ -470,6 +470,16 @@
                     >
                         (<span x-text="selectedItemsCount">0</span>)
                     </span>
+                    <button
+                        type="button"
+                        x-cloak
+                        x-show="selectedItemsCount > 0"
+                        @click="confirmResetCart()"
+                        :disabled="submitting"
+                        class="mr-1 px-2 py-0.5 rounded-md bg-light-danger-bg dark:bg-dark-danger-bg text-light-danger-text dark:text-dark-danger-text text-[10px] font-extrabold hover:opacity-90 transition disabled:opacity-50"
+                    >
+                        إفراغ السلة
+                    </button>
                 </div>
                 <div
                     x-cloak
@@ -585,8 +595,8 @@
             <svg x-show="!submitting" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
             </svg>
-            <span x-show="!submitting">حفظ وطباعة الفاتورة</span>
-            <span x-cloak x-show="submitting">جاري حفظ وإصدار الفاتورة...</span>
+            <span x-show="!submitting">حفظ وطباعة فاتورة المبيعات</span>
+            <span x-cloak x-show="submitting">جاري حفظ وإصدار فاتورة المبيعات...</span>
         </button>
     </footer>
 </div>

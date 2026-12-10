@@ -37,7 +37,7 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=17', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=18', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('apple-touch-icon.png', false)
             ->assertSee('jawasHaptic', false)
@@ -94,10 +94,10 @@ class DistributorPwaTest extends TestCase
             ->assertSee('الرصيد الحالي')
             ->assertSee('إجمالي عليه')
             ->assertSee('إجمالي له')
-            ->assertSee('فواتير (عليه)')
+            ->assertSee('فواتير المبيعات (عليه)')
             ->assertSee('سندات قبض (له)')
             ->assertSee('isEntryPrintable', false)
-            ->assertSee('عليه (فاتورة بيع)')
+            ->assertSee('عليه (فاتورة مبيعات)')
             ->assertSee('له (تسجيل دفعة)')
             ->assertSee('thermal-receipt-paper', false)
             ->assertSee('title="تعديل بيانات البقالة"', false)
@@ -116,7 +116,7 @@ class DistributorPwaTest extends TestCase
 
         $response->assertOk()
             ->assertDontSee('قيد التجهيز')
-            ->assertSee('فاتورة بيع جديدة')
+            ->assertSee('فاتورة مبيعات جديدة')
             ->assertSee('+ جديد')
             ->assertSee('✓ في السيارة')
             ->assertSee('🛒 السلة')
@@ -132,7 +132,7 @@ class DistributorPwaTest extends TestCase
             ->assertSee('زيادة الوحدة الصغرى', false)
             ->assertSee('مسح البحث', false)
             ->assertSee('thermal-receipt-paper', false)
-            ->assertSee('حفظ وطباعة الفاتورة');
+            ->assertSee('حفظ وطباعة فاتورة المبيعات');
     }
 
     public function test_custody_screen_renders_mixed_units_camera_upload_offline_badges_and_history_tab(): void
@@ -162,9 +162,9 @@ class DistributorPwaTest extends TestCase
         $this->get(route('distributor.inventory'))
             ->assertOk()
             ->assertDontSee('قيد التجهيز')
-            ->assertSee('جرد السيارة والفواتير')
+            ->assertSee('جرد السيارة وفواتير المبيعات')
             ->assertSee('تحديث البيانات')
-            ->assertSee('فاتورة بيع جديدة')
+            ->assertSee('فاتورة مبيعات جديدة')
             ->assertSee('استلام عهدة جديدة')
             ->assertSee('الأصناف المتوفرة')
             ->assertSee('إجمالي الكراتين')
@@ -173,7 +173,7 @@ class DistributorPwaTest extends TestCase
         $this->get(route('distributor.inventory', ['tab' => 'invoices']))
             ->assertOk()
             ->assertDontSee('قيد التجهيز')
-            ->assertSee('فواتير الفترة')
+            ->assertSee('فواتير المبيعات')
             ->assertSee('إعادة طباعة');
     }
 
@@ -188,7 +188,7 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v17', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v18', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-192.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-512.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-maskable-512.png', $swContents);
@@ -282,7 +282,7 @@ class DistributorPwaTest extends TestCase
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
-        $this->assertStringContainsString('?v=17', $layoutContents);
+        $this->assertStringContainsString('?v=18', $layoutContents);
         $this->assertStringContainsString('filteredLines', $layoutContents);
         $this->assertStringContainsString('enteredCount', $layoutContents);
         $this->assertStringContainsString('sanitizeLineQty', $layoutContents);

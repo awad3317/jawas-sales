@@ -274,6 +274,16 @@
                     >
                         المُدخَلة فقط (<span x-text="enteredCount">0</span>)
                     </button>
+                    <button
+                        type="button"
+                        x-cloak
+                        x-show="enteredCount > 0 || String(invoiceNumber || '').trim() !== '' || hasPaperTotal"
+                        @click="confirmResetCustodyForm()"
+                        :disabled="submitting"
+                        class="mr-auto px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-light-danger-bg dark:bg-dark-danger-bg text-light-danger-text dark:text-dark-danger-text border border-danger/30 hover:opacity-90 transition disabled:opacity-50"
+                    >
+                        مسح المسودة
+                    </button>
                 </div>
 
                 {{-- Optional Category Chips (shown only when 2+ distinct categories exist) --}}

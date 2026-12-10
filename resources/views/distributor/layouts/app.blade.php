@@ -46,7 +46,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=17">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=18">
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
@@ -116,7 +116,7 @@
                                 صندوق المزامنة الموحد
                             </h3>
                             <p class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">
-                                إرسال جميع البقالات والعهد والفواتير والسندات في دفعة واحدة
+                                إرسال جميع البقالات والعهد وفواتير المبيعات والسندات في دفعة واحدة
                             </p>
                         </div>
 
@@ -238,6 +238,101 @@
     {{-- Sibling Thermal Receipt Print Modal (Isolated outside .no-print so @media print renders ONLY 58mm/80mm paper) --}}
     @unless (View::hasSection('is_guest'))
         @include('distributor.partials.receipt-modal')
+
+    {{-- Global Styled Confirmation Modal (Mobile RTL Dark/Light) --}}
+    <div
+        x-cloak
+        x-show="$store.ui.confirmModal.open"
+        @keydown.escape.window="if ($store.ui.confirmModal.open && !$store.ui.confirmModal.busy) { $store.ui.closeConfirm(); }"
+        x-transition:enter="transition ease-out duration-150"
+        x-transition:enter-start="opacity-0"
+        x-transition:enter-end="opacity-100"
+        x-transition:leave="transition ease-in duration-100"
+        x-transition:leave-start="opacity-100"
+        x-transition:leave-end="opacity-0"
+        class="fixed inset-0 z-[90] flex items-end sm:items-center justify-center p-0 sm:p-4"
+        role="dialog"
+        aria-modal="true"
+    >
+        <div
+            @click="$store.ui.closeConfirm()"
+            class="fixed inset-0 bg-slate-950/65 backdrop-blur-sm"
+        ></div>
+
+        <div
+            x-show="$store.ui.confirmModal.open"
+            x-transition:enter="transition ease-out duration-200"
+            x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+            x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
+            x-transition:leave="transition ease-in duration-150"
+            x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
+            x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+            class="jawas-sheet-panel relative z-10 w-full max-w-[430px] rounded-t-2xl sm:rounded-2xl bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border-t sm:border border-light-outline-variant dark:border-dark-outline shadow-2xl px-5 pt-2.5 pb-6 space-y-4"
+        >
+            <div class="jawas-drag-handle sm:hidden"></div>
+
+            <div class="flex items-start gap-3">
+                <div
+                    class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 border"
+                    :class="$store.ui.confirmModal.variant === 'danger'
+                        ? 'bg-light-danger-bg dark:bg-dark-danger-bg text-light-danger-text dark:text-dark-danger-text border-danger/30'
+                        : ($store.ui.confirmModal.variant === 'warning'
+                            ? 'bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text border-warning/30'
+                            : 'bg-light-success-bg dark:bg-dark-success-bg text-light-success-text dark:text-dark-success-text border-success/30')"
+                >
+                    <svg x-show="$store.ui.confirmModal.variant === 'danger'" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                    </svg>
+                    <svg x-show="$store.ui.confirmModal.variant === 'warning'" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <svg x-show="$store.ui.confirmModal.variant === 'success'" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                </div>
+
+                <div class="min-w-0 flex-1 space-y-1">
+                    <h3 class="text-sm font-extrabold leading-snug" x-text="$store.ui.confirmModal.title">تأكيد الإجراء</h3>
+                    <p class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant leading-relaxed" x-text="$store.ui.confirmModal.message"></p>
+                </div>
+            </div>
+
+            <div
+                x-show="$store.ui.confirmModal.targetLabel || $store.ui.confirmModal.targetMeta"
+                class="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline px-3.5 py-2.5 space-y-1 text-xs"
+            >
+                <div x-show="$store.ui.confirmModal.targetLabel" class="font-extrabold" x-text="$store.ui.confirmModal.targetLabel"></div>
+                <div x-show="$store.ui.confirmModal.targetMeta" class="font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" dir="auto" x-text="$store.ui.confirmModal.targetMeta"></div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+                <button
+                    type="button"
+                    @click="$store.ui.executeConfirm()"
+                    :disabled="$store.ui.confirmModal.busy"
+                    class="jawas-tap h-11 rounded-xl text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition disabled:opacity-60"
+                    :class="$store.ui.confirmModal.variant === 'danger'
+                        ? 'bg-danger hover:opacity-95'
+                        : ($store.ui.confirmModal.variant === 'warning'
+                            ? 'bg-warning text-on-warning hover:opacity-95'
+                            : 'bg-primary text-on-primary hover:opacity-95')"
+                >
+                    <svg x-show="$store.ui.confirmModal.busy" class="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <path stroke-linecap="round" d="M12 3a9 9 0 019 9" />
+                    </svg>
+                    <span x-text="$store.ui.confirmModal.busy ? 'جارٍ التنفيذ...' : ($store.ui.confirmModal.confirmText || 'تأكيد')"></span>
+                </button>
+
+                <button
+                    type="button"
+                    @click="$store.ui.closeConfirm()"
+                    :disabled="$store.ui.confirmModal.busy"
+                    class="h-11 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-xs font-extrabold disabled:opacity-50"
+                    x-text="$store.ui.confirmModal.cancelText || 'إلغاء'"
+                ></button>
+            </div>
+        </div>
+    </div>
     @endunless
 
     <script>
@@ -948,7 +1043,7 @@
                             customer: 'إضافة بقالة جديدة',
                             customer_update: 'تعديل بيانات بقالة',
                             custody: 'استلام عهدة بضاعة',
-                            invoice: 'فاتورة بيع ميدانية',
+                            invoice: 'فاتورة مبيعات ميدانية',
                             payment: 'سند تحصيل دفعة',
                             print: 'توثيق طباعة إيصال'
                         };
@@ -1013,13 +1108,25 @@
                         if (!window.JawasOffline) {
                             return;
                         }
-                        window.JawasOffline.remove(clientUuid).then(function () {
-                            self.reloadOutbox().then(function () {
-                                self.notify('تم حذف العملية من صندوق المزامنة المحلي.', 'warning');
-                                if (self.outboxItems.length === 0) {
-                                    self.outboxModalOpen = false;
-                                }
-                            });
+                        var match = (this.outboxItems || []).find(function (it) {
+                            return String(it.client_uuid) === String(clientUuid);
+                        });
+                        this.openConfirm({
+                            title: 'حذف عملية من صندوق المزامنة',
+                            message: 'سيتم حذف هذه العملية المحلية نهائياً ولن يتم إرسالها إلى النظام.',
+                            targetLabel: match && match.meta && match.meta.title ? match.meta.title : 'عملية محلية بانتظار المزامنة',
+                            confirmText: 'حذف نهائي',
+                            variant: 'danger',
+                            onConfirm: function () {
+                                return window.JawasOffline.remove(clientUuid).then(function () {
+                                    return self.reloadOutbox().then(function () {
+                                        self.notify('تم حذف العملية من صندوق المزامنة المحلي.', 'warning');
+                                        if (self.outboxItems.length === 0) {
+                                            self.outboxModalOpen = false;
+                                        }
+                                    });
+                                });
+                            }
                         });
                     },
 
@@ -1429,7 +1536,7 @@
                                 ? window.JawasOffline.enqueuePrint(
                                     entityType,
                                     { client_uuid: rec.client_uuid, server_id: rec.server_id },
-                                    { title: 'طباعة ' + (entityType === 'payment' ? 'سند #' : 'فاتورة #') + rec.number }
+                                    { title: 'طباعة ' + (entityType === 'payment' ? 'سند #' : 'فاتورة مبيعات #') + rec.number }
                                 )
                                 : Promise.resolve();
 
@@ -1804,11 +1911,25 @@
                     },
 
                     logout: function () {
+                        var self = this;
                         if (!window.JawasApi) {
                             return;
                         }
-                        this.loggingOut = true;
-                        window.JawasApi.logout();
+                        var pendingCount = Number(this.outboxPendingCount || 0);
+                        this.drawerOpen = false;
+                        this.openConfirm({
+                            title: 'تسجيل الخروج من التطبيق',
+                            message: pendingCount > 0
+                                ? ('تنبيه: يوجد ' + pendingCount + ' عمليات بانتظار المزامنة على هذا الجهاز. هل تريد تسجيل الخروج على أي حال؟')
+                                : 'هل أنت متأكد من رغبتك في تسجيل الخروج من تطبيق الموزع؟',
+                            targetLabel: (this.distributor && this.distributor.name) ? this.distributor.name : '',
+                            confirmText: 'تسجيل الخروج',
+                            variant: 'warning',
+                            onConfirm: function () {
+                                self.loggingOut = true;
+                                window.JawasApi.logout();
+                            }
+                        });
                     },
 
                     openAddStore: function () {
@@ -1995,6 +2116,62 @@
                             window.dispatchEvent(new CustomEvent('jawas:customer-saved', { detail: res.data }));
                             resetAndCloseModal();
                             self.notify(res.message || ('تمت إضافة "' + res.data.name + '" بنجاح ✓'), 'success');
+                        });
+                    },
+
+                    confirmModal: {
+                        open: false,
+                        title: '',
+                        message: '',
+                        targetLabel: '',
+                        targetMeta: '',
+                        confirmText: 'تأكيد',
+                        cancelText: 'إلغاء',
+                        variant: 'danger',
+                        busy: false
+                    },
+
+                    openConfirm: function (options) {
+                        var opts = options || {};
+                        window.__jawasDistributorConfirmCb = typeof opts.onConfirm === 'function' ? opts.onConfirm : null;
+                        this.confirmModal = {
+                            open: true,
+                            title: opts.title || 'تأكيد الإجراء',
+                            message: opts.message || 'هل أنت متأكد من المتابعة في هذا الإجراء؟',
+                            targetLabel: opts.targetLabel || '',
+                            targetMeta: opts.targetMeta || '',
+                            confirmText: opts.confirmText || 'تأكيد',
+                            cancelText: opts.cancelText || 'إلغاء',
+                            variant: opts.variant || 'danger',
+                            busy: false
+                        };
+                    },
+
+                    closeConfirm: function (force) {
+                        if (this.confirmModal.busy && !force) {
+                            return;
+                        }
+                        window.__jawasDistributorConfirmCb = null;
+                        this.confirmModal.open = false;
+                        this.confirmModal.busy = false;
+                    },
+
+                    executeConfirm: function () {
+                        var self = this;
+                        if (this.confirmModal.busy) {
+                            return;
+                        }
+                        var callback = window.__jawasDistributorConfirmCb;
+                        if (typeof callback !== 'function') {
+                            this.closeConfirm(true);
+                            return;
+                        }
+                        this.confirmModal.busy = true;
+                        Promise.resolve().then(function () {
+                            return callback();
+                        }).finally(function () {
+                            self.confirmModal.busy = false;
+                            self.closeConfirm(true);
                         });
                     },
 
@@ -2834,6 +3011,24 @@
                             return parts.length > 0 ? parts.join(' و ') : ('0 ' + largeName);
                         },
 
+                        confirmResetCustodyForm: function () {
+                            var self = this;
+                            if (this.submitting) {
+                                return;
+                            }
+                            this.$store.ui.openConfirm({
+                                title: 'مسح مسودة العهدة الحالية',
+                                message: 'سيتم تصفير جميع الكميات وبيانات الفاتورة الورقية المدخلة.',
+                                targetLabel: this.enteredCount > 0 ? ('عدد الأصناف المُدخلة: ' + this.enteredCount) : '',
+                                confirmText: 'مسح المسودة',
+                                variant: 'warning',
+                                onConfirm: function () {
+                                    self.resetCustodyForm();
+                                    self.$store.ui.notify('تم مسح مسودة العهدة.', 'info');
+                                }
+                            });
+                        },
+
                         formatDateLabel: formatReceiptDateTime,
                         formatMoney: formatMoney,
                         formatExchangeRate: formatExchangeRate
@@ -3169,7 +3364,7 @@
                                     list.push({
                                         id: 'offline_inv_' + item.client_uuid,
                                         entry_type: 'invoice',
-                                        type_label: 'فاتورة بيع (محلية)',
+                                        type_label: 'فاتورة مبيعات (محلية)',
                                         reference_id: null,
                                         reference_number: shortOfflineRef('OFF-INV', item.client_uuid),
                                         debit: grand,
@@ -4099,6 +4294,24 @@
                             this.syncPaidWithMode();
                         },
 
+                        confirmResetCart: function () {
+                            var self = this;
+                            if (this.selectedItemsCount === 0 || this.submitting) {
+                                return;
+                            }
+                            this.$store.ui.openConfirm({
+                                title: 'إفراغ سلة فاتورة المبيعات',
+                                message: 'سيتم تصفير جميع الكميات المختارة في الفاتورة الحالية.',
+                                targetLabel: 'عدد الأصناف المختارة: ' + this.selectedItemsCount,
+                                confirmText: 'إفراغ السلة',
+                                variant: 'warning',
+                                onConfirm: function () {
+                                    self.resetCart();
+                                    self.$store.ui.notify('تم إفراغ سلة الفاتورة.', 'info');
+                                }
+                            });
+                        },
+
                         resetCart: function () {
                             this.products.forEach(function (p) {
                                 p.cartons_qty = 0;
@@ -4263,7 +4476,7 @@
                             }
 
                             if (!this.$store.ui.hasOpenCycle) {
-                                this.$store.ui.notify('لا توجد دورة تصفية مفتوحة للموزع حالياً — لا يمكن إصدار فاتورة بيع.', 'danger');
+                                this.$store.ui.notify('لا توجد دورة تصفية مفتوحة للموزع حالياً — لا يمكن إصدار فاتورة مبيعات.', 'danger');
                                 return;
                             }
 
@@ -4357,7 +4570,7 @@
                             function queueInvoiceOffline(triggerImmediateBatchSync) {
                                 if (!self.$store.ui.hasOpenCycle) {
                                     self.submitting = false;
-                                    self.$store.ui.notify('لا توجد دورة تصفية مفتوحة للموزع حالياً — لا يمكن إصدار فاتورة بيع.', 'danger');
+                                    self.$store.ui.notify('لا توجد دورة تصفية مفتوحة للموزع حالياً — لا يمكن إصدار فاتورة مبيعات.', 'danger');
                                     return Promise.resolve();
                                 }
 
@@ -4387,7 +4600,7 @@
                                 };
 
                                 return window.JawasOffline.enqueue('invoice', currentUuid, syncPayload, {
-                                    title: 'فاتورة بيع — ' + targetStore.name + ' (' + formatMoney(grandBase) + ' ر.ي)',
+                                    title: 'فاتورة مبيعات — ' + targetStore.name + ' (' + formatMoney(grandBase) + ' ر.ي)',
                                     customer_id: custRef.customer_id,
                                     customer_client_uuid: custRef.customer_client_uuid,
                                     customer_name: targetStore.name,
@@ -4412,9 +4625,9 @@
 
                                     if (triggerImmediateBatchSync && self.$store.ui.isOnline) {
                                         window.JawasOffline.syncOutbox();
-                                        self.$store.ui.notify('تم حفظ الفاتورة ومزامنتها مع البقالة الجديدة ✓', 'success');
+                                        self.$store.ui.notify('تم حفظ فاتورة المبيعات ومزامنتها مع البقالة الجديدة ✓', 'success');
                                     } else {
-                                        self.$store.ui.notify('تم حفظ الفاتورة محلياً — ستتم المزامنة تلقائياً عند عودة الإنترنت', 'warning');
+                                        self.$store.ui.notify('تم حفظ فاتورة المبيعات محلياً — ستتم المزامنة تلقائياً عند عودة الإنترنت', 'warning');
                                     }
                                 });
                             }
@@ -4462,7 +4675,7 @@
 
                                 self.resetCart();
                                 window.jawasHaptic(15);
-                                self.$store.ui.notify('تم إصدار الفاتورة #' + res.data.invoice_number + ' بنجاح ✓', 'success');
+                                self.$store.ui.notify('تم إصدار فاتورة المبيعات #' + res.data.invoice_number + ' بنجاح ✓', 'success');
                                 self.$store.ui.openInvoiceReceipt(res.data, targetStore);
                                 self.$store.ui.refreshData(true);
                             });

@@ -396,13 +396,13 @@
 
     {{-- Bottom-Left Floating Action Buttons (MAX 2: Quick POS Sale | Quick Payment Receipt) --}}
     <div class="jawas-fab-stack">
-        {{-- Button 1 (Primary): Quick POS Sale (فاتورة بيع) --}}
+        {{-- Button 1 (Primary): Quick POS Sale (فاتورة مبيعات) --}}
         <a
             href="{{ route('distributor.pos') }}"
             onclick="if(window.jawasHaptic){window.jawasHaptic(10);}"
             class="jawas-fab-btn jawas-tap jawas-fab-pos"
-            title="فاتورة بيع"
-            aria-label="فاتورة بيع"
+            title="فاتورة مبيعات"
+            aria-label="فاتورة مبيعات"
         >
             <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" />

@@ -37,7 +37,7 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=18', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=19', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('apple-touch-icon.png', false)
             ->assertSee('jawasHaptic', false)
@@ -188,7 +188,7 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v18', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v19', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-192.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-512.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-maskable-512.png', $swContents);
@@ -282,7 +282,7 @@ class DistributorPwaTest extends TestCase
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
-        $this->assertStringContainsString('?v=18', $layoutContents);
+        $this->assertStringContainsString('?v=19', $layoutContents);
         $this->assertStringContainsString('filteredLines', $layoutContents);
         $this->assertStringContainsString('enteredCount', $layoutContents);
         $this->assertStringContainsString('sanitizeLineQty', $layoutContents);

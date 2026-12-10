@@ -220,23 +220,32 @@ class AdminUxPolishV3Test extends TestCase
 
         $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=14', false);
+            ->assertSee('assets/css/admin-overrides.css?v=15', false);
         $this->assertStringContainsString(
-            'jawas-admin-pwa-v14',
+            'jawas-admin-pwa-v15',
             (string) $this->get('/admin/sw.js')->assertOk()->getContent()
         );
 
         $this->get('/app')
             ->assertOk()
-            ->assertSee('assets/css/distributor-overrides.css?v=18', false);
+            ->assertSee('assets/css/distributor-overrides.css?v=19', false);
         $this->assertStringContainsString(
-            'jawas-distributor-pwa-v18',
+            'jawas-distributor-pwa-v19',
             (string) File::get(public_path('sw.js'))
         );
 
         $this->assertFileExists(public_path('assets/css/admin.css'));
         $this->assertGreaterThan(1000, File::size(public_path('assets/css/admin.css')));
+        $adminCompiledCss = (string) File::get(public_path('assets/css/admin.css'));
+        $this->assertStringContainsString('cursor:pointer', $adminCompiledCss);
+        $this->assertStringContainsString('cursor:not-allowed', $adminCompiledCss);
+        $this->assertStringContainsString('button:not(:disabled)', $adminCompiledCss);
+
         $this->assertFileExists(public_path('assets/css/distributor.css'));
         $this->assertGreaterThan(1000, File::size(public_path('assets/css/distributor.css')));
+        $distCompiledCss = (string) File::get(public_path('assets/css/distributor.css'));
+        $this->assertStringContainsString('cursor:pointer', $distCompiledCss);
+        $this->assertStringContainsString('cursor:not-allowed', $distCompiledCss);
+        $this->assertStringContainsString('button:not(:disabled)', $distCompiledCss);
     }
 }

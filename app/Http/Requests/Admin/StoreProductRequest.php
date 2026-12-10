@@ -23,6 +23,20 @@ class StoreProductRequest extends FormRequest
                 $this->merge([$field => $trimmed === '' ? null : $trimmed]);
             }
         }
+
+        if (filter_var($this->input('is_carton_only', false), FILTER_VALIDATE_BOOLEAN)) {
+            $merge = [
+                'is_carton_only' => true,
+                'units_per_carton' => 1,
+                'small_unit_name' => 'كرتون',
+            ];
+
+            if (is_numeric($this->input('carton_price'))) {
+                $merge['small_unit_price'] = $this->input('carton_price');
+            }
+
+            $this->merge($merge);
+        }
     }
 
     /**
@@ -38,6 +52,7 @@ class StoreProductRequest extends FormRequest
             'small_unit_name' => ['nullable', 'string', 'max:30'],
             'large_unit_name' => ['nullable', 'string', 'max:30'],
             'units_per_carton' => ['required', 'integer', 'min:1', 'max:5000'],
+            'is_carton_only' => ['nullable', 'boolean'],
             'carton_price' => ['required', 'numeric', 'gt:0'],
             'small_unit_price' => ['required', 'numeric', 'gt:0'],
             'is_active' => ['nullable', 'boolean'],

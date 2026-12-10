@@ -468,7 +468,8 @@ class AdminSyncService
             throw DomainValidationException::withMessage('name', 'اسم المنتج مطلوب ويجب ألا يقل عن حرفين.');
         }
 
-        $unitsPerCarton = (int) ($payload['units_per_carton'] ?? 0);
+        $isCartonOnly = filter_var($payload['is_carton_only'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $unitsPerCarton = $isCartonOnly ? 1 : (int) ($payload['units_per_carton'] ?? 0);
         if ($unitsPerCarton < 1) {
             throw DomainValidationException::withMessage('units_per_carton', 'عدد الوحدات في الكرتون يجب أن يكون 1 على الأقل.');
         }
@@ -478,11 +479,12 @@ class AdminSyncService
             'category_id' => $payload['category_id'] ?? null,
             'sku' => $payload['sku'] ?? null,
             'name' => $name,
-            'small_unit_name' => $payload['small_unit_name'] ?? 'باكت',
+            'small_unit_name' => $isCartonOnly ? 'كرتون' : ($payload['small_unit_name'] ?? 'باكت'),
             'large_unit_name' => $payload['large_unit_name'] ?? 'كرتون',
             'units_per_carton' => $unitsPerCarton,
+            'is_carton_only' => $isCartonOnly,
             'carton_price' => $payload['carton_price'] ?? 0,
-            'small_unit_price' => $payload['small_unit_price'] ?? 0,
+            'small_unit_price' => $isCartonOnly ? ($payload['carton_price'] ?? 0) : ($payload['small_unit_price'] ?? 0),
             'is_active' => array_key_exists('is_active', $payload) ? (bool) $payload['is_active'] : true,
             'has_clearance' => array_key_exists('has_clearance', $payload) ? (bool) $payload['has_clearance'] : false,
             'clearance_carton_price' => $payload['clearance_carton_price'] ?? null,
@@ -516,9 +518,16 @@ class AdminSyncService
             'name' => trim((string) ($payload['name'] ?? $product->name)),
             'small_unit_name' => $payload['small_unit_name'] ?? $product->small_unit_name,
             'large_unit_name' => $payload['large_unit_name'] ?? $product->large_unit_name,
-            'units_per_carton' => (int) ($payload['units_per_carton'] ?? $product->units_per_carton),
+            'units_per_carton' => array_key_exists('units_per_carton', $payload) && $payload['units_per_carton'] !== null
+                ? (int) $payload['units_per_carton']
+                : (int) $product->units_per_carton,
+            'is_carton_only' => array_key_exists('is_carton_only', $payload)
+                ? filter_var($payload['is_carton_only'], FILTER_VALIDATE_BOOLEAN)
+                : (bool) $product->is_carton_only,
             'carton_price' => $payload['carton_price'] ?? $product->carton_price,
-            'small_unit_price' => $payload['small_unit_price'] ?? $product->small_unit_price,
+            'small_unit_price' => array_key_exists('small_unit_price', $payload) && $payload['small_unit_price'] !== null
+                ? $payload['small_unit_price']
+                : $product->small_unit_price,
             'is_active' => array_key_exists('is_active', $payload) ? (bool) $payload['is_active'] : (bool) $product->is_active,
             'device_created_at' => $deviceCreatedAt,
         ];

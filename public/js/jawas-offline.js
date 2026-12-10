@@ -671,6 +671,7 @@
                 large_unit_name: it.large_unit_name || prod.large_unit_name || 'كرتون',
                 small_unit_name: it.small_unit_name || prod.small_unit_name || 'حبة',
                 units_per_carton: Number(it.units_per_carton || prod.units_per_carton) || 12,
+                is_carton_only: Boolean(it.is_carton_only !== undefined ? it.is_carton_only : prod.is_carton_only) || Number(it.units_per_carton || prod.units_per_carton) === 1,
                 cartons_qty: cartonsQty,
                 small_units_qty: smallQty,
                 carton_price: cartonPrice,

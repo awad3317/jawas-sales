@@ -39,7 +39,7 @@
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=10">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=11">
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
@@ -1189,27 +1189,40 @@
                             </div>
                             <input
                                 type="checkbox"
-                                x-model="productForm.carton_only"
+                                x-model="productForm.is_carton_only"
                                 @change="toggleProductCartonOnly()"
                                 class="w-4 h-4 rounded text-[#059669]"
                             >
                         </label>
+                        <div
+                            x-show="productForm.is_carton_only && productForm.units_per_carton_locked"
+                            class="mt-2 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 px-2.5 py-1.5 text-[11px] font-bold text-[#D97706] dark:text-amber-300"
+                        >
+                            سيتم حفظ معامل الكرتون الأصلي كما هو للحفاظ على دقة المخزون والعمليات السابقة
+                        </div>
                     </div>
 
-                    <div x-show="!productForm.carton_only" class="space-y-1">
-                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">الوحدات في الكرتون</label>
+                    <div x-show="!productForm.is_carton_only || productForm.units_per_carton_locked" class="space-y-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">الوحدات في الكرتون</label>
+                            <span x-show="productForm.units_per_carton_locked" class="text-[10px] font-extrabold text-[#D97706] dark:text-amber-300">مقفل</span>
+                        </div>
                         <input
                             type="number"
                             min="1"
                             step="1"
                             inputmode="numeric"
                             x-model="productForm.units_per_carton"
-                            :required="!productForm.carton_only"
-                            class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                            :disabled="productForm.units_per_carton_locked"
+                            :required="!productForm.is_carton_only"
+                            class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669] disabled:opacity-60 disabled:cursor-not-allowed"
                         >
+                        <p x-show="productForm.units_per_carton_locked" class="text-[10.5px] font-bold text-[#64748B] dark:text-[#94A3B8]">
+                            مقفل لحماية دقة المخزون والعمليات السابقة
+                        </p>
                     </div>
 
-                    <div x-show="!productForm.carton_only" class="space-y-1">
+                    <div x-show="!productForm.is_carton_only" class="space-y-1">
                         <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">مسمى الوحدة الصغرى</label>
                         <input
                             type="text"
@@ -1219,7 +1232,7 @@
                         >
                     </div>
 
-                    <div class="space-y-1" :class="productForm.carton_only ? 'sm:col-span-2' : ''">
+                    <div class="space-y-1" :class="productForm.is_carton_only && !productForm.units_per_carton_locked ? 'sm:col-span-2' : ''">
                         <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">سعر الكرتون (ر.ي)</label>
                         <input
                             type="number"
@@ -1233,7 +1246,7 @@
                         >
                     </div>
 
-                    <div x-show="!productForm.carton_only" class="space-y-1">
+                    <div x-show="!productForm.is_carton_only" class="space-y-1">
                         <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">سعر الوحدة الصغرى (ر.ي)</label>
                         <input
                             type="number"
@@ -1241,7 +1254,7 @@
                             step="any"
                             inputmode="decimal"
                             x-model="productForm.small_unit_price"
-                            :required="!productForm.carton_only"
+                            :required="!productForm.is_carton_only"
                             class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
                         >
                     </div>
@@ -2860,7 +2873,8 @@
                     category_id: '',
                     sku: '',
                     name: '',
-                    carton_only: false,
+                    is_carton_only: false,
+                    units_per_carton_locked: false,
                     small_unit_name: 'باكت',
                     large_unit_name: 'كرتون',
                     units_per_carton: 12,
@@ -3571,7 +3585,8 @@
                         category_id: defaultCatId,
                         sku: '',
                         name: '',
-                        carton_only: false,
+                        is_carton_only: false,
+                        units_per_carton_locked: false,
                         small_unit_name: 'باكت',
                         large_unit_name: 'كرتون',
                         units_per_carton: 12,
@@ -3587,18 +3602,21 @@
 
                 openEditProductModal: function (prod) {
                     this.productFormError = '';
-                    var isCartonOnly = Number(prod.units_per_carton) === 1;
+                    var isLocked = Boolean(prod.units_per_carton_locked);
+                    var rawUnits = Number(prod.units_per_carton) || 12;
+                    var isCartonOnly = Boolean(prod.is_carton_only) || rawUnits === 1;
                     this.productForm = {
                         id: prod.id,
                         category_id: prod.category_id ? String(prod.category_id) : '',
                         sku: prod.sku || '',
                         name: prod.name || '',
-                        carton_only: isCartonOnly,
-                        small_unit_name: isCartonOnly ? 'كرتون' : (prod.small_unit_name || 'باكت'),
+                        is_carton_only: isCartonOnly,
+                        units_per_carton_locked: isLocked,
+                        small_unit_name: prod.small_unit_name || (isCartonOnly && rawUnits === 1 ? 'كرتون' : 'باكت'),
                         large_unit_name: prod.large_unit_name || 'كرتون',
-                        units_per_carton: isCartonOnly ? 1 : (Number(prod.units_per_carton) || 12),
+                        units_per_carton: rawUnits,
                         carton_price: prod.carton_price || '',
-                        small_unit_price: isCartonOnly ? (prod.carton_price || '') : (prod.small_unit_price || ''),
+                        small_unit_price: prod.small_unit_price || (isCartonOnly ? (prod.carton_price || '') : ''),
                         is_active: Boolean(prod.is_active),
                         has_clearance: Boolean(prod.has_clearance),
                         clearance_carton_price: prod.clearance_carton_price || '',
@@ -3608,7 +3626,10 @@
                 },
 
                 toggleProductCartonOnly: function () {
-                    if (this.productForm.carton_only) {
+                    if (this.productForm.units_per_carton_locked) {
+                        return;
+                    }
+                    if (this.productForm.is_carton_only) {
                         this.productForm.units_per_carton = 1;
                         this.productForm.small_unit_name = 'كرتون';
                         this.productForm.small_unit_price = this.productForm.carton_price || '';
@@ -3626,7 +3647,7 @@
                 },
 
                 syncCartonOnlyPrice: function () {
-                    if (this.productForm.carton_only) {
+                    if (this.productForm.is_carton_only && !this.productForm.units_per_carton_locked) {
                         this.productForm.units_per_carton = 1;
                         this.productForm.small_unit_name = 'كرتون';
                         this.productForm.small_unit_price = this.productForm.carton_price;
@@ -3635,21 +3656,25 @@
 
                 submitSaveProduct: function () {
                     var self = this;
-                    if (this.productForm.carton_only) {
+                    var isCartonOnly = Boolean(this.productForm.is_carton_only);
+                    var isLocked = Boolean(this.productForm.units_per_carton_locked);
+                    if (isCartonOnly && !isLocked) {
                         this.productForm.units_per_carton = 1;
                         this.productForm.small_unit_name = 'كرتون';
                         this.productForm.small_unit_price = this.productForm.carton_price;
                     }
                     var cleanName = String(this.productForm.name || '').trim();
-                    var units = this.productForm.carton_only ? 1 : (Number(this.productForm.units_per_carton) || 0);
+                    var units = Number(this.productForm.units_per_carton) || (isCartonOnly ? 1 : 0);
                     var cartonPrice = Number(this.productForm.carton_price) || 0;
-                    var smallPrice = this.productForm.carton_only ? cartonPrice : (Number(this.productForm.small_unit_price) || 0);
+                    var smallPrice = (isCartonOnly && !isLocked)
+                        ? cartonPrice
+                        : (Number(this.productForm.small_unit_price) || (isCartonOnly ? cartonPrice : 0));
                     if (cleanName.length < 2) {
                         this.productFormError = 'اسم المنتج يجب ألا يقل عن حرفين.';
                         return;
                     }
                     if (units < 1 || cartonPrice <= 0 || smallPrice <= 0) {
-                        this.productFormError = this.productForm.carton_only
+                        this.productFormError = isCartonOnly
                             ? 'يرجى إدخال سعر الكرتون (> 0).'
                             : 'يرجى التحقق من التعبئة وأسعار الكرتون والوحدة (> 0).';
                         return;
@@ -3669,6 +3694,7 @@
                         small_unit_name: String(this.productForm.small_unit_name || '').trim() || 'باكت',
                         large_unit_name: String(this.productForm.large_unit_name || '').trim() || 'كرتون',
                         units_per_carton: units,
+                        is_carton_only: isCartonOnly,
                         carton_price: cartonPrice,
                         small_unit_price: smallPrice,
                         is_active: Boolean(this.productForm.is_active),
@@ -3695,6 +3721,8 @@
                                 small_unit_name: payload.small_unit_name,
                                 large_unit_name: payload.large_unit_name,
                                 units_per_carton: payload.units_per_carton,
+                                is_carton_only: payload.is_carton_only || payload.units_per_carton === 1,
+                                units_per_carton_locked: false,
                                 carton_price: String(payload.carton_price),
                                 small_unit_price: String(payload.small_unit_price),
                                 is_active: payload.is_active,
@@ -5821,15 +5849,22 @@
                     if (!item) {
                         return false;
                     }
+                    if (item.is_carton_only !== undefined && item.is_carton_only !== null) {
+                        if (Boolean(item.is_carton_only)) {
+                            return true;
+                        }
+                    }
                     if (item.units_per_carton !== undefined && item.units_per_carton !== null) {
-                        return Number(item.units_per_carton) === 1;
+                        if (Number(item.units_per_carton) === 1) {
+                            return true;
+                        }
                     }
                     if (item.product_id && Array.isArray(this.products)) {
                         var prod = this.products.find(function (p) {
                             return Number(p.id) === Number(item.product_id);
                         });
-                        if (prod && prod.units_per_carton !== undefined) {
-                            return Number(prod.units_per_carton) === 1;
+                        if (prod) {
+                            return Boolean(prod.is_carton_only) || Number(prod.units_per_carton) === 1;
                         }
                     }
                     return false;
@@ -5840,7 +5875,7 @@
                         return '—';
                     }
                     var s = Number(item.small_units_qty) || 0;
-                    if (this.isCartonOnlyItem(item) || s === 0) {
+                    if (s === 0) {
                         return '—';
                     }
                     return s + ' ' + (item.small_unit_name || 'باكت');
@@ -5850,22 +5885,25 @@
                     if (!item) {
                         return '0';
                     }
-                    var c = Number(item.cartons_qty) || 0;
-                    var s = Number(item.small_units_qty) || 0;
+                    var upc = Math.max(1, Number(item.units_per_carton) || 1);
+                    var base = item.quantity_base_units != null
+                        ? Math.max(0, Number(item.quantity_base_units) || 0)
+                        : (item.total_small_units != null ? Math.max(0, Number(item.total_small_units) || 0) : null);
+                    var c = base !== null ? Math.floor(base / upc) : (Number(item.cartons_qty) || 0);
+                    var s = base !== null ? (base % upc) : (Number(item.small_units_qty) || 0);
                     var largeName = item.large_unit_name || 'كرتون';
                     var smallName = item.small_unit_name || 'باكت';
-                    var isCartonOnly = this.isCartonOnlyItem(item);
                     var parts = [];
                     if (c > 0) {
                         parts.push(c + ' ' + largeName);
                     }
-                    if (s > 0 && !isCartonOnly) {
+                    if (s > 0) {
                         parts.push(s + ' ' + smallName);
                     }
                     if (parts.length > 0) {
                         return parts.join(' + ');
                     }
-                    return isCartonOnly && s > 0 ? (s + ' ' + largeName) : ('0 ' + largeName);
+                    return '0 ' + largeName;
                 },
 
                 formatRemainingStockAction: function (cycleOrDetail) {

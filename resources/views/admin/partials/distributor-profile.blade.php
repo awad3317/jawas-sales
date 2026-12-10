@@ -235,7 +235,7 @@
                             <tr class="hover:bg-[#F8FAFC] dark:hover:bg-[#2A3748] transition-colors">
                                 <td class="py-3.5 px-4">
                                     <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="st.product_name"></div>
-                                    <span x-show="Number(st.units_per_carton) === 1" class="inline-flex mt-0.5 px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#313D4A] text-[10px] font-bold text-[#64748B] dark:text-slate-300">كرتون فقط</span>
+                                    <span x-show="isCartonOnlyItem(st)" class="inline-flex mt-0.5 px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#313D4A] text-[10px] font-bold text-[#64748B] dark:text-slate-300">كرتون فقط</span>
                                 </td>
                                 <td class="py-3.5 px-4 text-center font-extrabold text-[#1C2434] dark:text-white" x-text="st.cartons_qty + ' ' + (st.large_unit_name || 'كرتون')"></td>
                                 <td class="py-3.5 px-4 text-center font-bold text-[#64748B] dark:text-slate-300" x-text="formatSmallUnitsCell(st)"></td>

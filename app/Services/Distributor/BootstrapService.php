@@ -99,6 +99,7 @@ class BootstrapService
                 'small_unit_name',
                 'large_unit_name',
                 'units_per_carton',
+                'is_carton_only',
                 'small_unit_price',
                 'carton_price',
             ])
@@ -148,7 +149,7 @@ class BootstrapService
         $missingVanProductIds = $vanStocks->pluck('product_id')->diff($productsById->keys())->unique()->values();
         if ($missingVanProductIds->isNotEmpty()) {
             Product::query()
-                ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'units_per_carton', 'small_unit_price', 'carton_price'])
+                ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'units_per_carton', 'is_carton_only', 'small_unit_price', 'carton_price'])
                 ->whereIn('id', $missingVanProductIds)
                 ->get()
                 ->each(fn (Product $p) => $productsById->put($p->id, $p));
@@ -357,7 +358,7 @@ class BootstrapService
             $missingProductIds = $items->pluck('product_id')->diff($productsById->keys())->unique()->values();
             if ($missingProductIds->isNotEmpty()) {
                 Product::query()
-                    ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'units_per_carton', 'small_unit_price', 'carton_price'])
+                    ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'units_per_carton', 'is_carton_only', 'small_unit_price', 'carton_price'])
                     ->whereIn('id', $missingProductIds)
                     ->get()
                     ->each(fn (Product $p) => $productsById->put($p->id, $p));

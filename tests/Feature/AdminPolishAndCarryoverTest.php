@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AuditLog;
+use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Product;
 use App\Models\SettlementCycle;
@@ -502,6 +503,7 @@ class AdminPolishAndCarryoverTest extends TestCase
             ->assertStatus(201)
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.units_per_carton', 1)
+            ->assertJsonPath('data.is_carton_only', true)
             ->assertJsonPath('data.small_unit_name', 'كرتون')
             ->assertJsonPath('data.carton_price', '4500.00')
             ->assertJsonPath('data.small_unit_price', '4500.00');
@@ -602,30 +604,33 @@ class AdminPolishAndCarryoverTest extends TestCase
             ->assertJsonPath('data.items.0.cartons_qty', 2)
             ->assertJsonPath('data.items.0.small_units_qty', 0);
 
-        // 6. Verify Distributor PWA views & SW contain carton-only guards and v15
+        // 6. Verify Distributor PWA views & SW contain carton-only guards and v16
         $this->get('/app/pos')
             ->assertOk()
-            ->assertSee('Number(product.units_per_carton) === 1', false);
+            ->assertSee('isCartonOnlyProduct(product)', false);
         $this->get('/app/custody')
             ->assertOk()
+            ->assertSee('Boolean(line.is_carton_only)', false)
             ->assertSee('Number(line.units_per_carton) === 1', false);
         $this->get('/app/inventory')
             ->assertOk()
             ->assertSee('isCartonOnlyStock(stock)', false);
 
-        $this->assertStringContainsString('jawas-distributor-pwa-v15', (string) file_get_contents(public_path('sw.js')));
+        $this->assertStringContainsString('jawas-distributor-pwa-v16', (string) file_get_contents(public_path('sw.js')));
     }
 
     public function test_admin_shell_a4_print_12h_time_and_sw_version_render_cleanly(): void
     {
         $shellRes = $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=10', false)
+            ->assertSee('assets/css/admin-overrides.css?v=11', false)
             ->assertSee('jawas-admin-print-root', false)
             ->assertSee('jawas-admin-app', false)
             ->assertSee("activeTab === 'distributor-profile'", false)
             ->assertSee('العودة إلى الموزعين', false)
             ->assertSee('يُباع بالكرتون فقط (بدون تجزئة)', false)
+            ->assertSee('productForm.is_carton_only', false)
+            ->assertSee('productForm.units_per_carton_locked', false)
             ->assertSee('دورة رقم #', false)
             ->assertSee('رقم الحساب #', false)
             ->assertSee('في السيارة (الدورة مفتوحة)', false)
@@ -649,10 +654,460 @@ class AdminPolishAndCarryoverTest extends TestCase
         $this->assertStringContainsString('fetchDistributorProfile', $apiJs);
 
         $swRes = $this->get('/admin/sw.js')->assertOk();
-        $this->assertStringContainsString('jawas-admin-pwa-v10', (string) $swRes->getContent());
+        $this->assertStringContainsString('jawas-admin-pwa-v11', (string) $swRes->getContent());
 
         $overridesCss = (string) file_get_contents(public_path('assets/css/admin-overrides.css'));
         $this->assertStringContainsString('#jawas-admin-print-root', $overridesCss);
         $this->assertStringContainsString('#jawas-admin-app', $overridesCss);
+    }
+
+    public function test_existing_product_with_van_stock_locks_units_per_carton_and_preserves_pack_size_when_toggled_carton_only(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+        $adminToken = $admin->createToken('admin-erp-lock')->plainTextToken;
+
+        $ahmad = User::query()->where('phone', '967770000002')->firstOrFail();
+        $ahmadToken = $ahmad->createToken('ahmad-erp-lock', ['distributor'])->plainTextToken;
+
+        // 1. Create a fresh product (units_per_carton = 12, is_carton_only = false) -> unlocked initially
+        $createRes = $this->withToken($adminToken)
+            ->postJson('/api/v1/admin/products', [
+                'client_uuid' => (string) Str::uuid(),
+                'name' => 'بسكويت قفل التحويل 12',
+                'sku' => 'LOCK-UPC-12',
+                'units_per_carton' => 12,
+                'is_carton_only' => false,
+                'small_unit_name' => 'باكت',
+                'large_unit_name' => 'كرتون',
+                'carton_price' => 12000,
+                'small_unit_price' => 1000,
+                'is_active' => true,
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.units_per_carton', 12)
+            ->assertJsonPath('data.is_carton_only', false)
+            ->assertJsonPath('data.units_per_carton_locked', false);
+
+        $productId = (int) $createRes->json('data.id');
+
+        // 2. Receive custody for 2 full cartons (24 base units, zero loose units)
+        Auth::forgetGuards();
+        $this->withToken($ahmadToken)
+            ->post('/api/v1/distributor/custodies', [
+                'client_uuid' => (string) Str::uuid(),
+                'paper_invoice_number' => 'LOCK-CTN-201',
+                'paper_invoice_total' => '24000.00',
+                'device_created_at' => now('Asia/Aden')->toIso8601String(),
+                'paper_photo' => UploadedFile::fake()->image('lock201.png', 200, 200),
+                'items' => [
+                    ['product_id' => $productId, 'cartons_qty' => 2, 'small_units_qty' => 0],
+                ],
+            ], ['Accept' => 'application/json'])
+            ->assertStatus(201);
+
+        // 3. Attempting to mutate units_per_carton via PUT or offline Admin sync MUST fail with 422
+        Auth::forgetGuards();
+        $this->withToken($adminToken)
+            ->putJson("/api/v1/admin/products/{$productId}", [
+                'name' => 'بسكويت قفل التحويل 12',
+                'units_per_carton' => 1,
+                'is_carton_only' => true,
+                'carton_price' => 12000,
+                'small_unit_price' => 12000,
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        $syncUuid = (string) Str::uuid();
+        $this->withToken($adminToken)
+            ->postJson('/api/v1/admin/sync', [
+                'operations' => [[
+                    'client_uuid' => $syncUuid,
+                    'action_type' => 'product.update',
+                    'payload' => [
+                        'product_id' => $productId,
+                        'name' => 'بسكويت قفل التحويل 12',
+                        'units_per_carton' => 24,
+                        'carton_price' => 12000,
+                        'small_unit_price' => 500,
+                    ],
+                ]],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.results.0.status', 'failed');
+
+        // 4. Toggling is_carton_only = true WHILE preserving units_per_carton = 12 MUST succeed without altering 12/باكت/1000
+        $this->withToken($adminToken)
+            ->putJson("/api/v1/admin/products/{$productId}", [
+                'name' => 'بسكويت قفل التحويل 12',
+                'units_per_carton' => 12,
+                'is_carton_only' => true,
+                'small_unit_name' => 'كرتون',
+                'carton_price' => 12500,
+                'small_unit_price' => 12500,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.is_carton_only', true)
+            ->assertJsonPath('data.units_per_carton', 12)
+            ->assertJsonPath('data.units_per_carton_locked', true)
+            ->assertJsonPath('data.small_unit_name', 'باكت')
+            ->assertJsonPath('data.small_unit_price', '1000.00')
+            ->assertJsonPath('data.carton_price', '12500.00');
+
+        // Van stock MUST still be 24 base units (2 cartons, NOT 24 cartons!)
+        $this->assertSame(
+            24,
+            (int) VanStock::query()->where('distributor_id', $ahmad->id)->where('product_id', $productId)->value('quantity_base_units')
+        );
+
+        Auth::forgetGuards();
+        $distBoot = $this->withToken($ahmadToken)
+            ->getJson('/api/v1/distributor/bootstrap')
+            ->assertOk();
+
+        $distProd = collect($distBoot->json('data.products'))->firstWhere('id', $productId);
+        $this->assertTrue((bool) ($distProd['is_carton_only'] ?? false));
+        $this->assertSame(12, (int) ($distProd['units_per_carton'] ?? 0));
+
+        $distStock = collect($distBoot->json('data.van_stocks'))->firstWhere('product_id', $productId);
+        $this->assertTrue((bool) ($distStock['is_carton_only'] ?? false));
+        $this->assertSame(12, (int) ($distStock['units_per_carton'] ?? 0));
+        $this->assertSame(24, (int) ($distStock['quantity_base_units'] ?? 0));
+        $this->assertSame(2, (int) ($distStock['cartons'] ?? 0));
+        $this->assertSame(0, (int) ($distStock['packets'] ?? 0));
+    }
+
+    public function test_enabling_carton_only_rejects_when_loose_van_stock_or_carryover_remainder_exists_until_cleared(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+        $adminToken = $admin->createToken('admin-loose-guard')->plainTextToken;
+
+        $ahmad = User::query()->where('phone', '967770000002')->firstOrFail();
+        $ahmadToken = $ahmad->createToken('ahmad-loose-guard', ['distributor'])->plainTextToken;
+
+        $saeed = User::query()->where('phone', '967770000003')->firstOrFail();
+        $categoryId = (int) Category::query()->firstOrFail()->id;
+
+        $product = Product::query()->create([
+            'category_id' => $categoryId,
+            'sku' => 'LOOSE-GRD-12',
+            'name' => 'معمول منع الفرط',
+            'small_unit_name' => 'باكت',
+            'large_unit_name' => 'كرتون',
+            'units_per_carton' => 12,
+            'is_carton_only' => false,
+            'carton_price' => '6000.00',
+            'small_unit_price' => '500.00',
+            'is_active' => true,
+        ]);
+
+        // Receive 2 cartons + 3 loose small units = 27 base units
+        $this->withToken($ahmadToken)
+            ->post('/api/v1/distributor/custodies', [
+                'client_uuid' => (string) Str::uuid(),
+                'paper_invoice_number' => 'LOOSE-CTN-301',
+                'paper_invoice_total' => '13500.00',
+                'device_created_at' => now('Asia/Aden')->toIso8601String(),
+                'paper_photo' => UploadedFile::fake()->image('loose301.png', 200, 200),
+                'items' => [
+                    ['product_id' => $product->id, 'cartons_qty' => 2, 'small_units_qty' => 3],
+                ],
+            ], ['Accept' => 'application/json'])
+            ->assertStatus(201);
+
+        // Guard B: Enabling is_carton_only MUST be rejected with 422 naming Ahmad and "3 باكت"
+        Auth::forgetGuards();
+        $rejectRes = $this->withToken($adminToken)
+            ->putJson("/api/v1/admin/products/{$product->id}", [
+                'name' => $product->name,
+                'is_carton_only' => true,
+                'carton_price' => 6000,
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        $this->assertStringContainsString($ahmad->name, (string) $rejectRes->json('message'));
+        $this->assertStringContainsString('3 باكت', (string) $rejectRes->json('message'));
+
+        // Also verify unapplied carry_over cycle snapshot with loose units blocks toggling another product
+        $carryProd = Product::query()->create([
+            'category_id' => $categoryId,
+            'sku' => 'LOOSE-CARRY-12',
+            'name' => 'صنف مرحل به فرط',
+            'small_unit_name' => 'حبة',
+            'large_unit_name' => 'كرتون',
+            'units_per_carton' => 12,
+            'is_carton_only' => false,
+            'carton_price' => '12000.00',
+            'small_unit_price' => '1000.00',
+            'is_active' => true,
+        ]);
+
+        SettlementCycle::query()->create([
+            'distributor_id' => $saeed->id,
+            'status' => 'closed',
+            'opened_at' => now('Asia/Aden')->subDay(),
+            'closed_at' => now('Asia/Aden')->subHours(2),
+            'closed_by' => $admin->id,
+            'expected_cash' => '0.00',
+            'received_cash' => '0.00',
+            'cash_variance' => '0.00',
+            'remaining_stock_action' => 'carry_over',
+            'remaining_stock_value_yer' => '15000.00',
+            'remaining_stock_snapshot' => [[
+                'product_id' => $carryProd->id,
+                'product_name' => $carryProd->name,
+                'units_per_carton' => 12,
+                'cartons_qty' => 1,
+                'small_units_qty' => 3,
+                'total_small_units' => 15,
+                'quantity_base_units' => 15,
+            ]],
+        ]);
+
+        $carryReject = $this->withToken($adminToken)
+            ->putJson("/api/v1/admin/products/{$carryProd->id}", [
+                'name' => $carryProd->name,
+                'is_carton_only' => true,
+                'carton_price' => 12000,
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+        $this->assertStringContainsString($saeed->name, (string) $carryReject->json('message'));
+
+        // Now Ahmad sells the 3 loose small units so 24 base units (2 exact cartons) remain
+        $customer = Customer::query()->create([
+            'client_uuid' => (string) Str::uuid(),
+            'name' => 'بقالة تصفية الفرط',
+            'phone' => '967771238888',
+            'region_id' => $ahmad->assignedRegionIds()[0],
+            'address' => 'المكلا',
+            'created_by' => $ahmad->id,
+            'credit_limit' => '100000.00',
+            'current_balance' => '0.00',
+            'is_active' => true,
+            'device_created_at' => now('Asia/Aden'),
+        ]);
+
+        Auth::forgetGuards();
+        $this->withToken($ahmadToken)
+            ->postJson('/api/v1/distributor/invoices', [
+                'client_uuid' => (string) Str::uuid(),
+                'customer_id' => $customer->id,
+                'items' => [
+                    ['product_id' => $product->id, 'cartons_qty' => 0, 'small_units_qty' => 3],
+                ],
+                'paid_amount' => 1500,
+                'currency_code' => 'YER',
+                'payment_client_uuid' => (string) Str::uuid(),
+                'device_created_at' => now('Asia/Aden')->toIso8601String(),
+            ])
+            ->assertStatus(201);
+
+        // Retry enabling is_carton_only = true -> MUST succeed now with 24 base units & units_per_carton = 12
+        Auth::forgetGuards();
+        $this->withToken($adminToken)
+            ->putJson("/api/v1/admin/products/{$product->id}", [
+                'name' => $product->name,
+                'is_carton_only' => true,
+                'carton_price' => 6000,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.is_carton_only', true)
+            ->assertJsonPath('data.units_per_carton', 12);
+
+        $this->assertSame(
+            24,
+            (int) VanStock::query()->where('distributor_id', $ahmad->id)->where('product_id', $product->id)->value('quantity_base_units')
+        );
+    }
+
+    public function test_distributor_cannot_receive_custody_or_sell_small_units_when_product_is_carton_only(): void
+    {
+        Storage::fake('local');
+        $this->seed(DatabaseSeeder::class);
+
+        $ahmad = User::query()->where('phone', '967770000002')->firstOrFail();
+        $ahmadToken = $ahmad->createToken('ahmad-strict-ctn', ['distributor'])->plainTextToken;
+        $categoryId = (int) Category::query()->firstOrFail()->id;
+
+        $product = Product::query()->create([
+            'category_id' => $categoryId,
+            'sku' => 'STRICT-CTN-12',
+            'name' => 'شاي ممتاز بالكرتون فقط',
+            'small_unit_name' => 'باكت',
+            'large_unit_name' => 'كرتون',
+            'units_per_carton' => 12,
+            'is_carton_only' => true,
+            'carton_price' => '12000.00',
+            'small_unit_price' => '1000.00',
+            'is_active' => true,
+        ]);
+
+        // Seed 2 cartons (24 base units) via van stock
+        VanStock::query()->create([
+            'distributor_id' => $ahmad->id,
+            'product_id' => $product->id,
+            'quantity_base_units' => 24,
+        ]);
+
+        $customer = Customer::query()->create([
+            'client_uuid' => (string) Str::uuid(),
+            'name' => 'بقالة اختبار منع الوحدات الصغرى',
+            'phone' => '967771237777',
+            'region_id' => $ahmad->assignedRegionIds()[0],
+            'address' => 'فوة',
+            'created_by' => $ahmad->id,
+            'credit_limit' => '100000.00',
+            'current_balance' => '0.00',
+            'is_active' => true,
+            'device_created_at' => now('Asia/Aden'),
+        ]);
+
+        // 1. Custody with small_units_qty > 0 MUST fail 422 & leave zero orphan files on disk
+        $this->withToken($ahmadToken)
+            ->post('/api/v1/distributor/custodies', [
+                'client_uuid' => (string) Str::uuid(),
+                'paper_invoice_number' => 'STRICT-ERR-901',
+                'paper_invoice_total' => '14000.00',
+                'device_created_at' => now('Asia/Aden')->toIso8601String(),
+                'paper_photo' => UploadedFile::fake()->image('should-not-save.png', 200, 200),
+                'items' => [
+                    ['product_id' => $product->id, 'cartons_qty' => 1, 'small_units_qty' => 2],
+                ],
+            ], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        $this->assertSame([], Storage::disk('local')->allFiles());
+
+        // 2. Invoice POST with small_units_qty > 0 MUST fail 422 & keep van stock at 24
+        $this->withToken($ahmadToken)
+            ->postJson('/api/v1/distributor/invoices', [
+                'client_uuid' => (string) Str::uuid(),
+                'customer_id' => $customer->id,
+                'items' => [
+                    ['product_id' => $product->id, 'cartons_qty' => 0, 'small_units_qty' => 1],
+                ],
+                'paid_amount' => 1000,
+                'currency_code' => 'YER',
+                'payment_client_uuid' => (string) Str::uuid(),
+                'device_created_at' => now('Asia/Aden')->toIso8601String(),
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        // 3. Offline /sync invoice with small_units_qty > 0 MUST return item status = failed
+        $syncInvUuid = (string) Str::uuid();
+        $this->withToken($ahmadToken)
+            ->postJson('/api/v1/distributor/sync', [
+                'invoices' => [[
+                    'client_uuid' => $syncInvUuid,
+                    'customer_id' => $customer->id,
+                    'items' => [
+                        ['product_id' => $product->id, 'cartons_qty' => 1, 'small_units_qty' => 1],
+                    ],
+                    'paid_amount' => 13000,
+                    'currency_code' => 'YER',
+                    'payment_client_uuid' => (string) Str::uuid(),
+                    'device_created_at' => now('Asia/Aden')->toIso8601String(),
+                ]],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.results.invoices.0.status', 'failed');
+
+        $this->assertSame(
+            24,
+            (int) VanStock::query()->where('distributor_id', $ahmad->id)->where('product_id', $product->id)->value('quantity_base_units')
+        );
+
+        // 4. Selling 1 full carton (small_units_qty = 0) succeeds & deducts exact units_per_carton (12 -> 12 left)
+        $this->withToken($ahmadToken)
+            ->postJson('/api/v1/distributor/invoices', [
+                'client_uuid' => (string) Str::uuid(),
+                'customer_id' => $customer->id,
+                'items' => [
+                    ['product_id' => $product->id, 'cartons_qty' => 1, 'small_units_qty' => 0],
+                ],
+                'paid_amount' => 12000,
+                'currency_code' => 'YER',
+                'payment_client_uuid' => (string) Str::uuid(),
+                'device_created_at' => now('Asia/Aden')->toIso8601String(),
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.items.0.is_carton_only', true)
+            ->assertJsonPath('data.items.0.units_per_carton', 12)
+            ->assertJsonPath('data.items.0.cartons_qty', 1)
+            ->assertJsonPath('data.items.0.small_units_qty', 0);
+
+        $this->assertSame(
+            12,
+            (int) VanStock::query()->where('distributor_id', $ahmad->id)->where('product_id', $product->id)->value('quantity_base_units')
+        );
+    }
+
+    public function test_admin_bootstrap_and_cycle_detail_expose_is_carton_only_and_locked_flags(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+        $adminToken = $admin->createToken('admin-flags-check')->plainTextToken;
+        $categoryId = (int) Category::query()->firstOrFail()->id;
+
+        $unusedProduct = Product::query()->create([
+            'category_id' => $categoryId,
+            'sku' => 'UNUSED-FLAG-12',
+            'name' => 'صنف جديد غير مستخدم',
+            'small_unit_name' => 'باكت',
+            'large_unit_name' => 'كرتون',
+            'units_per_carton' => 12,
+            'is_carton_only' => false,
+            'carton_price' => '5000.00',
+            'small_unit_price' => '450.00',
+            'is_active' => true,
+        ]);
+
+        // Seeded product with movements / van_stocks should be locked
+        $usedProduct = Product::query()->where('id', '!=', $unusedProduct->id)->firstOrFail();
+        $activeCycle = SettlementCycle::query()->where('status', 'open')->firstOrFail();
+
+        $bootRes = $this->withToken($adminToken)
+            ->getJson('/api/v1/admin/bootstrap')
+            ->assertOk();
+
+        $bootProducts = collect($bootRes->json('data.products'));
+        $bootUnused = $bootProducts->firstWhere('id', $unusedProduct->id);
+        $bootUsed = $bootProducts->firstWhere('id', $usedProduct->id);
+
+        $this->assertFalse((bool) ($bootUnused['is_carton_only'] ?? true));
+        $this->assertFalse((bool) ($bootUnused['units_per_carton_locked'] ?? true));
+        $this->assertArrayHasKey('is_carton_only', $bootUsed);
+        $this->assertTrue((bool) ($bootUsed['units_per_carton_locked'] ?? false));
+
+        $prodIndexRes = $this->withToken($adminToken)
+            ->getJson('/api/v1/admin/products')
+            ->assertOk();
+        $indexUnused = collect($prodIndexRes->json('data'))->firstWhere('id', $unusedProduct->id);
+        $this->assertArrayHasKey('is_carton_only', $indexUnused);
+        $this->assertFalse((bool) ($indexUnused['units_per_carton_locked'] ?? true));
+
+        $cycleDetail = $this->withToken($adminToken)
+            ->getJson("/api/v1/admin/cycles/{$activeCycle->id}")
+            ->assertOk();
+
+        $vanStocks = collect($cycleDetail->json('data.van_stocks'));
+        if ($vanStocks->isNotEmpty()) {
+            $this->assertArrayHasKey('is_carton_only', $vanStocks->first());
+        }
+        $custodies = collect($cycleDetail->json('data.custodies'));
+        if ($custodies->isNotEmpty() && ! empty($custodies->first()['items'])) {
+            $this->assertArrayHasKey('is_carton_only', $custodies->first()['items'][0]);
+        }
     }
 }

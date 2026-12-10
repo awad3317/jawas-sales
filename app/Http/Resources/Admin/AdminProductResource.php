@@ -41,6 +41,8 @@ class AdminProductResource extends JsonResource
         $maxCartons = $hasClearance ? (int) ceil((int) $activeClearance->max_base_units / $unitsPerCarton) : null;
         $remainingCartons = $hasClearance ? intdiv($activeClearance->remainingBaseUnits(), $unitsPerCarton) : null;
 
+        $hasLockedFlag = array_key_exists('units_per_carton_locked', $this->resource->getAttributes());
+
         return [
             'id' => (int) $this->id,
             'category_id' => (int) $this->category_id,
@@ -50,6 +52,10 @@ class AdminProductResource extends JsonResource
             'small_unit_name' => (string) ($this->small_unit_name ?: 'باكت'),
             'large_unit_name' => (string) ($this->large_unit_name ?: 'كرتون'),
             'units_per_carton' => $unitsPerCarton,
+            'is_carton_only' => $this->resource->isCartonOnly(),
+            'units_per_carton_locked' => $hasLockedFlag
+                ? (bool) $this->resource->getAttribute('units_per_carton_locked')
+                : $this->resource->hasInventoryOrHistory(),
             'carton_price' => number_format((float) $this->carton_price, 2, '.', ''),
             'small_unit_price' => number_format((float) $this->small_unit_price, 2, '.', ''),
             'is_active' => (bool) $this->is_active,

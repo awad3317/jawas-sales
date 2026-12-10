@@ -24,6 +24,7 @@ class ProductResource extends JsonResource
             'small_unit_name' => $this->small_unit_name,
             'large_unit_name' => $this->large_unit_name,
             'units_per_carton' => (int) $this->units_per_carton,
+            'is_carton_only' => $this->resource->isCartonOnly(),
             'small_unit_price' => $this->small_unit_price,
             'carton_price' => $this->carton_price,
             'clearance_discounts' => ClearanceDiscountResource::collection(

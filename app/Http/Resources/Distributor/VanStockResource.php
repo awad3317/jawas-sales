@@ -26,6 +26,10 @@ class VanStockResource extends JsonResource
                 'product',
                 fn (): int => max(1, (int) ($this->product?->units_per_carton ?? 1))
             ),
+            'is_carton_only' => $this->whenLoaded(
+                'product',
+                fn (): bool => $this->product !== null ? $this->product->isCartonOnly() : false
+            ),
             'quantity_base_units' => (int) $this->quantity_base_units,
             'cartons' => $parts['cartons'],
             'packets' => $parts['packets'],

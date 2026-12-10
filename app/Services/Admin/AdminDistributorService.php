@@ -468,7 +468,7 @@ class AdminDistributorService
         }
 
         $vanStocksRows = VanStock::query()
-            ->with('product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,carton_price,small_unit_price')
+            ->with('product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price')
             ->where('distributor_id', $loadedDistributor->id)
             ->where('quantity_base_units', '>', 0)
             ->orderBy('product_id')
@@ -554,7 +554,7 @@ class AdminDistributorService
 
         // Recent Custodies (15)
         $recentCustodies = Custody::query()
-            ->with(['items.product:id,name,small_unit_name,large_unit_name,units_per_carton'])
+            ->with(['items.product:id,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
             ->where('distributor_id', $loadedDistributor->id)
             ->orderByDesc('device_created_at')
             ->orderByDesc('id')
@@ -582,7 +582,7 @@ class AdminDistributorService
                 'customer:id,name,phone,region_id,address,current_balance',
                 'customer.region:id,name',
                 'distributor:id,name',
-                'items.product:id,name,sku,small_unit_name,large_unit_name,units_per_carton,carton_price,small_unit_price',
+                'items.product:id,name,sku,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
             ])
             ->where('distributor_id', $loadedDistributor->id)
             ->orderByDesc('id')

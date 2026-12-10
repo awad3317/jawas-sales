@@ -93,7 +93,7 @@ class AdminCycleService
         $summary = $this->formatCycleSummaries(collect([$cycle]), $now)[0];
 
         $custodies = Custody::query()
-            ->with(['items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton'])
+            ->with(['items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
             ->where('settlement_cycle_id', $cycle->id)
             ->orderByDesc('device_created_at')
             ->orderByDesc('id')
@@ -125,6 +125,7 @@ class AdminCycleService
                         'small_unit_name' => $product?->small_unit_name ?? 'باكت',
                         'large_unit_name' => $product?->large_unit_name ?? 'كرتون',
                         'units_per_carton' => max(1, (int) ($product?->units_per_carton ?? 1)),
+                        'is_carton_only' => $product !== null ? $product->isCartonOnly() : ((int) ($product?->units_per_carton ?? 1) === 1),
                         'cartons_qty' => (int) $item->cartons_qty,
                         'small_units_qty' => (int) $item->small_units_qty,
                         'base_units_qty' => (int) $item->base_units_qty,
@@ -474,7 +475,7 @@ class AdminCycleService
             $vanStocks = VanStock::query()
                 ->where('distributor_id', $lockedCycle->distributor_id)
                 ->where('quantity_base_units', '>', 0)
-                ->with('product:id,sku,name,units_per_carton,small_unit_name,large_unit_name,carton_price,small_unit_price')
+                ->with('product:id,sku,name,units_per_carton,is_carton_only,small_unit_name,large_unit_name,carton_price,small_unit_price')
                 ->orderBy('product_id')
                 ->lockForUpdate()
                 ->get();
@@ -773,6 +774,7 @@ class AdminCycleService
                 'small_unit_name' => $product?->small_unit_name ?? 'باكت',
                 'large_unit_name' => $product?->large_unit_name ?? 'كرتون',
                 'units_per_carton' => $unitsPerCarton,
+                'is_carton_only' => $product !== null ? $product->isCartonOnly() : ($unitsPerCarton === 1),
                 'cartons_qty' => $cartons,
                 'small_units_qty' => $smallUnits,
                 'total_small_units' => $totalSmallUnits,
@@ -850,7 +852,7 @@ class AdminCycleService
     {
         if ($cycle->status === 'open') {
             $stocks = VanStock::query()
-                ->with('product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,carton_price,small_unit_price')
+                ->with('product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price')
                 ->where('distributor_id', $cycle->distributor_id)
                 ->where('quantity_base_units', '>', 0)
                 ->orderBy('product_id')
@@ -864,7 +866,7 @@ class AdminCycleService
         }
 
         $movements = StockMovement::query()
-            ->with('product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,carton_price,small_unit_price')
+            ->with('product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price')
             ->where('settlement_cycle_id', $cycle->id)
             ->whereIn('movement_type', ['settlement_carryover', 'return_in'])
             ->whereIn('reference_type', ['settlement_cycle', 'settlement_cycle_return'])
@@ -890,6 +892,7 @@ class AdminCycleService
                 'small_unit_name' => $product?->small_unit_name ?? 'باكت',
                 'large_unit_name' => $product?->large_unit_name ?? 'كرتون',
                 'units_per_carton' => $unitsPerCarton,
+                'is_carton_only' => $product !== null ? $product->isCartonOnly() : ($unitsPerCarton === 1),
                 'cartons_qty' => $cartons,
                 'small_units_qty' => $smallUnits,
                 'total_small_units' => $baseUnits,

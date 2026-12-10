@@ -8,7 +8,9 @@ use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\ClearanceDiscount;
 use App\Models\Product;
+use App\Models\SettlementCycle;
 use App\Models\User;
+use App\Models\VanStock;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +24,7 @@ class AdminProductService
      */
     public function listProducts(): Collection
     {
-        return Product::query()
+        $products = Product::query()
             ->with([
                 'category:id,name',
                 'clearanceDiscounts' => fn ($query) => $query->orderByDesc('id'),
@@ -30,6 +32,13 @@ class AdminProductService
             ->orderBy('name')
             ->orderBy('id')
             ->get();
+
+        $lockedMap = Product::lockedProductIds($products->pluck('id')->all());
+        $products->each(static function (Product $product) use ($lockedMap): void {
+            $product->setAttribute('units_per_carton_locked', isset($lockedMap[(int) $product->id]));
+        });
+
+        return $products;
     }
 
     /**
@@ -68,9 +77,12 @@ class AdminProductService
                 throw DomainValidationException::withMessage('sku', 'رمز الصنف (SKU) مسجل مسبقاً.');
             }
 
-            $unitsPerCarton = max(1, (int) $data['units_per_carton']);
+            $isCartonOnly = filter_var($data['is_carton_only'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            $rawUnitsPerCarton = max(1, (int) ($data['units_per_carton'] ?? 1));
+            $unitsPerCarton = $isCartonOnly ? 1 : $rawUnitsPerCarton;
+            $effectiveCartonOnly = $isCartonOnly || $unitsPerCarton === 1;
             $cartonPrice = round((float) $data['carton_price'], 2);
-            $smallUnitPrice = round((float) $data['small_unit_price'], 2);
+            $smallUnitPrice = $isCartonOnly ? $cartonPrice : round((float) ($data['small_unit_price'] ?? 0), 2);
             if ($cartonPrice <= 0.0) {
                 throw DomainValidationException::withMessage('carton_price', 'سعر الكرتون يجب أن يكون أكبر من صفر.');
             }
@@ -90,9 +102,11 @@ class AdminProductService
             }
 
             $categoryId = $this->resolveCategoryId($data['category_id'] ?? null);
-            $smallUnitName = isset($data['small_unit_name']) && trim((string) $data['small_unit_name']) !== ''
-                ? trim((string) $data['small_unit_name'])
-                : 'باكت';
+            $smallUnitName = $isCartonOnly
+                ? 'كرتون'
+                : (isset($data['small_unit_name']) && trim((string) $data['small_unit_name']) !== ''
+                    ? trim((string) $data['small_unit_name'])
+                    : 'باكت');
             $largeUnitName = isset($data['large_unit_name']) && trim((string) $data['large_unit_name']) !== ''
                 ? trim((string) $data['large_unit_name'])
                 : 'كرتون';
@@ -105,6 +119,7 @@ class AdminProductService
                 'small_unit_name' => $smallUnitName,
                 'large_unit_name' => $largeUnitName,
                 'units_per_carton' => $unitsPerCarton,
+                'is_carton_only' => $effectiveCartonOnly,
                 'carton_price' => number_format($cartonPrice, 2, '.', ''),
                 'small_unit_price' => number_format($smallUnitPrice, 2, '.', ''),
                 'is_active' => $isActive,
@@ -127,6 +142,7 @@ class AdminProductService
                     'name' => $product->name,
                     'sku' => $product->sku,
                     'units_per_carton' => $unitsPerCarton,
+                    'is_carton_only' => $effectiveCartonOnly,
                     'carton_price' => $cartonPrice,
                     'small_unit_price' => $smallUnitPrice,
                     'is_active' => $isActive,
@@ -170,6 +186,7 @@ class AdminProductService
                 'name' => $locked->name,
                 'sku' => $locked->sku,
                 'units_per_carton' => (int) $locked->units_per_carton,
+                'is_carton_only' => $locked->isCartonOnly(),
                 'carton_price' => (float) $locked->carton_price,
                 'small_unit_price' => (float) $locked->small_unit_price,
                 'is_active' => (bool) $locked->is_active,
@@ -187,14 +204,76 @@ class AdminProductService
                 }
             }
 
-            $unitsPerCarton = max(1, (int) $data['units_per_carton']);
+            $hasHistory = $locked->hasInventoryOrHistory();
+            $currentUnitsPerCarton = max(1, (int) $locked->units_per_carton);
+            $currentCartonOnly = (bool) $locked->is_carton_only;
+            $requestedCartonOnly = array_key_exists('is_carton_only', $data)
+                ? filter_var($data['is_carton_only'], FILTER_VALIDATE_BOOLEAN)
+                : $currentCartonOnly;
+
+            $requestedUnitsPerCarton = array_key_exists('units_per_carton', $data)
+                && $data['units_per_carton'] !== null
+                && $data['units_per_carton'] !== ''
+                ? max(1, (int) $data['units_per_carton'])
+                : $currentUnitsPerCarton;
+
+            if ($hasHistory && $requestedUnitsPerCarton !== $currentUnitsPerCarton) {
+                throw DomainValidationException::withMessage(
+                    'units_per_carton',
+                    'لا يمكن تعديل معامل التحويل (عدد الوحدات في الكرتون) لوجود مخزون نشط أو حركات سابقة.'
+                );
+            }
+
             $cartonPrice = round((float) $data['carton_price'], 2);
-            $smallUnitPrice = round((float) $data['small_unit_price'], 2);
             if ($cartonPrice <= 0.0) {
                 throw DomainValidationException::withMessage('carton_price', 'سعر الكرتون يجب أن يكون أكبر من صفر.');
             }
+
+            if ($hasHistory) {
+                $unitsPerCarton = $currentUnitsPerCarton;
+                if ($requestedCartonOnly && $currentUnitsPerCarton > 1) {
+                    $smallUnitName = (string) ($locked->small_unit_name ?: 'باكت');
+                    $smallUnitPrice = round((float) $locked->small_unit_price, 2);
+                } else {
+                    $smallUnitName = isset($data['small_unit_name']) && trim((string) $data['small_unit_name']) !== ''
+                        ? trim((string) $data['small_unit_name'])
+                        : (string) ($locked->small_unit_name ?: 'باكت');
+                    $smallUnitPrice = array_key_exists('small_unit_price', $data)
+                        && $data['small_unit_price'] !== null
+                        && $data['small_unit_price'] !== ''
+                        ? round((float) $data['small_unit_price'], 2)
+                        : round((float) $locked->small_unit_price, 2);
+                }
+            } else {
+                $hasExplicitUnits = array_key_exists('units_per_carton', $data)
+                    && $data['units_per_carton'] !== null
+                    && $data['units_per_carton'] !== '';
+                $unitsPerCarton = ($requestedCartonOnly && ! $hasExplicitUnits)
+                    ? 1
+                    : $requestedUnitsPerCarton;
+
+                if ($requestedCartonOnly && $unitsPerCarton === 1) {
+                    $smallUnitName = 'كرتون';
+                    $smallUnitPrice = $cartonPrice;
+                } else {
+                    $smallUnitName = isset($data['small_unit_name']) && trim((string) $data['small_unit_name']) !== ''
+                        ? trim((string) $data['small_unit_name'])
+                        : (string) ($locked->small_unit_name ?: 'باكت');
+                    $smallUnitPrice = array_key_exists('small_unit_price', $data)
+                        && $data['small_unit_price'] !== null
+                        && $data['small_unit_price'] !== ''
+                        ? round((float) $data['small_unit_price'], 2)
+                        : round((float) $locked->small_unit_price, 2);
+                }
+            }
+
             if ($smallUnitPrice <= 0.0) {
                 throw DomainValidationException::withMessage('small_unit_price', 'سعر الوحدة الصغرى يجب أن يكون أكبر من صفر.');
+            }
+
+            $effectiveCartonOnly = $requestedCartonOnly || $unitsPerCarton === 1;
+            if (! $currentCartonOnly && $requestedCartonOnly && $unitsPerCarton > 1) {
+                $this->assertNoLooseUnitsInCustodyOrCarryover($locked, $unitsPerCarton);
             }
 
             $hasClearanceSpecified = array_key_exists('has_clearance', $data);
@@ -217,13 +296,12 @@ class AdminProductService
                 'category_id' => $categoryId,
                 'sku' => $newSku,
                 'name' => $newName,
-                'small_unit_name' => isset($data['small_unit_name']) && trim((string) $data['small_unit_name']) !== ''
-                    ? trim((string) $data['small_unit_name'])
-                    : $locked->small_unit_name,
+                'small_unit_name' => $smallUnitName,
                 'large_unit_name' => isset($data['large_unit_name']) && trim((string) $data['large_unit_name']) !== ''
                     ? trim((string) $data['large_unit_name'])
                     : $locked->large_unit_name,
                 'units_per_carton' => $unitsPerCarton,
+                'is_carton_only' => $effectiveCartonOnly,
                 'carton_price' => number_format($cartonPrice, 2, '.', ''),
                 'small_unit_price' => number_format($smallUnitPrice, 2, '.', ''),
                 'is_active' => array_key_exists('is_active', $data)
@@ -248,6 +326,7 @@ class AdminProductService
                     'name' => $locked->name,
                     'sku' => $locked->sku,
                     'units_per_carton' => (int) $locked->units_per_carton,
+                    'is_carton_only' => (bool) $locked->is_carton_only,
                     'carton_price' => (float) $locked->carton_price,
                     'small_unit_price' => (float) $locked->small_unit_price,
                     'is_active' => (bool) $locked->is_active,
@@ -298,10 +377,73 @@ class AdminProductService
 
     public function loadRelations(Product $product): Product
     {
-        return $product->load([
+        $loaded = $product->load([
             'category:id,name',
             'clearanceDiscounts' => fn ($query) => $query->orderByDesc('id'),
         ]);
+        $loaded->setAttribute('units_per_carton_locked', $loaded->hasInventoryOrHistory());
+
+        return $loaded;
+    }
+
+    /**
+     * Guard against enabling carton-only mode while loose remainder small units exist in vans or unapplied carryovers.
+     */
+    private function assertNoLooseUnitsInCustodyOrCarryover(Product $product, int $unitsPerCarton): void
+    {
+        if ($unitsPerCarton <= 1) {
+            return;
+        }
+
+        $smallUnitLabel = trim((string) ($product->small_unit_name ?: 'حبة'));
+        $conflicts = [];
+
+        $vanStocks = VanStock::query()
+            ->with('distributor:id,name')
+            ->where('product_id', $product->id)
+            ->where('quantity_base_units', '>', 0)
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($vanStocks as $vanStock) {
+            $qty = (int) $vanStock->quantity_base_units;
+            $remainder = $qty % $unitsPerCarton;
+            if ($remainder > 0) {
+                $distributorName = $vanStock->distributor?->name ?? "موزع #{$vanStock->distributor_id}";
+                $conflicts[] = "{$distributorName} ({$remainder} {$smallUnitLabel})";
+            }
+        }
+
+        $unappliedCarryOvers = SettlementCycle::query()
+            ->with('distributor:id,name')
+            ->where('status', 'closed')
+            ->where('remaining_stock_action', 'carry_over')
+            ->whereNull('carried_over_to_cycle_id')
+            ->whereNotNull('remaining_stock_snapshot')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($unappliedCarryOvers as $cycle) {
+            foreach ((array) $cycle->remaining_stock_snapshot as $item) {
+                if ((int) ($item['product_id'] ?? 0) !== (int) $product->id) {
+                    continue;
+                }
+                $qty = (int) ($item['quantity_base_units'] ?? $item['total_small_units'] ?? 0);
+                $remainder = $qty > 0 ? ($qty % $unitsPerCarton) : 0;
+                if ($remainder > 0) {
+                    $distributorName = $cycle->distributor?->name ?? "موزع #{$cycle->distributor_id}";
+                    $conflicts[] = "{$distributorName} (رصيد مرحّل: {$remainder} {$smallUnitLabel})";
+                }
+            }
+        }
+
+        if ($conflicts !== []) {
+            $list = implode('، ', array_values(array_unique($conflicts)));
+            throw DomainValidationException::withMessage(
+                'is_carton_only',
+                "لا يمكن تفعيل وضع البيع بالكرتون فقط لوجود وحدات فَرط متبقية في عهدة: {$list}. يرجى تصفيتها أو بيعها أولاً."
+            );
+        }
     }
 
     /**

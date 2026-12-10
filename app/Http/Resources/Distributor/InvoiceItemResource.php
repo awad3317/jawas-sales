@@ -94,6 +94,7 @@ class InvoiceItemResource extends JsonResource
             'large_unit_name' => $largeUnitName,
             'small_unit_name' => $smallUnitName,
             'units_per_carton' => $unitsPerCarton,
+            'is_carton_only' => $product !== null ? $product->isCartonOnly() : ($unitsPerCarton === 1),
             'unit_type' => $this->unit_type,
             'cartons_qty' => $cartonsQty,
             'small_units_qty' => $smallUnitsQty,

@@ -305,6 +305,13 @@ class InvoiceService
 
                     $cartonsQty = $item['cartons_qty'];
                     $smallUnitsQty = $item['small_units_qty'];
+                    if ($product->isCartonOnly() && $smallUnitsQty > 0) {
+                        throw DomainValidationException::withMessage(
+                            "items.{$origIndex}.small_units_qty",
+                            "المنتج ({$product->name}) يُباع بالكرتون فقط ولا يقبل إدخال وحدات صغرى."
+                        );
+                    }
+
                     $unitsPerCarton = max(1, (int) $product->units_per_carton);
                     $baseUnitsQty = ($cartonsQty * $unitsPerCarton) + $smallUnitsQty;
 
@@ -739,7 +746,7 @@ class InvoiceService
     {
         return [
             'customer:id,client_uuid,name,phone,region_id,address,current_balance',
-            'items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,small_unit_price,carton_price',
+            'items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,small_unit_price,carton_price',
             'payments',
         ];
     }

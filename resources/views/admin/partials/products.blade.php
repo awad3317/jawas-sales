@@ -99,10 +99,10 @@
 
                             <td class="py-3.5 px-4 text-center tabular-nums font-bold text-[#1C2434] dark:text-slate-200 whitespace-nowrap">
                                 <span
-                                    x-show="Number(prod.units_per_carton) === 1"
+                                    x-show="isCartonOnlyItem(prod)"
                                     class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300 text-[11px] font-extrabold border border-indigo-200/70 dark:border-indigo-500/30"
                                 >كرتون فقط</span>
-                                <span x-show="Number(prod.units_per_carton) !== 1">
+                                <span x-show="!isCartonOnlyItem(prod)">
                                     <span x-text="prod.units_per_carton"></span>
                                     <span class="text-[#64748B] dark:text-[#94A3B8]" x-text="prod.small_unit_name || 'باكت'"></span>
                                 </span>
@@ -110,7 +110,7 @@
 
                             <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap" x-text="formatMoney(prod.carton_price) + ' ر.ي'"></td>
 
-                            <td class="py-3.5 px-4 font-bold text-[#64748B] dark:text-slate-200 tabular-nums whitespace-nowrap" x-text="Number(prod.units_per_carton) === 1 ? '—' : (formatMoney(prod.small_unit_price) + ' ر.ي')"></td>
+                            <td class="py-3.5 px-4 font-bold text-[#64748B] dark:text-slate-200 tabular-nums whitespace-nowrap" x-text="isCartonOnlyItem(prod) ? '—' : (formatMoney(prod.small_unit_price) + ' ر.ي')"></td>
 
                             <td class="py-3.5 px-4">
                                 <template x-if="prod.has_clearance && prod.clearance_carton_price">
@@ -177,8 +177,8 @@
                         </div>
                         <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-0.5 tabular-nums flex items-center gap-1.5 flex-wrap">
                             <span x-show="prod.sku" dir="ltr" x-text="prod.sku + ' • '"></span>
-                            <span x-show="Number(prod.units_per_carton) === 1" class="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300 text-[10px] font-extrabold">كرتون فقط</span>
-                            <span x-show="Number(prod.units_per_carton) !== 1" x-text="prod.units_per_carton + ' ' + (prod.small_unit_name || 'باكت') + ' / ' + (prod.large_unit_name || 'كرتون')"></span>
+                            <span x-show="isCartonOnlyItem(prod)" class="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300 text-[10px] font-extrabold">كرتون فقط</span>
+                            <span x-show="!isCartonOnlyItem(prod)" x-text="prod.units_per_carton + ' ' + (prod.small_unit_name || 'باكت') + ' / ' + (prod.large_unit_name || 'كرتون')"></span>
                         </div>
                     </div>
 
@@ -197,8 +197,8 @@
                         <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(prod.carton_price) + ' ر.ي'"></div>
                     </div>
                     <div>
-                        <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]" x-text="Number(prod.units_per_carton) === 1 ? 'الوحدة الصغرى' : ('سعر ' + (prod.small_unit_name || 'الوحدة'))"></div>
-                        <div class="font-bold text-[#1C2434] dark:text-slate-200" x-text="Number(prod.units_per_carton) === 1 ? '—' : (formatMoney(prod.small_unit_price) + ' ر.ي')"></div>
+                        <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]" x-text="isCartonOnlyItem(prod) ? 'الوحدة الصغرى' : ('سعر ' + (prod.small_unit_name || 'الوحدة'))"></div>
+                        <div class="font-bold text-[#1C2434] dark:text-slate-200" x-text="isCartonOnlyItem(prod) ? '—' : (formatMoney(prod.small_unit_price) + ' ر.ي')"></div>
                     </div>
                 </div>
 

@@ -26,6 +26,10 @@ class CustodyItemResource extends JsonResource
                 'product',
                 fn (): ?int => $this->product !== null ? (int) $this->product->units_per_carton : null
             ),
+            'is_carton_only' => $this->whenLoaded(
+                'product',
+                fn (): bool => $this->product !== null ? $this->product->isCartonOnly() : false
+            ),
             'cartons_qty' => (int) $this->cartons_qty,
             'small_units_qty' => (int) $this->small_units_qty,
             'base_units_qty' => (int) $this->base_units_qty,

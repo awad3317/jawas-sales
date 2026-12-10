@@ -35,7 +35,7 @@ class CustodyService
     {
         return Custody::query()
             ->where('distributor_id', $distributor->id)
-            ->with(['items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton'])
+            ->with(['items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
             ->orderByDesc('device_created_at')
             ->orderByDesc('id')
             ->get();
@@ -68,7 +68,7 @@ class CustodyService
         // 1. Idempotency Check FIRST (by client_uuid)
         $existing = Custody::query()
             ->where('client_uuid', $clientUuid)
-            ->with(['items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton'])
+            ->with(['items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
             ->first();
 
         if ($existing !== null) {
@@ -149,6 +149,46 @@ class CustodyService
                     'settlement_cycle_id' => ['لا توجد دورة تصفية مفتوحة للموزع حالياً.'],
                 ],
             ];
+        }
+
+        // 4b. Carton-Only Guard (reject small_units_qty > 0 before touching disk)
+        $requestedProductIds = array_values(array_unique(array_map(
+            static fn (array $item): int => (int) ($item['product_id'] ?? 0),
+            $data['items']
+        )));
+        $preloadedProducts = Product::query()
+            ->whereIn('id', $requestedProductIds)
+            ->where('is_active', true)
+            ->get(['id', 'name', 'units_per_carton', 'is_carton_only'])
+            ->keyBy('id');
+
+        foreach ($data['items'] as $index => $item) {
+            /** @var Product|null $checkedProduct */
+            $checkedProduct = $preloadedProducts->get((int) ($item['product_id'] ?? 0));
+            if ($checkedProduct === null) {
+                return [
+                    'success' => false,
+                    'status' => 422,
+                    'message' => 'الصنف المحدد غير موجود أو غير نشط.',
+                    'validation_errors' => [
+                        "items.{$index}.product_id" => ['الصنف المحدد غير موجود أو غير نشط.'],
+                    ],
+                ];
+            }
+
+            $smallUnitsQty = (int) ($item['small_units_qty'] ?? 0);
+            if ($checkedProduct->isCartonOnly() && $smallUnitsQty > 0) {
+                $msg = "المنتج ({$checkedProduct->name}) يُباع بالكرتون فقط ولا يقبل إدخال وحدات صغرى.";
+
+                return [
+                    'success' => false,
+                    'status' => 422,
+                    'message' => $msg,
+                    'validation_errors' => [
+                        "items.{$index}.small_units_qty" => [$msg],
+                    ],
+                ];
+            }
         }
 
         // 5. Store Paper Invoice Image (Multipart UploadedFile or Base64)
@@ -324,7 +364,7 @@ class CustodyService
             $concurrentExisting = Custody::query()
                 ->where('client_uuid', $clientUuid)
                 ->where('distributor_id', $distributor->id)
-                ->with(['items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton'])
+                ->with(['items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
                 ->first();
 
             if ($concurrentExisting !== null) {
@@ -352,7 +392,7 @@ class CustodyService
             throw $e;
         }
 
-        $custody->load(['items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton']);
+        $custody->load(['items.product:id,sku,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only']);
         $vanStocks = $this->loadDistributorVanStocks($distributor->id);
 
         return [
@@ -373,7 +413,7 @@ class CustodyService
         return VanStock::query()
             ->select(['id', 'distributor_id', 'product_id', 'quantity_base_units', 'updated_at'])
             ->where('distributor_id', $distributorId)
-            ->with(['product:id,name,small_unit_name,large_unit_name,units_per_carton'])
+            ->with(['product:id,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
             ->orderBy('product_id')
             ->get();
     }

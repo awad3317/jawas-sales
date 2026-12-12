@@ -60,7 +60,7 @@
 
             <button
                 type="button"
-                @click="triggerAdminPrint('statement', { customer: statementCustomer, summary: statementData ? statementData.summary : {}, entries: statementData ? (statementData.ledger || statementData.entries) : [], filters: statementFilters })"
+                @click="printAdminDocument('statement')"
                 class="admin-tap h-10 px-4 rounded-xl bg-[#1C2434] hover:bg-[#333A48] dark:bg-[#333A48] text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-xs"
             >
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -110,7 +110,14 @@
                 <span
                     class="inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-extrabold tabular-nums"
                     :class="formatBalanceBadgeClass(statementCustomer ? statementCustomer.current_balance : 0)"
-                    x-text="formatBalanceLabel(statementCustomer ? statementCustomer.current_balance : 0)"
+                    x-text="'السعودي: ' + formatBalanceLabel(statementCustomer ? statementCustomer.current_balance : 0, 'SAR')"
+                ></span>
+
+                <span
+                    x-show="statementCustomer && Math.abs(Number(statementCustomer.balance_yer || 0)) > 0.009"
+                    class="inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-extrabold tabular-nums"
+                    :class="formatBalanceBadgeClass(statementCustomer ? statementCustomer.balance_yer : 0)"
+                    x-text="'اليمني: ' + formatBalanceLabel(statementCustomer ? statementCustomer.balance_yer : 0, 'YER')"
                 ></span>
 
                 <button
@@ -136,27 +143,53 @@
         </div>
     </div>
 
+    {{-- Conditional Dual-Account Switcher (shown whenever YER balance or YER activity exists) --}}
+    <div x-show="statementData !== null && statementShowCurrencyTabs" class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-2 shadow-[0_1px_3px_rgba(0,0,0,0.03)] grid grid-cols-2 gap-2">
+        <button
+            type="button"
+            @click="activeStatementCurrency = 'SAR'"
+            class="h-10 rounded-lg text-xs font-extrabold transition tabular-nums flex items-center justify-center gap-2"
+            :class="activeStatementCurrency === 'SAR'
+                ? 'bg-[#059669] text-white shadow-xs'
+                : 'bg-[#F8FAFC] dark:bg-[#1A222C] text-[#64748B] dark:text-[#94A3B8] hover:text-[#1C2434] dark:hover:text-white'"
+        >
+            <span>حساب السعودي (ر.س)</span>
+            <span class="px-2 py-0.5 rounded-full text-[10.5px] bg-black/15" x-text="formatBalanceLabel(statementCustomer ? statementCustomer.current_balance : 0, 'SAR')"></span>
+        </button>
+        <button
+            type="button"
+            @click="activeStatementCurrency = 'YER'"
+            class="h-10 rounded-lg text-xs font-extrabold transition tabular-nums flex items-center justify-center gap-2"
+            :class="activeStatementCurrency === 'YER'
+                ? 'bg-[#D97706] text-white shadow-xs'
+                : 'bg-[#F8FAFC] dark:bg-[#1A222C] text-[#64748B] dark:text-[#94A3B8] hover:text-[#1C2434] dark:hover:text-white'"
+        >
+            <span>حساب اليمني (ر.ي)</span>
+            <span class="px-2 py-0.5 rounded-full text-[10.5px] bg-black/15" x-text="formatBalanceLabel(statementCustomer ? statementCustomer.balance_yer : 0, 'YER')"></span>
+        </button>
+    </div>
+
     {{-- 5-Card Executive KPI Strip --}}
     <div x-show="statementData !== null" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3.5 tabular-nums">
         <div class="col-span-2 sm:col-span-1 rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-            <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">الرصيد النهائي الحالي</div>
+            <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="'الرصيد النهائي (' + activeStatementCurrencySymbol + ')'">الرصيد النهائي الحالي</div>
             <div class="mt-2">
                 <span
                     class="inline-flex px-2.5 py-1 rounded-full text-xs font-extrabold"
-                    :class="formatBalanceBadgeClass(statementData && statementData.summary ? statementData.summary.current_balance : 0)"
-                    x-text="formatBalanceLabel(statementData && statementData.summary ? statementData.summary.current_balance : 0)"
+                    :class="formatBalanceBadgeClass(activeStatementSummary ? activeStatementSummary.current_balance : 0)"
+                    x-text="formatBalanceLabel(activeStatementSummary ? activeStatementSummary.current_balance : 0, activeStatementCurrency)"
                 ></span>
             </div>
         </div>
 
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي المشتريات (عليه)</div>
-            <div class="text-lg font-extrabold text-[#E11D48] dark:text-rose-400 mt-1" x-text="formatMoney(statementData && statementData.summary ? statementData.summary.total_debit : 0) + ' ر.س'"></div>
+            <div class="text-lg font-extrabold text-[#E11D48] dark:text-rose-400 mt-1" x-text="formatMoney(activeStatementSummary ? activeStatementSummary.total_debit : 0) + ' ' + activeStatementCurrencySymbol"></div>
         </div>
 
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي المدفوعات (له)</div>
-            <div class="text-lg font-extrabold text-[#059669] dark:text-[#10B981] mt-1" x-text="formatMoney(statementData && statementData.summary ? statementData.summary.total_credit : 0) + ' ر.س'"></div>
+            <div class="text-lg font-extrabold text-[#059669] dark:text-[#10B981] mt-1" x-text="formatMoney(activeStatementSummary ? activeStatementSummary.total_credit : 0) + ' ' + activeStatementCurrencySymbol"></div>
         </div>
 
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
@@ -242,14 +275,14 @@
 
             {{-- Period Opening Balance Banner (shown when date-filtered) --}}
             <div
-                x-show="statementFilters.from_date !== '' && statementData && statementData.summary"
+                x-show="statementFilters.from_date !== '' && activeStatementSummary"
                 class="rounded-xl bg-indigo-50/80 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 px-4 py-3 flex items-center justify-between gap-2 text-xs tabular-nums"
             >
                 <span class="font-extrabold text-[#3C50E0] dark:text-indigo-300">الرصيد الافتتاحي قبل الفترة المحددة</span>
                 <span
                     class="font-extrabold px-2.5 py-1 rounded-full"
-                    :class="formatBalanceBadgeClass(statementData && statementData.summary ? statementData.summary.opening_balance : 0)"
-                    x-text="formatBalanceLabel(statementData && statementData.summary ? statementData.summary.opening_balance : 0)"
+                    :class="formatBalanceBadgeClass(activeStatementSummary ? activeStatementSummary.opening_balance : 0)"
+                    x-text="formatBalanceLabel(activeStatementSummary ? activeStatementSummary.opening_balance : 0, activeStatementCurrency)"
                 ></span>
             </div>
 
@@ -266,8 +299,8 @@
                                 <th class="py-3.5 px-4 font-bold">التاريخ والوقت</th>
                                 <th class="py-3.5 px-4 font-bold">الحركة والمرجع</th>
                                 <th class="py-3.5 px-4 font-bold">البيان والمنفذ</th>
-                                <th class="py-3.5 px-4 font-bold text-center">عليه (ر.س)</th>
-                                <th class="py-3.5 px-4 font-bold text-center">له (ر.س)</th>
+                                <th class="py-3.5 px-4 font-bold text-center" x-text="'عليه (' + activeStatementCurrencySymbol + ')'">عليه</th>
+                                <th class="py-3.5 px-4 font-bold text-center" x-text="'له (' + activeStatementCurrencySymbol + ')'">له</th>
                                 <th class="py-3.5 px-4 font-bold text-left">الرصيد بعد</th>
                             </tr>
                         </thead>
@@ -298,11 +331,11 @@
                                     <td class="py-3.5 px-4 text-center font-extrabold text-[#E11D48] dark:text-rose-400" x-text="Number(entry.debit) > 0 ? formatMoney(entry.debit) : '—'"></td>
                                     <td class="py-3.5 px-4 text-center font-extrabold text-[#059669] dark:text-[#10B981]">
                                         <span x-text="Number(entry.credit) > 0 ? formatMoney(entry.credit) : '—'"></span>
-                                        <div x-show="entry.currency_code && entry.currency_code !== 'YER' && Number(entry.credit) > 0" class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">
+                                        <div x-show="entry.currency_code && entry.currency_code !== (entry.account_currency_code || activeStatementCurrency) && Number(entry.credit) > 0" class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">
                                             <span x-text="formatMoney(entry.amount_original)"></span> <span dir="ltr" x-text="entry.currency_code"></span>
                                         </div>
                                     </td>
-                                    <td class="py-3.5 px-4 text-left font-extrabold text-[#1C2434] dark:text-white whitespace-nowrap" x-text="formatBalanceLabel(entry.balance_after)"></td>
+                                    <td class="py-3.5 px-4 text-left font-extrabold text-[#1C2434] dark:text-white whitespace-nowrap" x-text="formatBalanceLabel(entry.balance_after, entry.account_currency_code || activeStatementCurrency)"></td>
                                 </tr>
                             </template>
                         </tbody>
@@ -332,8 +365,8 @@
                                 <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums" x-text="formatDateTime(entry.device_created_at || entry.created_at)"></div>
                             </div>
                             <div class="text-left shrink-0 tabular-nums">
-                                <div class="text-xs font-extrabold" :class="Number(entry.debit) > 0 ? 'text-[#E11D48] dark:text-rose-400' : 'text-[#059669] dark:text-[#10B981]'" x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit) + ' ر.س') : ('له ' + formatMoney(entry.credit) + ' ر.س')"></div>
-                                <div class="text-[10.5px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="'الرصيد: ' + formatBalanceLabel(entry.balance_after)"></div>
+                                <div class="text-xs font-extrabold" :class="Number(entry.debit) > 0 ? 'text-[#E11D48] dark:text-rose-400' : 'text-[#059669] dark:text-[#10B981]'" x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit) + ' ' + currencySymbolFor(entry.account_currency_code || activeStatementCurrency)) : ('له ' + formatMoney(entry.credit) + ' ' + currencySymbolFor(entry.account_currency_code || activeStatementCurrency))"></div>
+                                <div class="text-[10.5px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="'الرصيد: ' + formatBalanceLabel(entry.balance_after, entry.account_currency_code || activeStatementCurrency)"></div>
                             </div>
                         </div>
                         <div x-show="entry.description || entry.actor_name" class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
@@ -360,7 +393,7 @@
                             <th class="py-3.5 px-4 font-bold">الموزع</th>
                             <th class="py-3.5 px-4 font-bold text-center">الأصناف</th>
                             <th class="py-3.5 px-4 font-bold text-center">طريقة الدفع</th>
-                            <th class="py-3.5 px-4 font-bold">الإجمالي (ر.س)</th>
+                            <th class="py-3.5 px-4 font-bold">الإجمالي</th>
                             <th class="py-3.5 px-4 font-bold">المدفوع / المتبقي</th>
                             <th class="py-3.5 px-4 font-bold">التاريخ</th>
                             <th class="py-3.5 px-4 font-bold text-left">الإجراء</th>
@@ -383,7 +416,7 @@
                                         x-text="inv.payment_type === 'cash' ? 'نقدي' : (inv.payment_type === 'partial' ? 'جزئي' : 'آجل')"
                                     ></span>
                                 </td>
-                                <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white whitespace-nowrap" x-text="formatMoney(inv.total_amount) + ' ر.س'"></td>
+                                <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white whitespace-nowrap" x-text="formatMoney(inv.total_amount) + ' ' + currencySymbolFor(inv.currency_code)"></td>
                                 <td class="py-3.5 px-4 whitespace-nowrap">
                                     <span class="text-[#059669] dark:text-[#10B981] font-bold" x-text="formatMoney(inv.paid_amount)"></span>
                                     <span class="text-[#64748B] mx-1">/</span>
@@ -410,7 +443,7 @@
                         <div class="font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="(inv.distributor_name || '—') + ' • ' + (inv.items_count || 0) + ' أصناف'"></div>
                         <div class="flex items-center justify-between text-[11px] pt-1 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
                             <span class="text-[#64748B] dark:text-[#94A3B8]" x-text="formatDateTime(inv.issued_at || inv.created_at)"></span>
-                            <span class="font-extrabold text-sm text-[#1C2434] dark:text-white" x-text="formatMoney(inv.total_amount) + ' ر.س'"></span>
+                            <span class="font-extrabold text-sm text-[#1C2434] dark:text-white" x-text="formatMoney(inv.total_amount) + ' ' + currencySymbolFor(inv.currency_code)"></span>
                         </div>
                     </div>
                 </template>
@@ -432,7 +465,7 @@
                             <th class="py-3.5 px-4 font-bold">جهة التحصيل</th>
                             <th class="py-3.5 px-4 font-bold">المبلغ والعملة</th>
                             <th class="py-3.5 px-4 font-bold">سعر الصرف</th>
-                            <th class="py-3.5 px-4 font-bold">المعادل (ر.س)</th>
+                            <th class="py-3.5 px-4 font-bold">المبلغ المقيد في الحساب</th>
                             <th class="py-3.5 px-4 font-bold">ملاحظات</th>
                             <th class="py-3.5 px-4 font-bold">التاريخ</th>
                             <th class="py-3.5 px-4 font-bold text-left">الإجراء</th>
@@ -452,10 +485,10 @@
                                     ></span>
                                 </td>
                                 <td class="py-3.5 px-4 font-bold text-[#1C2434] dark:text-slate-200 whitespace-nowrap">
-                                    <span x-text="formatMoney(pay.amount)"></span> <span dir="ltr" x-text="pay.currency_code || 'YER'"></span>
+                                    <span x-text="formatMoney(pay.amount)"></span> <span dir="ltr" x-text="pay.currency_code || 'SAR'"></span>
                                 </td>
-                                <td class="py-3.5 px-4 font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="pay.currency_code === 'YER' ? '1.00' : formatExchangeRate(pay.exchange_rate)"></td>
-                                <td class="py-3.5 px-4 font-extrabold text-[#059669] dark:text-[#10B981] whitespace-nowrap" x-text="formatMoney(pay.amount_sar != null ? pay.amount_sar : pay.amount_yer) + ' ر.س'"></td>
+                                <td class="py-3.5 px-4 font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="pay.currency_code === (pay.target_currency_code || 'SAR') ? '1.00' : formatExchangeRate(pay.exchange_rate)"></td>
+                                <td class="py-3.5 px-4 font-extrabold text-[#059669] dark:text-[#10B981] whitespace-nowrap" x-text="formatMoney(pay.target_amount != null ? pay.target_amount : (pay.amount_sar != null ? pay.amount_sar : pay.amount_yer)) + ' ' + currencySymbolFor(pay.target_currency_code || 'SAR')"></td>
                                 <td class="py-3.5 px-4 text-[#64748B] dark:text-[#94A3B8] max-w-xs truncate" x-text="pay.notes || '—'"></td>
                                 <td class="py-3.5 px-4 text-[#64748B] dark:text-[#94A3B8] whitespace-nowrap" x-text="formatDateTime(pay.paid_at || pay.created_at)"></td>
                                 <td class="py-3.5 px-4 text-left">
@@ -473,11 +506,11 @@
                     <div @click="openArchivePaymentModal(pay)" class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-2 text-xs cursor-pointer tabular-nums">
                         <div class="flex items-center justify-between gap-2">
                             <span class="font-extrabold text-[#1C2434] dark:text-white" dir="ltr" x-text="pay.receipt_number"></span>
-                            <span class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(pay.amount_sar != null ? pay.amount_sar : pay.amount_yer) + ' ر.س'"></span>
+                            <span class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(pay.target_amount != null ? pay.target_amount : (pay.amount_sar != null ? pay.amount_sar : pay.amount_yer)) + ' ' + currencySymbolFor(pay.target_currency_code || 'SAR')"></span>
                         </div>
                         <div class="flex items-center justify-between gap-2 text-[11px]">
                             <span class="font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="pay.collected_by_name || pay.distributor_name || '—'"></span>
-                            <span x-show="pay.currency_code !== 'YER'" class="font-bold text-[#1C2434] dark:text-slate-200" x-text="formatMoney(pay.amount) + ' ' + pay.currency_code + ' (صرف ' + formatExchangeRate(pay.exchange_rate) + ')'"></span>
+                            <span x-show="pay.currency_code !== (pay.target_currency_code || 'SAR')" class="font-bold text-[#1C2434] dark:text-slate-200" x-text="formatMoney(pay.amount) + ' ' + pay.currency_code + ' (صرف ' + formatExchangeRate(pay.exchange_rate) + ')'"></span>
                         </div>
                         <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8]" x-text="formatDateTime(pay.paid_at || pay.created_at)"></div>
                     </div>

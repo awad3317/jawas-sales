@@ -88,6 +88,7 @@
                 </label>
                 <select
                     x-model="$store.ui.paymentForm.customer_id"
+                    @change="$store.ui.syncPaymentDefaultTarget()"
                     :disabled="$store.ui.paymentForm.submitting"
                     class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm font-bold text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary disabled:opacity-60"
                 >
@@ -95,7 +96,7 @@
                     <template x-for="cust in $store.ui.sortedMergedCustomers" :key="cust.id">
                         <option
                             :value="String(cust.id)"
-                            x-text="cust.name + ' (' + $store.ui.balance.text(cust.current_balance) + ')'"
+                            x-text="cust.name + ' (' + $store.ui.balance.text(cust.current_balance) + (Number(cust.balance_yer || 0) !== 0 ? ' | ' + $store.ui.balance.textForCurrency(cust.balance_yer, 'YER') : '') + ')'"
                         ></option>
                     </template>
                 </select>
@@ -103,14 +104,58 @@
                 {{-- Selected Customer Current Debt Pill --}}
                 <div
                     x-show="$store.ui.selectedPaymentCustomer"
-                    class="mt-1.5 flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/50 text-xs"
+                    class="mt-1.5 space-y-1 px-2.5 py-1.5 rounded-lg bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/50 text-xs"
                 >
-                    <span class="font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">الرصيد الحالي للعميل:</span>
-                    <span
-                        class="font-extrabold"
-                        :class="$store.ui.balance.textClass($store.ui.selectedPaymentCustomer ? $store.ui.selectedPaymentCustomer.current_balance : 0)"
-                        x-text="$store.ui.balance.text($store.ui.selectedPaymentCustomer ? $store.ui.selectedPaymentCustomer.current_balance : 0)"
-                    >خالص 0 ر.س</span>
+                    <div class="flex items-center justify-between">
+                        <span class="font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">الرصيد السعودي:</span>
+                        <span
+                            class="font-extrabold tabular-nums"
+                            :class="$store.ui.balance.textClass($store.ui.selectedPaymentCustomer ? $store.ui.selectedPaymentCustomer.current_balance : 0)"
+                            x-text="$store.ui.balance.text($store.ui.selectedPaymentCustomer ? $store.ui.selectedPaymentCustomer.current_balance : 0)"
+                        >خالص 0 ر.س</span>
+                    </div>
+                    <div
+                        x-show="$store.ui.selectedPaymentCustomer && Number($store.ui.selectedPaymentCustomer.balance_yer || 0) !== 0"
+                        class="flex items-center justify-between"
+                    >
+                        <span class="font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">الرصيد اليمني:</span>
+                        <span
+                            class="font-extrabold tabular-nums"
+                            :class="$store.ui.balance.textClass($store.ui.selectedPaymentCustomer ? ($store.ui.selectedPaymentCustomer.balance_yer || 0) : 0)"
+                            x-text="$store.ui.balance.textForCurrency($store.ui.selectedPaymentCustomer ? ($store.ui.selectedPaymentCustomer.balance_yer || 0) : 0, 'YER')"
+                        >خالص 0 ر.ي</span>
+                    </div>
+                </div>
+
+                {{-- Target Account Selector (SAR vs YER) --}}
+                <div class="mt-2">
+                    <label class="block text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant mb-1.5">
+                        الحساب المستهدف للسداد
+                    </label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button
+                            type="button"
+                            @click="$store.ui.paymentForm.target_currency_code = 'SAR'"
+                            :disabled="$store.ui.paymentForm.submitting"
+                            :class="$store.ui.paymentForm.target_currency_code === 'SAR'
+                                ? 'bg-primary text-white border-primary shadow-sm'
+                                : 'bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface border-light-outline dark:border-dark-outline'"
+                            class="h-10 rounded-xl border text-xs font-extrabold transition"
+                        >
+                            حساب السعودي (ر.س)
+                        </button>
+                        <button
+                            type="button"
+                            @click="$store.ui.paymentForm.target_currency_code = 'YER'"
+                            :disabled="$store.ui.paymentForm.submitting"
+                            :class="$store.ui.paymentForm.target_currency_code === 'YER'
+                                ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
+                                : 'bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface border-light-outline dark:border-dark-outline'"
+                            class="h-10 rounded-xl border text-xs font-extrabold transition"
+                        >
+                            حساب اليمني (ر.ي)
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -149,7 +194,7 @@
                     </label>
                     <button
                         type="button"
-                        x-show="$store.ui.selectedPaymentCustomer && Number($store.ui.selectedPaymentCustomer.current_balance) > 0"
+                        x-show="$store.ui.selectedPaymentCustomer && Number($store.ui.paymentForm.target_currency_code === 'YER' ? ($store.ui.selectedPaymentCustomer.balance_yer || 0) : ($store.ui.selectedPaymentCustomer.current_balance || 0)) > 0"
                         @click="$store.ui.fillFullPaymentBalance()"
                         class="text-[11px] font-extrabold text-primary dark:text-dark-success-text hover:underline"
                     >
@@ -167,18 +212,18 @@
                     class="w-full h-12 px-4 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-lg font-extrabold text-light-success-text dark:text-dark-success-text focus:outline-none focus:border-primary disabled:opacity-60"
                 >
 
-                {{-- Live Base SAR Conversion Box (Conditional: hidden when collecting directly in SAR) --}}
+                {{-- Live Target Account Conversion Box (Conditional: hidden when collection currency matches target currency) --}}
                 <div
-                    x-show="$store.ui.paymentForm.currency_code !== 'SAR'"
+                    x-show="$store.ui.paymentFormShowConversionBox"
                     class="mt-2 rounded-xl bg-light-success-bg dark:bg-dark-success-bg border border-success/50 px-3 py-2 text-xs text-light-success-text dark:text-dark-success-text space-y-0.5"
                 >
                     <div class="flex items-center justify-between">
                         <span>سعر الصرف المعتمد:</span>
-                        <span dir="ltr" class="jawas-bidi-ltr font-extrabold" x-text="$store.ui.formatRateRelation($store.ui.currencyByCode($store.ui.paymentForm.currency_code))"></span>
+                        <span dir="ltr" class="jawas-bidi-ltr font-extrabold" x-text="$store.ui.paymentFormRateRelationLabel"></span>
                     </div>
                     <div class="flex items-center justify-between font-extrabold">
-                        <span>المعادل المقيد بالريال السعودي:</span>
-                        <span><span x-text="$store.ui.formatMoney($store.ui.paymentFormBaseAmount)">0</span> ر.س</span>
+                        <span x-text="$store.ui.paymentForm.target_currency_code === 'YER' ? 'المعادل المخصوم من حساب اليمني:' : 'المعادل المخصوم من حساب السعودي:'"></span>
+                        <span><span x-text="$store.ui.formatMoney($store.ui.paymentFormTargetAmount)">0</span> <span x-text="$store.ui.paymentFormTargetCurrencySymbol">ر.س</span></span>
                     </div>
                 </div>
             </div>

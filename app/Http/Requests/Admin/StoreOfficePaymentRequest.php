@@ -23,6 +23,11 @@ class StoreOfficePaymentRequest extends FormRequest
             $merged['currency_code'] = strtoupper(trim($this->input('currency_code')));
         }
 
+        if ($this->has('target_currency_code') && is_string($this->input('target_currency_code'))) {
+            $trimmedTarget = strtoupper(trim($this->input('target_currency_code')));
+            $merged['target_currency_code'] = $trimmedTarget !== '' ? $trimmedTarget : null;
+        }
+
         if ($this->has('notes') && is_string($this->input('notes'))) {
             $trimmed = trim($this->input('notes'));
             $merged['notes'] = $trimmed !== '' ? $trimmed : null;
@@ -41,6 +46,7 @@ class StoreOfficePaymentRequest extends FormRequest
         return [
             'amount' => ['required', 'numeric', 'gt:0', 'max:99999999999'],
             'currency_code' => ['required', 'string', 'size:3', 'exists:currencies,code'],
+            'target_currency_code' => ['nullable', 'string', 'in:SAR,YER'],
             'notes' => ['nullable', 'string', 'max:500'],
         ];
     }

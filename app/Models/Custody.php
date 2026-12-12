@@ -13,6 +13,7 @@ class Custody extends Model
         'distributor_id',
         'settlement_cycle_id',
         'paper_invoice_number',
+        'currency_code',
         'paper_invoice_total',
         'calculated_total',
         'is_matched',

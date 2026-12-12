@@ -21,6 +21,7 @@ class Customer extends Model
         'created_by',
         'credit_limit',
         'current_balance',
+        'balance_yer',
         'last_transaction_at',
         'is_active',
         'device_created_at',
@@ -35,6 +36,7 @@ class Customer extends Model
         return [
             'credit_limit' => 'decimal:2',
             'current_balance' => 'decimal:2',
+            'balance_yer' => 'decimal:2',
             'last_transaction_at' => 'datetime',
             'is_active' => 'boolean',
             'device_created_at' => 'datetime',

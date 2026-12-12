@@ -124,31 +124,37 @@ class DistributorStressAndEdgeCasesTest extends TestCase
         foreach ($targetCustomerIds as $customerId) {
             $customer = Customer::query()->findOrFail($customerId);
 
-            $sumDebit = (float) CustomerLedgerEntry::query()
-                ->where('customer_id', $customerId)
-                ->sum('debit');
-            $sumCredit = (float) CustomerLedgerEntry::query()
-                ->where('customer_id', $customerId)
-                ->sum('credit');
+            foreach (['SAR' => 'current_balance', 'YER' => 'balance_yer'] as $acctCurrency => $balanceField) {
+                $sumDebit = (float) CustomerLedgerEntry::query()
+                    ->where('customer_id', $customerId)
+                    ->where('account_currency_code', $acctCurrency)
+                    ->sum('debit');
+                $sumCredit = (float) CustomerLedgerEntry::query()
+                    ->where('customer_id', $customerId)
+                    ->where('account_currency_code', $acctCurrency)
+                    ->sum('credit');
 
-            $expectedBalance = number_format(round($sumDebit - $sumCredit, 2), 2, '.', '');
-            $this->assertSame(
-                $expectedBalance,
-                $customer->current_balance,
-                "Customer #{$customerId} current_balance does not match ledger debit - credit."
-            );
-
-            $latestEntry = CustomerLedgerEntry::query()
-                ->where('customer_id', $customerId)
-                ->orderByDesc('id')
-                ->first();
-
-            if ($latestEntry !== null) {
+                $expectedBalance = number_format(round($sumDebit - $sumCredit, 2), 2, '.', '');
+                $actualBalance = number_format(round((float) ($customer->{$balanceField} ?? 0), 2), 2, '.', '');
                 $this->assertSame(
-                    $customer->current_balance,
-                    $latestEntry->balance_after,
-                    "Customer #{$customerId} latest ledger balance_after diverges from current_balance."
+                    $expectedBalance,
+                    $actualBalance,
+                    "Customer #{$customerId} {$balanceField} ({$acctCurrency}) does not match ledger debit - credit."
                 );
+
+                $latestEntry = CustomerLedgerEntry::query()
+                    ->where('customer_id', $customerId)
+                    ->where('account_currency_code', $acctCurrency)
+                    ->orderByDesc('id')
+                    ->first();
+
+                if ($latestEntry !== null) {
+                    $this->assertSame(
+                        $actualBalance,
+                        $latestEntry->balance_after,
+                        "Customer #{$customerId} latest {$acctCurrency} ledger balance_after diverges from {$balanceField}."
+                    );
+                }
             }
         }
 

@@ -103,7 +103,7 @@ class AdminCycleService
         $summary = $this->formatCycleSummaries(collect([$cycle]), $now)[0];
 
         $custodies = Custody::query()
-            ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
+            ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,currency_code'])
             ->where('settlement_cycle_id', $cycle->id)
             ->orderByDesc('device_created_at')
             ->orderByDesc('id')
@@ -112,10 +112,12 @@ class AdminCycleService
         $formattedCustodies = $custodies->map(static function (Custody $custody): array {
             $paperTotal = round((float) $custody->paper_invoice_total, 2);
             $calcTotal = round((float) $custody->calculated_total, 2);
+            $custodyCurrency = strtoupper((string) ($custody->currency_code ?: 'SAR'));
 
             return [
                 'id' => (int) $custody->id,
                 'paper_invoice_number' => (string) $custody->paper_invoice_number,
+                'currency_code' => $custodyCurrency,
                 'paper_invoice_total' => $paperTotal,
                 'calculated_total' => $calcTotal,
                 'variance_amount' => round($calcTotal - $paperTotal, 2),
@@ -125,13 +127,14 @@ class AdminCycleService
                     ? "/api/v1/admin/custodies/{$custody->id}/photo"
                     : null,
                 'device_created_at' => $custody->device_created_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
-                'items' => $custody->items->map(static function ($item): array {
+                'items' => $custody->items->map(static function ($item) use ($custodyCurrency): array {
                     $product = $item->product;
                     $majorUnit = $product !== null ? $product->majorUnitName() : 'كرتون';
 
                     return [
                         'id' => (int) $item->id,
                         'product_id' => (int) $item->product_id,
+                        'currency_code' => strtoupper((string) ($item->currency_code ?: $custodyCurrency)),
                         'product_name' => $product?->name ?? "صنف #{$item->product_id}",
                         'major_unit_name' => $majorUnit,
                         'small_unit_name' => $product?->small_unit_name ?? 'باكت',
@@ -151,10 +154,10 @@ class AdminCycleService
 
         $invoices = Invoice::query()
             ->with([
-                'customer:id,name,phone,region_id,address,current_balance',
+                'customer:id,name,phone,region_id,address,current_balance,balance_yer',
                 'customer.region:id,name',
                 'distributor:id,name',
-                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code',
             ])
             ->where('settlement_cycle_id', $cycle->id)
             ->orderByDesc('id')
@@ -162,11 +165,11 @@ class AdminCycleService
 
         $payments = Payment::query()
             ->with([
-                'customer:id,name,phone,region_id,address,current_balance',
+                'customer:id,name,phone,region_id,address,current_balance,balance_yer',
                 'customer.region:id,name',
                 'distributor:id,name',
                 'currency:code,name_ar,symbol',
-                'invoice:id,invoice_number',
+                'invoice:id,invoice_number,currency_code',
             ])
             ->where('settlement_cycle_id', $cycle->id)
             ->orderByDesc('id')
@@ -246,9 +249,19 @@ class AdminCycleService
             ],
             'financial_summary' => [
                 'total_custodies_value_yer' => $totalCustodiesYer,
+                'custodies_by_currency' => $summary['custodies_by_currency'],
                 'total_sales_yer' => $summary['total_sales_yer'],
+                'sales_by_currency' => $summary['sales_by_currency'],
                 'cash_sales_yer' => $cashSalesYer,
                 'credit_sales_yer' => $creditSalesYer,
+                'cash_sales_by_currency' => [
+                    'SAR' => round((float) $invoices->where('currency_code', 'SAR')->sum('paid_amount_base'), 2),
+                    'YER' => round((float) $invoices->where('currency_code', 'YER')->sum('paid_amount_base'), 2),
+                ],
+                'credit_sales_by_currency' => [
+                    'SAR' => round((float) $invoices->where('currency_code', 'SAR')->sum('remaining_credit_base'), 2),
+                    'YER' => round((float) $invoices->where('currency_code', 'YER')->sum('remaining_credit_base'), 2),
+                ],
                 'payments_collected_yer' => $summary['total_collections_yer'],
                 'debt_collections_yer' => $debtCollectionsYer,
                 'expected_cash_yer' => $summary['expected_cash_yer'],
@@ -831,12 +844,46 @@ class AdminCycleService
             }
         }
 
+        $salesByCurrencyRows = Invoice::query()
+            ->selectRaw('settlement_cycle_id, currency_code, COALESCE(SUM(grand_total_base), 0) as total_sales')
+            ->whereIn('settlement_cycle_id', $cycleIds)
+            ->groupBy('settlement_cycle_id', 'currency_code')
+            ->get();
+
+        $salesByCurrencyMap = [];
+        foreach ($salesByCurrencyRows as $row) {
+            $cid = (int) $row->settlement_cycle_id;
+            if (! isset($salesByCurrencyMap[$cid])) {
+                $salesByCurrencyMap[$cid] = ['SAR' => 0.0, 'YER' => 0.0];
+            }
+            $code = strtoupper(trim((string) ($row->currency_code ?: 'SAR'))) ?: 'SAR';
+            $salesByCurrencyMap[$cid][$code] = round((float) $row->total_sales, 2);
+        }
+
+        $custodiesByCurrencyRows = Custody::query()
+            ->selectRaw('settlement_cycle_id, currency_code, COALESCE(SUM(calculated_total), 0) as total_val')
+            ->whereIn('settlement_cycle_id', $cycleIds)
+            ->groupBy('settlement_cycle_id', 'currency_code')
+            ->get();
+
+        $custodiesByCurrencyMap = [];
+        foreach ($custodiesByCurrencyRows as $row) {
+            $cid = (int) $row->settlement_cycle_id;
+            if (! isset($custodiesByCurrencyMap[$cid])) {
+                $custodiesByCurrencyMap[$cid] = ['SAR' => 0.0, 'YER' => 0.0];
+            }
+            $code = strtoupper(trim((string) ($row->currency_code ?: 'SAR'))) ?: 'SAR';
+            $custodiesByCurrencyMap[$cid][$code] = round((float) $row->total_val, 2);
+        }
+
         return $cycles->map(function (SettlementCycle $cycle) use (
             $now,
             $custodyAggs,
             $invoiceAggs,
             $paymentAggs,
             $cashBoxesByCycle,
+            $salesByCurrencyMap,
+            $custodiesByCurrencyMap,
         ): array {
             $distributor = $cycle->distributor;
 
@@ -877,6 +924,8 @@ class AdminCycleService
                 ? round((float) $cycle->expected_cash, 2)
                 : $totalCollections;
             $expectedCashByCurrency = $cashBoxesByCycle[$cycle->id] ?? ['YER' => 0.0, 'SAR' => 0.0, 'USD' => 0.0];
+            $salesByCurrency = $salesByCurrencyMap[$cycle->id] ?? ['SAR' => 0.0, 'YER' => 0.0];
+            $custodiesByCurrency = $custodiesByCurrencyMap[$cycle->id] ?? ['SAR' => 0.0, 'YER' => 0.0];
             $totalRoundingDiffYer = round((float) ($invStats?->total_rounding_diff_yer ?? 0.0), 2);
 
             $isClosed = $cycle->status === 'closed';
@@ -899,9 +948,11 @@ class AdminCycleService
                 'custodies_count' => (int) ($custodyStats?->cnt ?? 0),
                 'unmatched_custodies_count' => (int) ($custodyStats?->unmatched_cnt ?? 0),
                 'total_custodies_value_yer' => round((float) ($custodyStats?->total_val ?? 0.0), 2),
+                'custodies_by_currency' => $custodiesByCurrency,
                 'invoices_count' => (int) ($invStats?->cnt ?? 0),
                 'payments_count' => (int) ($payStats?->cnt ?? 0),
                 'total_sales_yer' => $totalSales,
+                'sales_by_currency' => $salesByCurrency,
                 'total_collections_yer' => $totalCollections,
                 'expected_cash_yer' => $expectedCash,
                 'expected_cash_sar' => $expectedCash,
@@ -959,6 +1010,7 @@ class AdminCycleService
             $items[] = [
                 'product_id' => (int) $stock->product_id,
                 'sku' => $product?->sku,
+                'currency_code' => strtoupper((string) ($product?->currency_code ?: 'SAR')),
                 'product_name' => $product?->name ?? "صنف #{$stock->product_id}",
                 'major_unit_name' => $majorUnit,
                 'small_unit_name' => $product?->small_unit_name ?? 'باكت',
@@ -1048,7 +1100,7 @@ class AdminCycleService
     {
         if ($cycle->status === 'open') {
             $stocks = VanStock::query()
-                ->with('product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price')
+                ->with('product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code')
                 ->where('distributor_id', $cycle->distributor_id)
                 ->where('quantity_base_units', '>', 0)
                 ->orderBy('product_id')

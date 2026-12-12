@@ -94,9 +94,16 @@ class CustomerController extends Controller
             return ApiResponseClass::sendError('العميل المطلوب غير موجود أو غير نشط.', [], 404);
         }
 
+        $rawCurrency = $request->query('currency');
+        $filterInput = $request->only(['from_date', 'to_date', 'type', 'per_page', 'page']);
+        if (is_string($rawCurrency) && trim($rawCurrency) !== '') {
+            $filterInput['currency'] = strtoupper(trim($rawCurrency));
+        }
+
         $validator = Validator::make(
-            $request->only(['from_date', 'to_date', 'type', 'per_page', 'page']),
+            $filterInput,
             [
+                'currency' => ['nullable', 'string', 'in:SAR,YER'],
                 'from_date' => ['nullable', 'date'],
                 'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
                 'type' => ['nullable', 'string', 'in:invoice,payment,adjustment,debit,credit'],
@@ -104,6 +111,7 @@ class CustomerController extends Controller
                 'page' => ['nullable', 'integer', 'min:1'],
             ],
             [
+                'currency.in' => 'عملة كشف الحساب المحددة غير صالحة.',
                 'from_date.date' => 'تاريخ البداية غير صالح.',
                 'to_date.date' => 'تاريخ النهاية غير صالح.',
                 'to_date.after_or_equal' => 'تاريخ النهاية يجب أن يكون مساوياً أو لاحقاً لتاريخ البداية.',

@@ -35,6 +35,8 @@ class InvoiceResource extends JsonResource
             'customer_address' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->address),
             'customer_phone_local' => $this->whenLoaded('customer', fn (): ?string => Customer::formatLocalPhone($this->customer?->phone)),
             'customer_balance' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->current_balance),
+            'customer_balance_sar' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->current_balance),
+            'customer_balance_yer' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->balance_yer),
             'distributor_name' => $this->whenLoaded('distributor', fn (): ?string => $this->distributor?->name),
             'settlement_cycle_id' => $this->settlement_cycle_id,
             'payment_type' => $this->payment_type,

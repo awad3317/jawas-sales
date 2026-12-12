@@ -482,7 +482,7 @@
         fetchCustomerStatement: function (customerId, params) {
             var q = [];
             if (params) {
-                ['from_date', 'to_date', 'type', 'per_page', 'page'].forEach(function (k) {
+                ['currency', 'from_date', 'to_date', 'type', 'per_page', 'page'].forEach(function (k) {
                     if (params[k] !== undefined && params[k] !== null && String(params[k]).trim() !== '') {
                         q.push(k + '=' + encodeURIComponent(String(params[k])));
                     }

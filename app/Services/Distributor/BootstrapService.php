@@ -5,6 +5,7 @@ namespace App\Services\Distributor;
 use App\Http\Resources\Distributor\BootstrapResource;
 use App\Models\Category;
 use App\Models\Currency;
+use App\Models\Custody;
 use App\Models\Customer;
 use App\Models\CustomerLedgerEntry;
 use App\Models\DistributorProductClearance;
@@ -77,11 +78,35 @@ class BootstrapService
                 }
             }
 
-            $roundingDiffTotal = (float) Invoice::query()
+            $salesByCurrency = ['SAR' => 0.0, 'YER' => 0.0];
+            $roundingDiffTotal = 0.0;
+            $cycleSales = Invoice::query()
                 ->where('settlement_cycle_id', $openCycle->id)
-                ->sum('rounding_diff_yer');
+                ->selectRaw('currency_code, COALESCE(SUM(grand_total_base), 0) as total_amount, COALESCE(SUM(rounding_diff_yer), 0) as total_rounding_diff_yer')
+                ->groupBy('currency_code')
+                ->get();
+
+            foreach ($cycleSales as $row) {
+                $code = strtoupper(trim((string) $row->currency_code)) ?: 'SAR';
+                $salesByCurrency[$code] = round((float) $row->total_amount, 2);
+                $roundingDiffTotal += (float) $row->total_rounding_diff_yer;
+            }
+
+            $custodiesByCurrency = ['SAR' => 0.0, 'YER' => 0.0];
+            $cycleCustodies = Custody::query()
+                ->where('settlement_cycle_id', $openCycle->id)
+                ->selectRaw('currency_code, COALESCE(SUM(calculated_total), 0) as total_amount')
+                ->groupBy('currency_code')
+                ->get();
+
+            foreach ($cycleCustodies as $row) {
+                $code = strtoupper(trim((string) $row->currency_code)) ?: 'SAR';
+                $custodiesByCurrency[$code] = round((float) $row->total_amount, 2);
+            }
 
             $openCycle->setAttribute('expected_cash_by_currency', $cashBoxes);
+            $openCycle->setAttribute('sales_by_currency', $salesByCurrency);
+            $openCycle->setAttribute('custodies_by_currency', $custodiesByCurrency);
             $openCycle->setAttribute('total_rounding_diff_yer', round($roundingDiffTotal, 2));
         }
 
@@ -128,6 +153,7 @@ class BootstrapService
                 'is_carton_only',
                 'small_unit_price',
                 'carton_price',
+                'currency_code',
             ])
             ->where('is_active', true)
             ->with([
@@ -216,7 +242,7 @@ class BootstrapService
         $missingVanProductIds = $vanStocks->pluck('product_id')->diff($productsById->keys())->unique()->values();
         if ($missingVanProductIds->isNotEmpty()) {
             Product::query()
-                ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'major_unit_name', 'units_per_carton', 'is_carton_only', 'small_unit_price', 'carton_price'])
+                ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'major_unit_name', 'units_per_carton', 'is_carton_only', 'small_unit_price', 'carton_price', 'currency_code'])
                 ->whereIn('id', $missingVanProductIds)
                 ->get()
                 ->each(fn (Product $p) => $productsById->put($p->id, $p));
@@ -236,6 +262,7 @@ class BootstrapService
                 'region_id',
                 'address',
                 'current_balance',
+                'balance_yer',
                 'credit_limit',
                 'last_transaction_at',
             ])
@@ -324,16 +351,18 @@ class BootstrapService
                 pay.id AS _pay_id, pay.client_uuid AS _pay_client_uuid, pay.receipt_number AS _pay_receipt_number,
                 pay.distributor_id AS _pay_distributor_id, pay.customer_id AS _pay_customer_id,
                 pay.settlement_cycle_id AS _pay_settlement_cycle_id, pay.invoice_id AS _pay_invoice_id,
-                pay.currency_code AS _pay_currency_code, pay.exchange_rate AS _pay_exchange_rate,
+                pay.currency_code AS _pay_currency_code, pay.target_currency_code AS _pay_target_currency_code,
+                pay.exchange_rate AS _pay_exchange_rate,
                 pay.amount_original AS _pay_amount_original, pay.amount_base AS _pay_amount_base, pay.amount_sar AS _pay_amount_sar,
+                pay.target_amount AS _pay_target_amount,
                 pay.note AS _pay_note, pay.print_count AS _pay_print_count,
                 pay.device_created_at AS _pay_device_created_at, pay.synced_at AS _pay_synced_at, pay.created_at AS _pay_created_at
             FROM (
                 SELECT
                     cle.*,
-                    SUM(cle.debit) OVER (PARTITION BY cle.customer_id) AS customer_total_debit,
-                    SUM(cle.credit) OVER (PARTITION BY cle.customer_id) AS customer_total_credit,
-                    ROW_NUMBER() OVER (PARTITION BY cle.customer_id ORDER BY cle.id DESC) AS row_num
+                    SUM(CASE WHEN cle.account_currency_code = 'SAR' THEN cle.debit ELSE 0 END) OVER (PARTITION BY cle.customer_id) AS customer_total_debit,
+                    SUM(CASE WHEN cle.account_currency_code = 'SAR' THEN cle.credit ELSE 0 END) OVER (PARTITION BY cle.customer_id) AS customer_total_credit,
+                    ROW_NUMBER() OVER (PARTITION BY cle.customer_id, cle.account_currency_code ORDER BY cle.id DESC) AS row_num
                 FROM customer_ledger_entries cle
                 INNER JOIN customers c ON c.id = cle.customer_id AND c.is_active = 1 AND c.region_id IN ({$regionIdCsv})
             ) t
@@ -362,7 +391,7 @@ class BootstrapService
             }
 
             $entryAttrs = [];
-            foreach (['id', 'customer_id', 'distributor_id', 'settlement_cycle_id', 'entry_type', 'reference_id', 'currency_code', 'exchange_rate', 'amount_original', 'debit', 'credit', 'balance_after', 'note', 'device_created_at', 'created_at'] as $col) {
+            foreach (['id', 'customer_id', 'distributor_id', 'settlement_cycle_id', 'entry_type', 'reference_id', 'currency_code', 'account_currency_code', 'exchange_rate', 'amount_original', 'debit', 'credit', 'balance_after', 'note', 'device_created_at', 'created_at'] as $col) {
                 $entryAttrs[$col] = $raw[$col] ?? null;
             }
 
@@ -427,7 +456,7 @@ class BootstrapService
             $missingProductIds = $items->pluck('product_id')->diff($productsById->keys())->unique()->values();
             if ($missingProductIds->isNotEmpty()) {
                 Product::query()
-                    ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'major_unit_name', 'units_per_carton', 'is_carton_only', 'small_unit_price', 'carton_price'])
+                    ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'major_unit_name', 'units_per_carton', 'is_carton_only', 'small_unit_price', 'carton_price', 'currency_code'])
                     ->whereIn('id', $missingProductIds)
                     ->get()
                     ->each(fn (Product $p) => $productsById->put($p->id, $p));

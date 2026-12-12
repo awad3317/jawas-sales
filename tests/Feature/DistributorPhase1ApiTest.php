@@ -293,7 +293,7 @@ class DistributorPhase1ApiTest extends TestCase
                 $scaledQueryCount,
                 'Bootstrap endpoint triggered N+1 queries when dataset scaled.'
             );
-            $this->assertLessThanOrEqual(16, $scaledQueryCount);
+            $this->assertLessThanOrEqual(17, $scaledQueryCount);
         } finally {
             Model::preventLazyLoading(false);
             DB::disableQueryLog();

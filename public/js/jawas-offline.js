@@ -705,6 +705,11 @@
                 if (item.entity_type === 'invoice') {
                     var grand = Number(meta.grand_total_base != null ? meta.grand_total_base : 0) || 0;
                     var paid = Number(meta.paid_amount_base != null ? meta.paid_amount_base : 0) || 0;
+                    var invCurr = String(p.invoice_currency_code || p.currency_code || meta.currency_code || 'SAR').toUpperCase();
+                    if (invCurr !== 'SAR' && invCurr !== 'YER') {
+                        invCurr = 'SAR';
+                    }
+                    var invSymbol = invCurr === 'YER' ? 'ر.ي' : 'ر.س';
                     var receiptObj = meta.receipt ? Object.assign({}, meta.receipt) : {
                         id: 'offline_' + item.client_uuid,
                         client_uuid: item.client_uuid,
@@ -714,8 +719,8 @@
                         customer_client_uuid: p.customer_client_uuid || meta.customer_client_uuid,
                         customer_name: meta.customer_name || '',
                         payment_type: meta.payment_type || 'credit',
-                        currency_code: p.currency_code || 'SAR',
-                        payment_currency_code: p.payment_currency_code !== undefined ? p.payment_currency_code : (paid > 0 ? (p.currency_code || 'SAR') : null),
+                        currency_code: invCurr,
+                        payment_currency_code: p.payment_currency_code !== undefined ? p.payment_currency_code : (paid > 0 ? invCurr : null),
                         exchange_rate: p.exchange_rate_used || p.client_exchange_rate || 1,
                         exchange_rate_used: p.exchange_rate_used || p.client_exchange_rate || null,
                         rounding_diff_yer: Number(meta.rounding_diff_yer) || 0,
@@ -736,6 +741,8 @@
                         type_label: 'فاتورة مبيعات (محلية)',
                         reference_id: null,
                         reference_number: p.offline_number || meta.offline_number || receiptObj.invoice_number || 'مسودة أوفلاين',
+                        currency_code: invCurr,
+                        account_currency_code: invCurr,
                         debit: grand,
                         credit: paid,
                         running_balance: null,
@@ -743,7 +750,7 @@
                         pending_sync: item.status === 'pending',
                         sync_failed: item.status === 'failed',
                         sync_error: item.error_message || null,
-                        note: paid > 0 ? ('مدفوع فوري: ' + paid.toLocaleString('en-US') + ' ر.س') : 'فاتورة آجلة',
+                        note: paid > 0 ? ('مدفوع فوري: ' + paid.toLocaleString('en-US') + ' ' + invSymbol) : 'فاتورة آجلة',
                         device_created_at: p.device_created_at || meta.device_created_at || item.created_at,
                         created_at: p.device_created_at || meta.device_created_at || item.created_at,
                         is_printable: true,
@@ -753,12 +760,17 @@
                     });
                 } else if (item.entity_type === 'payment') {
                     var payCurr = String(p.currency_code || p.payment_currency_code || 'SAR').toUpperCase();
+                    var targetCurr = String(p.target_currency_code || meta.target_currency_code || 'SAR').toUpperCase();
+                    if (targetCurr !== 'SAR' && targetCurr !== 'YER') {
+                        targetCurr = 'SAR';
+                    }
                     var payRate = Number(p.exchange_rate_used || p.client_exchange_rate) || 1;
                     var amtOrig = Number(p.paid_amount_original != null ? p.paid_amount_original : p.amount) || 0;
                     var fallbackSar = window.JawasCurrencyMath
                         ? window.JawasCurrencyMath.toSar(amtOrig, payCurr, payRate)
                         : amtOrig;
                     var amtBase = Number(meta.amount_base != null ? meta.amount_base : fallbackSar) || 0;
+                    var targetAmt = Number(meta.target_amount != null ? meta.target_amount : (payCurr === targetCurr ? amtOrig : amtBase)) || 0;
                     var payReceipt = meta.receipt ? Object.assign({}, meta.receipt) : {
                         id: 'offline_' + item.client_uuid,
                         client_uuid: item.client_uuid,
@@ -767,9 +779,12 @@
                         customer_id: p.customer_id || meta.customer_id,
                         customer_client_uuid: p.customer_client_uuid || meta.customer_client_uuid,
                         currency_code: payCurr,
+                        target_currency_code: targetCurr,
                         exchange_rate: payRate,
                         amount_original: amtOrig || amtBase,
                         amount_base: amtBase,
+                        amount_sar: amtBase,
+                        target_amount: targetAmt,
                         note: p.note || meta.note || '',
                         device_created_at: p.device_created_at || meta.device_created_at || item.created_at
                     };
@@ -780,8 +795,10 @@
                         type_label: 'سند قبض (محلي)',
                         reference_id: null,
                         reference_number: p.offline_number || meta.offline_number || payReceipt.receipt_number || 'مسودة أوفلاين',
+                        currency_code: payCurr,
+                        account_currency_code: targetCurr,
                         debit: 0,
-                        credit: amtBase,
+                        credit: targetAmt,
                         running_balance: null,
                         is_pending_sync: true,
                         pending_sync: item.status === 'pending',

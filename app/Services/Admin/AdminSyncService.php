@@ -492,6 +492,7 @@ class AdminSyncService
             'is_carton_only' => $isCartonOnly,
             'carton_price' => $payload['carton_price'] ?? 0,
             'small_unit_price' => $isCartonOnly ? ($payload['carton_price'] ?? 0) : ($payload['small_unit_price'] ?? 0),
+            'currency_code' => $payload['currency_code'] ?? 'SAR',
             'is_active' => array_key_exists('is_active', $payload) ? (bool) $payload['is_active'] : true,
             'has_clearance' => array_key_exists('has_clearance', $payload) ? (bool) $payload['has_clearance'] : false,
             'clearance_carton_price' => $payload['clearance_carton_price'] ?? null,
@@ -542,6 +543,9 @@ class AdminSyncService
             'small_unit_price' => array_key_exists('small_unit_price', $payload) && $payload['small_unit_price'] !== null
                 ? $payload['small_unit_price']
                 : $product->small_unit_price,
+            'currency_code' => array_key_exists('currency_code', $payload) && $payload['currency_code'] !== null
+                ? $payload['currency_code']
+                : ($product->currency_code ?: 'SAR'),
             'is_active' => array_key_exists('is_active', $payload) ? (bool) $payload['is_active'] : (bool) $product->is_active,
             'device_created_at' => $deviceCreatedAt,
         ];

@@ -54,28 +54,7 @@ class StatementService
                 return false;
             }
 
-            $sums = CustomerLedgerEntry::query()
-                ->where('customer_id', $lockedCustomer->id)
-                ->selectRaw('COALESCE(SUM(debit), 0) as total_debit, COALESCE(SUM(credit), 0) as total_credit')
-                ->first();
-
-            $netLedger = round((float) ($sums->total_debit ?? 0) - (float) ($sums->total_credit ?? 0), 2);
-            $targetBalance = round((float) $lockedCustomer->current_balance, 2);
-            $diff = round($targetBalance - $netLedger, 2);
-
-            if (abs($diff) <= 0.009) {
-                return false;
-            }
-
-            $alreadyHasOpening = CustomerLedgerEntry::query()
-                ->where('customer_id', $lockedCustomer->id)
-                ->where('entry_type', 'opening_balance')
-                ->exists();
-
-            if ($alreadyHasOpening) {
-                return false;
-            }
-
+            $reconciledAny = false;
             $distributorId = $lockedCustomer->created_by
                 ?: $fallbackDistributorId
                 ?: User::query()->where('role', 'distributor')->value('id')
@@ -94,52 +73,84 @@ class StatementService
                 ?? $lockedCustomer->created_at
                 ?? $now;
 
-            $debit = $diff > 0 ? number_format($diff, 2, '.', '') : '0.00';
-            $credit = $diff < 0 ? number_format(abs($diff), 2, '.', '') : '0.00';
+            foreach (['SAR', 'YER'] as $accountCurrency) {
+                $sums = CustomerLedgerEntry::query()
+                    ->where('customer_id', $lockedCustomer->id)
+                    ->where('account_currency_code', $accountCurrency)
+                    ->selectRaw('COALESCE(SUM(debit), 0) as total_debit, COALESCE(SUM(credit), 0) as total_credit')
+                    ->first();
 
-            CustomerLedgerEntry::query()->create([
-                'customer_id' => $lockedCustomer->id,
-                'distributor_id' => $distributorId,
-                'settlement_cycle_id' => $cycleId,
-                'entry_type' => 'opening_balance',
-                'reference_id' => null,
-                'currency_code' => 'SAR',
-                'exchange_rate' => '1.0000',
-                'amount_original' => number_format(abs($diff), 2, '.', ''),
-                'debit' => $debit,
-                'credit' => $credit,
-                'balance_after' => number_format($diff, 2, '.', ''),
-                'note' => 'رصيد افتتاحي',
-                'device_created_at' => $openingDate,
-                'created_at' => $lockedCustomer->created_at ?? $now,
-            ]);
+                $netLedger = round((float) ($sums->total_debit ?? 0) - (float) ($sums->total_credit ?? 0), 2);
+                $targetBalance = $accountCurrency === 'YER'
+                    ? round((float) ($lockedCustomer->balance_yer ?? 0), 2)
+                    : round((float) $lockedCustomer->current_balance, 2);
+                $diff = round($targetBalance - $netLedger, 2);
 
-            $entries = CustomerLedgerEntry::query()
-                ->where('customer_id', $lockedCustomer->id)
-                ->orderByRaw("CASE WHEN entry_type = 'opening_balance' THEN 0 ELSE 1 END ASC")
-                ->orderBy('created_at')
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
-
-            $running = 0.0;
-            foreach ($entries as $entry) {
-                $running = round($running + (float) $entry->debit - (float) $entry->credit, 2);
-                $formattedRunning = number_format($running, 2, '.', '');
-                if ((string) $entry->balance_after !== $formattedRunning) {
-                    $entry->balance_after = $formattedRunning;
-                    $entry->save();
+                if (abs($diff) <= 0.009) {
+                    continue;
                 }
+
+                $alreadyHasOpening = CustomerLedgerEntry::query()
+                    ->where('customer_id', $lockedCustomer->id)
+                    ->where('account_currency_code', $accountCurrency)
+                    ->where('entry_type', 'opening_balance')
+                    ->exists();
+
+                if ($alreadyHasOpening) {
+                    continue;
+                }
+
+                $debit = $diff > 0 ? number_format($diff, 2, '.', '') : '0.00';
+                $credit = $diff < 0 ? number_format(abs($diff), 2, '.', '') : '0.00';
+
+                CustomerLedgerEntry::query()->create([
+                    'customer_id' => $lockedCustomer->id,
+                    'distributor_id' => $distributorId,
+                    'settlement_cycle_id' => $cycleId,
+                    'entry_type' => 'opening_balance',
+                    'reference_id' => null,
+                    'currency_code' => $accountCurrency,
+                    'account_currency_code' => $accountCurrency,
+                    'exchange_rate' => '1.0000',
+                    'amount_original' => number_format(abs($diff), 2, '.', ''),
+                    'debit' => $debit,
+                    'credit' => $credit,
+                    'balance_after' => number_format($diff, 2, '.', ''),
+                    'note' => 'رصيد افتتاحي',
+                    'device_created_at' => $openingDate,
+                    'created_at' => $lockedCustomer->created_at ?? $now,
+                ]);
+
+                $entries = CustomerLedgerEntry::query()
+                    ->where('customer_id', $lockedCustomer->id)
+                    ->where('account_currency_code', $accountCurrency)
+                    ->orderByRaw("CASE WHEN entry_type = 'opening_balance' THEN 0 ELSE 1 END ASC")
+                    ->orderBy('created_at')
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                $running = 0.0;
+                foreach ($entries as $entry) {
+                    $running = round($running + (float) $entry->debit - (float) $entry->credit, 2);
+                    $formattedRunning = number_format($running, 2, '.', '');
+                    if ((string) $entry->balance_after !== $formattedRunning) {
+                        $entry->balance_after = $formattedRunning;
+                        $entry->save();
+                    }
+                }
+
+                $reconciledAny = true;
             }
 
-            return true;
+            return $reconciledAny;
         });
     }
 
     /**
      * Build a customer's account statement with period totals and paginated chronological ledger entries (zero N+1 queries).
      *
-     * @param  array{from_date?: mixed, to_date?: mixed, type?: mixed, per_page?: mixed, page?: mixed}  $filters
+     * @param  array{from_date?: mixed, to_date?: mixed, type?: mixed, currency?: mixed, per_page?: mixed, page?: mixed}  $filters
      * @return array<string, mixed>
      */
     public function getCustomerStatement(Customer $customer, array $filters = [], ?User $distributor = null): array
@@ -152,46 +163,101 @@ class StatementService
         $customer->refresh();
         $customer->loadMissing(['region:id,name']);
 
-        $baseQuery = CustomerLedgerEntry::query()
+        $requestedCurrency = isset($filters['currency']) && is_string($filters['currency'])
+            ? strtoupper(trim($filters['currency']))
+            : 'SAR';
+        if (! in_array($requestedCurrency, ['SAR', 'YER'], true)) {
+            $requestedCurrency = 'SAR';
+        }
+
+        $periodBaseQuery = CustomerLedgerEntry::query()
             ->where('customer_id', $customer->id);
 
         if (! empty($filters['from_date']) && is_string($filters['from_date'])) {
             $from = Carbon::parse($filters['from_date'], 'Asia/Aden')->startOfDay();
-            $baseQuery->where('created_at', '>=', $from);
+            $periodBaseQuery->where('created_at', '>=', $from);
         }
 
         if (! empty($filters['to_date']) && is_string($filters['to_date'])) {
             $to = Carbon::parse($filters['to_date'], 'Asia/Aden')->endOfDay();
-            $baseQuery->where('created_at', '<=', $to);
+            $periodBaseQuery->where('created_at', '<=', $to);
         }
 
-        // Compute summary totals across the customer's full period ledger regardless of row type filter
-        $totalDebit = number_format((float) (clone $baseQuery)->sum('debit'), 2, '.', '');
-        $totalCredit = number_format((float) (clone $baseQuery)->sum('credit'), 2, '.', '');
+        $sarSummaryQuery = (clone $periodBaseQuery)->where('account_currency_code', 'SAR');
+        $yerSummaryQuery = (clone $periodBaseQuery)->where('account_currency_code', 'YER');
 
-        if (! empty($filters['type']) && is_string($filters['type'])) {
-            $type = strtolower(trim($filters['type']));
-            if (in_array($type, ['invoice', 'payment', 'adjustment', 'opening_balance'], true)) {
-                $baseQuery->where('entry_type', $type);
-            } elseif ($type === 'debit') {
-                $baseQuery->where('debit', '>', 0);
-            } elseif ($type === 'credit') {
-                $baseQuery->where('credit', '>', 0);
+        $sarDebit = number_format((float) (clone $sarSummaryQuery)->sum('debit'), 2, '.', '');
+        $sarCredit = number_format((float) (clone $sarSummaryQuery)->sum('credit'), 2, '.', '');
+        $sarEntriesCount = (clone $sarSummaryQuery)->count();
+
+        $yerDebit = number_format((float) (clone $yerSummaryQuery)->sum('debit'), 2, '.', '');
+        $yerCredit = number_format((float) (clone $yerSummaryQuery)->sum('credit'), 2, '.', '');
+        $yerEntriesCount = (clone $yerSummaryQuery)->count();
+
+        $applyTypeFilter = static function ($query) use ($filters): void {
+            if (! empty($filters['type']) && is_string($filters['type'])) {
+                $type = strtolower(trim($filters['type']));
+                if (in_array($type, ['invoice', 'payment', 'adjustment', 'opening_balance'], true)) {
+                    $query->where('entry_type', $type);
+                } elseif ($type === 'debit') {
+                    $query->where('debit', '>', 0);
+                } elseif ($type === 'credit') {
+                    $query->where('credit', '>', 0);
+                }
             }
-        }
+        };
+
+        $activeQuery = (clone $periodBaseQuery)->where('account_currency_code', $requestedCurrency);
+        $applyTypeFilter($activeQuery);
 
         $perPage = isset($filters['per_page']) && (int) $filters['per_page'] > 0
             ? min(200, (int) $filters['per_page'])
             : 50;
 
-        $paginator = $baseQuery
+        $paginator = $activeQuery
             ->orderByRaw("CASE WHEN entry_type = 'opening_balance' THEN 0 ELSE 1 END ASC")
             ->orderBy('id')
             ->paginate($perPage);
 
         $entries = $paginator->getCollection();
-
         self::hydrateLedgerEntriesRelations($entries);
+
+        $otherCurrency = $requestedCurrency === 'SAR' ? 'YER' : 'SAR';
+        $otherEntriesCount = $otherCurrency === 'YER' ? $yerEntriesCount : $sarEntriesCount;
+        $otherEntries = collect();
+        if ($otherEntriesCount > 0) {
+            $otherQuery = (clone $periodBaseQuery)->where('account_currency_code', $otherCurrency);
+            $applyTypeFilter($otherQuery);
+            $otherEntries = $otherQuery
+                ->orderByRaw("CASE WHEN entry_type = 'opening_balance' THEN 0 ELSE 1 END ASC")
+                ->orderBy('id')
+                ->limit(200)
+                ->get();
+            self::hydrateLedgerEntriesRelations($otherEntries);
+        }
+
+        $activeSummary = $requestedCurrency === 'YER'
+            ? [
+                'currency_code' => 'YER',
+                'total_debit' => $yerDebit,
+                'total_credit' => $yerCredit,
+                'current_balance' => number_format((float) ($customer->balance_yer ?? 0), 2, '.', ''),
+                'entries_count' => $paginator->total(),
+            ]
+            : [
+                'currency_code' => 'SAR',
+                'total_debit' => $sarDebit,
+                'total_credit' => $sarCredit,
+                'current_balance' => $customer->current_balance,
+                'entries_count' => $paginator->total(),
+            ];
+
+        $sarResolvedEntries = $requestedCurrency === 'SAR'
+            ? LedgerEntryResource::collection($entries)->resolve()
+            : LedgerEntryResource::collection($otherEntries)->resolve();
+        $yerResolvedEntries = $requestedCurrency === 'YER'
+            ? LedgerEntryResource::collection($entries)->resolve()
+            : LedgerEntryResource::collection($otherEntries)->resolve();
 
         return [
             'customer' => [
@@ -204,15 +270,36 @@ class StatementService
                 'region_id' => $customer->region_id,
                 'region' => $customer->region?->name,
                 'current_balance' => $customer->current_balance,
+                'balance_sar' => $customer->current_balance,
+                'balance_yer' => number_format((float) ($customer->balance_yer ?? 0), 2, '.', ''),
                 'credit_limit' => $customer->credit_limit,
             ],
-            'summary' => [
-                'total_debit' => $totalDebit,
-                'total_credit' => $totalCredit,
-                'current_balance' => $customer->current_balance,
-                'entries_count' => $paginator->total(),
-            ],
+            'summary' => $activeSummary,
             'entries' => LedgerEntryResource::collection($entries)->resolve(),
+            'ledgers' => [
+                'SAR' => [
+                    'currency_code' => 'SAR',
+                    'summary' => [
+                        'currency_code' => 'SAR',
+                        'total_debit' => $sarDebit,
+                        'total_credit' => $sarCredit,
+                        'current_balance' => $customer->current_balance,
+                        'entries_count' => $sarEntriesCount,
+                    ],
+                    'entries' => $sarResolvedEntries,
+                ],
+                'YER' => [
+                    'currency_code' => 'YER',
+                    'summary' => [
+                        'currency_code' => 'YER',
+                        'total_debit' => $yerDebit,
+                        'total_credit' => $yerCredit,
+                        'current_balance' => number_format((float) ($customer->balance_yer ?? 0), 2, '.', ''),
+                        'entries_count' => $yerEntriesCount,
+                    ],
+                    'entries' => $yerResolvedEntries,
+                ],
+            ],
             'pagination' => [
                 'current_page' => $paginator->currentPage(),
                 'per_page' => $paginator->perPage(),

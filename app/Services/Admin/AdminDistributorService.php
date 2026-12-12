@@ -472,7 +472,7 @@ class AdminDistributorService
         }
 
         $vanStocksRows = VanStock::query()
-            ->with('product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price')
+            ->with('product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code')
             ->where('distributor_id', $loadedDistributor->id)
             ->where('quantity_base_units', '>', 0)
             ->orderBy('product_id')
@@ -542,6 +542,10 @@ class AdminDistributorService
                 'total_custodies_yer' => round($cycleCustodiesYer, 2),
                 'carried_over_value_yer' => round($carriedInYer, 2),
                 'total_sales_yer' => round((float) $cycleInvoices->sum('grand_total_base'), 2),
+                'sales_by_currency' => [
+                    'SAR' => round((float) $cycleInvoices->where('currency_code', 'SAR')->sum('grand_total_base'), 2),
+                    'YER' => round((float) $cycleInvoices->where('currency_code', 'YER')->sum('grand_total_base'), 2),
+                ],
                 'cash_sales_yer' => round($paidSales, 2),
                 'credit_sales_yer' => round((float) $cycleInvoices->sum('remaining_credit_base'), 2),
                 'payments_collected_yer' => $expectedCash,
@@ -584,7 +588,7 @@ class AdminDistributorService
 
         // Recent Custodies (15)
         $recentCustodies = Custody::query()
-            ->with(['items.product:id,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
+            ->with(['items.product:id,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,currency_code'])
             ->where('distributor_id', $loadedDistributor->id)
             ->orderByDesc('device_created_at')
             ->orderByDesc('id')
@@ -595,6 +599,7 @@ class AdminDistributorService
                     'id' => (int) $custody->id,
                     'settlement_cycle_id' => (int) $custody->settlement_cycle_id,
                     'paper_invoice_number' => (string) $custody->paper_invoice_number,
+                    'currency_code' => strtoupper((string) ($custody->currency_code ?: 'SAR')),
                     'paper_invoice_total' => round((float) $custody->paper_invoice_total, 2),
                     'calculated_total' => round((float) $custody->calculated_total, 2),
                     'is_matched' => (bool) $custody->is_matched,
@@ -609,10 +614,10 @@ class AdminDistributorService
         // Recent Invoices (20) & Payments (20)
         $recentInvoices = Invoice::query()
             ->with([
-                'customer:id,name,phone,region_id,address,current_balance',
+                'customer:id,name,phone,region_id,address,current_balance,balance_yer',
                 'customer.region:id,name',
                 'distributor:id,name',
-                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code',
             ])
             ->where('distributor_id', $loadedDistributor->id)
             ->orderByDesc('id')
@@ -624,11 +629,11 @@ class AdminDistributorService
 
         $recentPayments = Payment::query()
             ->with([
-                'customer:id,name,phone,region_id,address,current_balance',
+                'customer:id,name,phone,region_id,address,current_balance,balance_yer',
                 'customer.region:id,name',
                 'distributor:id,name',
                 'currency:code,name_ar,symbol',
-                'invoice:id,invoice_number',
+                'invoice:id,invoice_number,currency_code',
             ])
             ->where('distributor_id', $loadedDistributor->id)
             ->orderByDesc('id')
@@ -650,6 +655,7 @@ class AdminDistributorService
                 ->get()
                 ->map(static function (Customer $customer): array {
                     $bal = round((float) $customer->current_balance, 2);
+                    $balYer = round((float) ($customer->balance_yer ?? 0), 2);
 
                     return [
                         'id' => (int) $customer->id,
@@ -658,7 +664,10 @@ class AdminDistributorService
                         'region_id' => $customer->region_id !== null ? (int) $customer->region_id : null,
                         'region_name' => $customer->region?->name,
                         'current_balance' => number_format($bal, 2, '.', ''),
+                        'balance_sar' => number_format($bal, 2, '.', ''),
+                        'balance_yer' => number_format($balYer, 2, '.', ''),
                         'balance_status' => $bal > 0.009 ? 'debt' : ($bal < -0.009 ? 'credit' : 'settled'),
+                        'balance_yer_status' => $balYer > 0.009 ? 'debt' : ($balYer < -0.009 ? 'credit' : 'settled'),
                         'is_active' => (bool) $customer->is_active,
                     ];
                 })

@@ -33,8 +33,8 @@ class PaymentService
         $query = Payment::query()
             ->where('distributor_id', $distributor->id)
             ->with([
-                'customer:id,client_uuid,name,phone,region_id,address,current_balance',
-                'invoice:id,invoice_number',
+                'customer:id,client_uuid,name,phone,region_id,address,current_balance,balance_yer',
+                'invoice:id,invoice_number,currency_code',
                 'currency:code,name_ar,symbol,is_base,exchange_rate',
             ]);
 
@@ -95,8 +95,8 @@ class PaymentService
         $existing = Payment::query()
             ->where('client_uuid', $clientUuid)
             ->with([
-                'customer:id,client_uuid,name,phone,region_id,address,current_balance',
-                'invoice:id,invoice_number',
+                'customer:id,client_uuid,name,phone,region_id,address,current_balance,balance_yer',
+                'invoice:id,invoice_number,currency_code',
                 'currency:code,name_ar,symbol,is_base,exchange_rate',
             ])
             ->first();
@@ -135,6 +135,18 @@ class PaymentService
             throw DomainValidationException::withMessage('currency_code', 'العملة المحددة غير صالحة أو غير مفعلة.');
         }
 
+        $rawTargetCurrency = $data['target_currency_code'] ?? null;
+        $requestedTargetCurrency = ($rawTargetCurrency !== null && trim((string) $rawTargetCurrency) !== '')
+            ? strtoupper(trim((string) $rawTargetCurrency))
+            : null;
+        if ($requestedTargetCurrency !== null && ! in_array($requestedTargetCurrency, [CurrencyMath::BASE_CURRENCY, 'YER'], true)) {
+            throw DomainValidationException::withMessage('target_currency_code', 'الحساب المستهدف للسداد يجب أن يكون SAR أو YER.');
+        }
+
+        $yerCurrency = $currency->code === 'YER'
+            ? $currency
+            : Currency::query()->where('code', 'YER')->where('is_active', true)->first();
+
         $liveRate = round((float) $currency->exchange_rate, 4);
         $rateMode = $currency->resolvedRateMode();
 
@@ -159,6 +171,8 @@ class PaymentService
                 $data,
                 $clientUuid,
                 $currency,
+                $requestedTargetCurrency,
+                $yerCurrency,
                 $liveRate,
                 $rateMode,
                 $clientRate,
@@ -200,47 +214,6 @@ class PaymentService
                     );
                 }
 
-                // Resolve effective exchange rate (with offline historical rate protection on sync)
-                $effectiveRate = $liveRate;
-                $historicalRateAudit = null;
-                $rateMismatchRedFlag = false;
-
-                if ($clientRate !== null && abs($clientRate - $liveRate) >= 0.0001) {
-                    if ($allowHistoricalRate) {
-                        if ($currency->code === CurrencyMath::BASE_CURRENCY || (bool) $currency->is_base) {
-                            throw DomainValidationException::withMessage(
-                                'exchange_rate_used',
-                                'سعر الصرف للعملة الأساسية (SAR) ثابت عند 1.00 ولا يمكن تغييره.'
-                            );
-                        }
-
-                        $matchedHistory = CurrencyRateHistory::findOverlappingRate(
-                            (string) $currency->code,
-                            $clientRate,
-                            $cycle->opened_at ?? $now,
-                            $now
-                        );
-
-                        if ($matchedHistory === null) {
-                            throw DomainValidationException::withMessage(
-                                'exchange_rate_used',
-                                'سعر الصرف المرسل غير صالح ولم يكن معتمداً خلال هذه الدورة المفتوحة.'
-                            );
-                        }
-
-                        $effectiveRate = $clientRate;
-                        $historicalRateAudit = [
-                            'history_id' => $matchedHistory->id,
-                            'client_rate' => $clientRate,
-                            'live_rate' => $liveRate,
-                        ];
-                    } else {
-                        $rateMismatchRedFlag = true;
-                    }
-                }
-
-                $amountBase = CurrencyMath::toSar($amountOriginal, (string) $currency->code, $effectiveRate, $rateMode);
-
                 $targetInvoice = null;
                 if (! empty($data['invoice_id'])) {
                     $targetInvoice = Invoice::query()
@@ -259,23 +232,112 @@ class PaymentService
                         );
                     }
 
+                    $invoiceCurrencyCode = strtoupper((string) ($targetInvoice->currency_code ?: CurrencyMath::BASE_CURRENCY));
+                    if ($requestedTargetCurrency !== null && $requestedTargetCurrency !== $invoiceCurrencyCode) {
+                        throw DomainValidationException::withMessage(
+                            'target_currency_code',
+                            "الحساب المستهدف للسداد لا يطابق عملة الفاتورة المحددة ({$invoiceCurrencyCode})."
+                        );
+                    }
+                    $targetCurrencyCode = in_array($invoiceCurrencyCode, ['SAR', 'YER'], true)
+                        ? $invoiceCurrencyCode
+                        : CurrencyMath::BASE_CURRENCY;
+                } else {
+                    $targetCurrencyCode = $requestedTargetCurrency ?? CurrencyMath::BASE_CURRENCY;
+                }
+
+                // Resolve effective exchange rate (with offline historical rate protection on sync)
+                $effectivePayRate = $liveRate;
+                $liveYerRate = $yerCurrency !== null ? round((float) $yerCurrency->exchange_rate, 4) : 530.0;
+                $yerRateMode = $yerCurrency !== null ? $yerCurrency->resolvedRateMode() : CurrencyMath::MODE_UNITS_PER_SAR;
+                $effectiveYerRate = $liveYerRate;
+
+                $historicalRateAudit = null;
+                $rateMismatchRedFlag = false;
+
+                if ($clientRate !== null) {
+                    $rateSubjectCurrency = $currency->code !== CurrencyMath::BASE_CURRENCY
+                        ? $currency
+                        : ($targetCurrencyCode === 'YER' && $yerCurrency !== null ? $yerCurrency : $currency);
+                    $subjectLiveRate = round((float) $rateSubjectCurrency->exchange_rate, 4);
+
+                    if (abs($clientRate - $subjectLiveRate) >= 0.0001) {
+                        if ($allowHistoricalRate) {
+                            if ($rateSubjectCurrency->code === CurrencyMath::BASE_CURRENCY || (bool) $rateSubjectCurrency->is_base) {
+                                throw DomainValidationException::withMessage(
+                                    'exchange_rate_used',
+                                    'سعر الصرف للعملة الأساسية (SAR) ثابت عند 1.00 ولا يمكن تغييره.'
+                                );
+                            }
+
+                            $matchedHistory = CurrencyRateHistory::findOverlappingRate(
+                                (string) $rateSubjectCurrency->code,
+                                $clientRate,
+                                $cycle->opened_at ?? $now,
+                                $now
+                            );
+
+                            if ($matchedHistory === null) {
+                                throw DomainValidationException::withMessage(
+                                    'exchange_rate_used',
+                                    'سعر الصرف المرسل غير صالح ولم يكن معتمداً خلال هذه الدورة المفتوحة.'
+                                );
+                            }
+
+                            $historicalRateAudit = [
+                                'currency_code' => (string) $rateSubjectCurrency->code,
+                                'history_id' => $matchedHistory->id,
+                                'client_rate' => $clientRate,
+                                'live_rate' => $subjectLiveRate,
+                            ];
+
+                            if ($rateSubjectCurrency->code === $currency->code) {
+                                $effectivePayRate = $clientRate;
+                            }
+                            if ($rateSubjectCurrency->code === 'YER') {
+                                $effectiveYerRate = $clientRate;
+                            }
+                        } else {
+                            $rateMismatchRedFlag = true;
+                        }
+                    }
+                }
+
+                $amountSar = CurrencyMath::toSar($amountOriginal, (string) $currency->code, $effectivePayRate, $rateMode);
+
+                if ((string) $currency->code === $targetCurrencyCode) {
+                    $targetAmount = round($amountOriginal, 2);
+                } elseif ($targetCurrencyCode === CurrencyMath::BASE_CURRENCY) {
+                    $targetAmount = $amountSar;
+                } else {
+                    $targetAmount = CurrencyMath::fromSar($amountSar, 'YER', $effectiveYerRate, $yerRateMode, false);
+                }
+
+                if ($targetInvoice !== null) {
                     $invoiceRemaining = round((float) $targetInvoice->remaining_credit_base, 2);
 
-                    if ($currency->code === 'YER') {
-                        $yerSettle = CurrencyMath::calculateYerCashSettlement($invoiceRemaining, $effectiveRate);
+                    if ($targetCurrencyCode === CurrencyMath::BASE_CURRENCY && $currency->code === 'YER') {
+                        $yerSettle = CurrencyMath::calculateYerCashSettlement($invoiceRemaining, $effectivePayRate);
                         if (abs($amountOriginal - $yerSettle['payable_yer']) <= 0.01) {
-                            $amountBase = $invoiceRemaining;
+                            $targetAmount = $invoiceRemaining;
+                            $amountSar = $invoiceRemaining;
+                        }
+                    } elseif ($targetCurrencyCode === 'YER' && $currency->code !== 'YER') {
+                        $invRemSar = CurrencyMath::toSar($invoiceRemaining, 'YER', $effectiveYerRate, $yerRateMode);
+                        $exactPayNeeded = CurrencyMath::fromSar($invRemSar, (string) $currency->code, $effectivePayRate, $rateMode, false);
+                        if (abs($amountOriginal - $exactPayNeeded) <= 0.01) {
+                            $targetAmount = $invoiceRemaining;
                         }
                     }
 
-                    if (($amountBase - $invoiceRemaining) > 0.009) {
+                    if (($targetAmount - $invoiceRemaining) > 0.01) {
                         throw DomainValidationException::withMessage(
                             'amount',
                             'مبلغ السند يتجاوز الرصيد المتبقي على الفاتورة المحددة.'
                         );
                     }
 
-                    $newPaidBase = round((float) $targetInvoice->paid_amount_base + $amountBase, 2);
+                    $newPaidBase = round((float) $targetInvoice->paid_amount_base + $targetAmount, 2);
                     $grandBase = round((float) $targetInvoice->grand_total_base, 2);
                     $newRemainingBase = round(max(0.0, $grandBase - $newPaidBase), 2);
                     if ($newRemainingBase < 0.01) {
@@ -285,7 +347,16 @@ class PaymentService
 
                     $invoiceCurr = (string) ($targetInvoice->payment_currency_code ?: $targetInvoice->currency_code ?: CurrencyMath::BASE_CURRENCY);
                     $invoiceExchangeRate = max(0.0001, (float) ($targetInvoice->exchange_rate_used ?? $targetInvoice->exchange_rate ?: 1.0));
-                    $newPaidOriginal = CurrencyMath::fromSar($newPaidBase, $invoiceCurr, $invoiceExchangeRate, null, false);
+                    if ($targetCurrencyCode === 'YER') {
+                        if ($invoiceCurr === 'YER') {
+                            $newPaidOriginal = $newPaidBase;
+                        } else {
+                            $newPaidSar = CurrencyMath::toSar($newPaidBase, 'YER', $effectiveYerRate, $yerRateMode);
+                            $newPaidOriginal = CurrencyMath::fromSar($newPaidSar, $invoiceCurr, $invoiceExchangeRate, null, false);
+                        }
+                    } else {
+                        $newPaidOriginal = CurrencyMath::fromSar($newPaidBase, $invoiceCurr, $invoiceExchangeRate, null, false);
+                    }
                     $newPaymentType = $newRemainingBase < 0.01
                         ? 'cash'
                         : ($newPaidBase > 0 ? 'partial' : 'credit');
@@ -298,9 +369,13 @@ class PaymentService
                     ]);
                 }
 
-                if ($amountBase <= 0.0) {
-                    throw DomainValidationException::withMessage('amount', 'قيمة السند بالريال السعودي يجب أن تكون أكبر من صفر.');
+                if ($amountSar <= 0.0 || $targetAmount <= 0.0) {
+                    throw DomainValidationException::withMessage('amount', 'قيمة السند يجب أن تكون أكبر من صفر.');
                 }
+
+                $storedRate = ($currency->code === CurrencyMath::BASE_CURRENCY && $targetCurrencyCode === 'YER')
+                    ? $effectiveYerRate
+                    : $effectivePayRate;
 
                 $receiptNumber = self::generateNextReceiptNumber($now);
 
@@ -312,10 +387,12 @@ class PaymentService
                     'settlement_cycle_id' => $cycle->id,
                     'invoice_id' => $targetInvoice?->id,
                     'currency_code' => $currency->code,
-                    'exchange_rate' => number_format($effectiveRate, 4, '.', ''),
+                    'target_currency_code' => $targetCurrencyCode,
+                    'exchange_rate' => number_format($storedRate, 4, '.', ''),
                     'amount_original' => number_format($amountOriginal, 2, '.', ''),
-                    'amount_base' => number_format($amountBase, 2, '.', ''),
-                    'amount_sar' => number_format($amountBase, 2, '.', ''),
+                    'amount_base' => number_format($amountSar, 2, '.', ''),
+                    'amount_sar' => number_format($amountSar, 2, '.', ''),
+                    'target_amount' => number_format($targetAmount, 2, '.', ''),
                     'note' => $note,
                     'print_count' => 0,
                     'device_created_at' => $deviceCreatedAt,
@@ -323,21 +400,22 @@ class PaymentService
                 ]);
 
                 if ($historicalRateAudit !== null) {
+                    $auditCurr = $historicalRateAudit['currency_code'];
                     AuditLog::query()->create([
                         'user_id' => $distributor->id,
                         'action' => 'historical_exchange_rate_used',
                         'entity_type' => 'Payment',
                         'entity_id' => $payment->id,
                         'old_values' => [
-                            'currency_code' => $currency->code,
+                            'currency_code' => $auditCurr,
                             'historical_rate_id' => $historicalRateAudit['history_id'],
                         ],
                         'new_values' => [
-                            'currency_code' => $currency->code,
+                            'currency_code' => $auditCurr,
                             'exchange_rate_used' => number_format($historicalRateAudit['client_rate'], 4, '.', ''),
                             'current_live_rate' => number_format($historicalRateAudit['live_rate'], 4, '.', ''),
                             'receipt_number' => $payment->receipt_number,
-                            'summary' => "اعتماد سعر صرف تاريخي محفوظ أوفلاين ({$currency->code}: "
+                            'summary' => "اعتماد سعر صرف تاريخي محفوظ أوفلاين ({$auditCurr}: "
                                 .CurrencyMath::formatRate($historicalRateAudit['client_rate']).") لسند قبض #{$payment->receipt_number}",
                         ],
                         'is_red_flag' => false,
@@ -356,10 +434,10 @@ class PaymentService
                         ],
                         'new_values' => [
                             'currency_code' => $currency->code,
-                            'server_exchange_rate' => number_format($effectiveRate, 4, '.', ''),
+                            'server_exchange_rate' => number_format($storedRate, 4, '.', ''),
                             'receipt_number' => $payment->receipt_number,
                             'amount_original' => number_format($amountOriginal, 2, '.', ''),
-                            'amount_base' => number_format($amountBase, 2, '.', ''),
+                            'amount_base' => number_format($amountSar, 2, '.', ''),
                         ],
                         'is_red_flag' => true,
                         'device_created_at' => $deviceCreatedAt,
@@ -367,12 +445,13 @@ class PaymentService
                     ]);
                 }
 
-                $newExpectedCash = round((float) $cycle->expected_cash + $amountBase, 2);
+                $newExpectedCash = round((float) $cycle->expected_cash + $amountSar, 2);
                 $cycle->update([
                     'expected_cash' => number_format($newExpectedCash, 2, '.', ''),
                 ]);
 
-                $newCustomerBalance = round((float) $customer->current_balance - $amountBase, 2);
+                $balanceColumn = $targetCurrencyCode === 'YER' ? 'balance_yer' : 'current_balance';
+                $newCustomerBalance = round((float) $customer->{$balanceColumn} - $targetAmount, 2);
 
                 CustomerLedgerEntry::query()->create([
                     'customer_id' => $customer->id,
@@ -381,10 +460,11 @@ class PaymentService
                     'entry_type' => 'payment',
                     'reference_id' => $payment->id,
                     'currency_code' => $currency->code,
-                    'exchange_rate' => number_format($effectiveRate, 4, '.', ''),
+                    'account_currency_code' => $targetCurrencyCode,
+                    'exchange_rate' => number_format($storedRate, 4, '.', ''),
                     'amount_original' => number_format($amountOriginal, 2, '.', ''),
                     'debit' => '0.00',
-                    'credit' => number_format($amountBase, 2, '.', ''),
+                    'credit' => number_format($targetAmount, 2, '.', ''),
                     'balance_after' => number_format($newCustomerBalance, 2, '.', ''),
                     'note' => $note ?? "سند قبض #{$payment->receipt_number}",
                     'device_created_at' => $deviceCreatedAt,
@@ -392,7 +472,7 @@ class PaymentService
                 ]);
 
                 $customer->update([
-                    'current_balance' => number_format($newCustomerBalance, 2, '.', ''),
+                    $balanceColumn => number_format($newCustomerBalance, 2, '.', ''),
                     'last_transaction_at' => $now,
                 ]);
 
@@ -403,8 +483,8 @@ class PaymentService
                 ->where('client_uuid', $clientUuid)
                 ->where('distributor_id', $distributor->id)
                 ->with([
-                    'customer:id,client_uuid,name,phone,region_id,address,current_balance',
-                    'invoice:id,invoice_number',
+                    'customer:id,client_uuid,name,phone,region_id,address,current_balance,balance_yer',
+                    'invoice:id,invoice_number,currency_code',
                     'currency:code,name_ar,symbol,is_base,exchange_rate',
                 ])
                 ->first();
@@ -420,8 +500,8 @@ class PaymentService
         }
 
         $payment->load([
-            'customer:id,client_uuid,name,phone,region_id,address,current_balance',
-            'invoice:id,invoice_number',
+            'customer:id,client_uuid,name,phone,region_id,address,current_balance,balance_yer',
+            'invoice:id,invoice_number,currency_code',
             'currency:code,name_ar,symbol,is_base,exchange_rate',
         ]);
 

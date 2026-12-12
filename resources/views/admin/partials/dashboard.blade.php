@@ -46,6 +46,9 @@
                     <span class="text-xl sm:text-2xl font-extrabold text-[#1C2434] dark:text-white leading-none" x-text="formatMoney(kpis.today_sales_yer)">0</span>
                     <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.س</span>
                 </div>
+                <div x-show="Number(kpis.today_sales_yer_currency || 0) > 0" class="mt-1 text-[11px] font-extrabold text-[#D97706] dark:text-amber-300 tabular-nums">
+                    + <span x-text="formatMoney(kpis.today_sales_yer_currency)">0</span> ر.ي
+                </div>
                 <div class="mt-1.5 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">إجمالي مبيعات اليوم</div>
             </div>
         </div>
@@ -91,6 +94,9 @@
                 <div class="flex items-baseline gap-1.5 tabular-nums">
                     <span class="text-xl sm:text-2xl font-extrabold text-[#E11D48] dark:text-rose-400 leading-none" x-text="formatMoney(kpis.total_customer_debt_yer)">0</span>
                     <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.س</span>
+                </div>
+                <div x-show="Number(kpis.total_customer_debt_yer_currency || 0) > 0" class="mt-1 text-[11px] font-extrabold text-[#D97706] dark:text-amber-300 tabular-nums">
+                    + <span x-text="formatMoney(kpis.total_customer_debt_yer_currency)">0</span> ر.ي
                 </div>
                 <div class="mt-1.5 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">إجمالي مديونيات البقالات</div>
             </div>
@@ -466,7 +472,10 @@
                                 <span x-text="cycle.custodies_count">0</span> عهدة •
                                 <span x-text="cycle.invoices_count">0</span> فاتورة مبيعات
                             </td>
-                            <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_sales_yer) + ' ر.س'"></td>
+                            <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap">
+                                <div x-text="formatMoney(cycle.total_sales_yer) + ' ر.س'"></div>
+                                <div x-show="cycle.sales_by_currency && Number(cycle.sales_by_currency.YER || 0) > 0" class="text-[10.5px] font-bold text-[#D97706] dark:text-amber-300" x-text="'+ ' + formatMoney(cycle.sales_by_currency.YER) + ' ر.ي'"></div>
+                            </td>
                             <td class="py-3.5 px-4 font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_collections_yer) + ' ر.س'"></td>
                             <td class="py-3.5 px-4 text-left whitespace-nowrap">
                                 <div class="flex items-center justify-end gap-1.5">
@@ -522,6 +531,7 @@
                         <div>
                             <div class="text-[#64748B] dark:text-[#94A3B8]">المبيعات</div>
                             <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cycle.total_sales_yer) + ' ر.س'"></div>
+                            <div x-show="cycle.sales_by_currency && Number(cycle.sales_by_currency.YER || 0) > 0" class="text-[10.5px] font-extrabold text-[#D97706] dark:text-amber-300" x-text="'+ ' + formatMoney(cycle.sales_by_currency.YER) + ' ر.ي'"></div>
                         </div>
                         <div>
                             <div class="text-[#64748B] dark:text-[#94A3B8]">التحصيلات</div>

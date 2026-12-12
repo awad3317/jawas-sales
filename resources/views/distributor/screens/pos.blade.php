@@ -80,12 +80,50 @@
                 </span>
             </div>
 
-            <span
-                x-show="selectedStore"
-                class="px-2 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums shrink-0"
-                :class="$store.ui.balance.badgeClass(selectedStore ? (selectedStore.current_balance != null ? selectedStore.current_balance : (selectedStore.balance || 0)) : 0)"
-                x-text="$store.ui.balance.text(selectedStore ? (selectedStore.current_balance != null ? selectedStore.current_balance : (selectedStore.balance || 0)) : 0)"
-            ></span>
+            <div class="flex items-center gap-1.5 shrink-0 tabular-nums">
+                <span
+                    x-show="selectedStore"
+                    class="px-2 py-0.5 rounded-md text-[10px] font-extrabold"
+                    :class="$store.ui.balance.badgeClass(selectedStore ? (selectedStore.current_balance != null ? selectedStore.current_balance : (selectedStore.balance || 0)) : 0)"
+                    x-text="$store.ui.balance.textForCurrency(selectedStore ? (selectedStore.current_balance != null ? selectedStore.current_balance : (selectedStore.balance || 0)) : 0, 'SAR')"
+                ></span>
+                <span
+                    x-cloak
+                    x-show="selectedStore && Math.abs(Number(selectedStore.balance_yer) || 0) > 0.009"
+                    class="px-2 py-0.5 rounded-md text-[10px] font-extrabold"
+                    :class="$store.ui.balance.badgeClass(selectedStore ? selectedStore.balance_yer : 0)"
+                    x-text="$store.ui.balance.textForCurrency(selectedStore ? selectedStore.balance_yer : 0, 'YER')"
+                ></span>
+            </div>
+        </div>
+
+        {{-- Invoice Currency Switcher: Saudi Riyal (SAR) | Yemeni Riyal (YER) --}}
+        <div class="flex items-center justify-between gap-2 pt-0.5">
+            <span class="text-[11px] font-bold text-emerald-100/95">عملة الفاتورة:</span>
+            <div class="inline-flex rounded-xl p-0.5 bg-black/20 border border-white/15 shrink-0">
+                <button
+                    type="button"
+                    @click="setInvoiceCurrency('SAR')"
+                    :disabled="submitting"
+                    :class="invoiceCurrencyCode === 'SAR'
+                        ? 'bg-white text-emerald-900 shadow-2xs'
+                        : 'text-emerald-100 hover:text-white'"
+                    class="px-3 py-1 rounded-lg text-[11px] font-extrabold transition"
+                >
+                    سعودي (ر.س)
+                </button>
+                <button
+                    type="button"
+                    @click="setInvoiceCurrency('YER')"
+                    :disabled="submitting"
+                    :class="invoiceCurrencyCode === 'YER'
+                        ? 'bg-white text-emerald-900 shadow-2xs'
+                        : 'text-emerald-100 hover:text-white'"
+                    class="px-3 py-1 rounded-lg text-[11px] font-extrabold transition"
+                >
+                    يمني (ر.ي)
+                </button>
+            </div>
         </div>
     </header>
 
@@ -296,7 +334,7 @@
                             <div class="flex items-center justify-between gap-1 text-[11px]">
                                 <span class="font-extrabold text-light-on-surface dark:text-dark-on-surface truncate" x-text="product.large_unit_name">كرتون</span>
                                 <span class="font-bold text-primary dark:text-dark-success-text shrink-0">
-                                    <span x-text="formatMoney(effectiveCartonPrice(product))"></span> ر.س
+                                    <span x-text="formatMoney(effectiveCartonPrice(product))"></span> <span x-text="invoiceCurrencySymbol">ر.س</span>
                                 </span>
                             </div>
 
@@ -345,7 +383,7 @@
                             <div class="flex items-center justify-between gap-1 text-[11px]">
                                 <span class="font-extrabold text-light-on-surface dark:text-dark-on-surface truncate" x-text="product.small_unit_name">باكت</span>
                                 <span class="font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
-                                    <span x-text="formatMoney(product.small_unit_price)"></span> ر.س
+                                    <span x-text="formatMoney(effectiveSmallUnitPrice(product))"></span> <span x-text="invoiceCurrencySymbol">ر.س</span>
                                 </span>
                             </div>
 
@@ -409,7 +447,7 @@
                             >
                                 <span class="flex items-center gap-1.5 text-right min-w-0">
                                     <span>⚡</span>
-                                    <span class="truncate" x-text="product.clearance_label || ('تطبيق سعر التصفية (' + formatMoney(product.clearance_price) + ' ر.س / ' + product.large_unit_name + ')')"></span>
+                                    <span class="truncate" x-text="'تطبيق سعر التصفية (' + formatMoney(effectiveClearanceDisplayPrice(product)) + ' ' + invoiceCurrencySymbol + ' / ' + product.large_unit_name + (product.clearance_remaining_cartons != null ? (' • متبقي ' + product.clearance_remaining_cartons) : '') + ')'"></span>
                                 </span>
                                 <span class="flex items-center gap-1.5 shrink-0">
                                     <span x-show="cartonsQty(product) === 0" class="text-[10px] font-bold opacity-80" x-text="'(لـ ' + product.large_unit_name + ' فقط)'"></span>
@@ -446,7 +484,7 @@
                             <div class="font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">
                                 المجموع:
                                 <span class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="formatMoney(lineTotal(product))">0</span>
-                                ر.س
+                                <span x-text="invoiceCurrencySymbol">ر.س</span>
                             </div>
                         </div>
                     </div>
@@ -463,7 +501,7 @@
                 <div class="flex items-baseline gap-1.5">
                     <span class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">الإجمالي:</span>
                     <span class="text-lg font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="formatMoney(cartTotal)">0</span>
-                    <span class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">ر.س</span>
+                    <span class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant" x-text="invoiceCurrencySymbol">ر.س</span>
                     <span
                         x-show="selectedItemsCount > 0"
                         class="text-[11px] font-bold text-light-success-text dark:text-dark-success-text"
@@ -486,7 +524,7 @@
                     x-show="cartDiscountTotal > 0"
                     class="text-[10px] font-extrabold text-light-warning-text dark:text-dark-warning-text"
                 >
-                    وفرت بالتصفية: <span x-text="formatMoney(cartDiscountTotal)">0</span> ر.س
+                    وفرت بالتصفية: <span x-text="formatMoney(cartDiscountTotal)">0</span> <span x-text="invoiceCurrencySymbol">ر.س</span>
                 </div>
             </div>
 
@@ -561,40 +599,49 @@
             </div>
 
             <div class="px-2.5 h-9 rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger/30 text-light-danger-text dark:text-dark-danger-text text-[11px] font-extrabold flex items-center shrink-0">
-                آجل: <span class="mr-1" x-text="formatMoney(remainingCredit)">0</span> ر.س
+                آجل: <span class="mr-1" x-text="formatMoney(remainingCredit)">0</span> <span class="mr-0.5" x-text="invoiceCurrencySymbol">ر.س</span>
             </div>
+        </div>
+
+        <div
+            x-cloak
+            x-show="invoiceCurrencyCode === 'YER' && remainingCredit > 0"
+            class="rounded-xl bg-light-warning-bg dark:bg-dark-warning-bg border border-warning/50 px-2.5 py-1 text-[11px] font-extrabold text-light-warning-text dark:text-dark-warning-text flex items-center justify-between"
+        >
+            <span>إجمالي الآجل على البقالة:</span>
+            <span><span x-text="formatMoney(remainingCredit)">0</span> ر.ي (ثابت باليمني)</span>
         </div>
 
         {{-- Row 3: Live Multi-Currency Rate & YER Half-Down Rounding Strip / Overpayment Guard --}}
         <div
             x-cloak
-            x-show="exceedsGrandTotal || (paymentMode !== 'credit' && isNonSarCurrency && cartTotal > 0)"
+            x-show="exceedsGrandTotal || (paymentMode !== 'credit' && selectedPayDiffersFromInvoice && cartTotal > 0)"
             class="rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold flex items-center justify-between gap-2"
             :class="exceedsGrandTotal
                 ? 'bg-light-danger-bg dark:bg-dark-danger-bg border border-danger text-light-danger-text dark:text-dark-danger-text'
                 : 'bg-light-success-bg dark:bg-dark-success-bg border border-success/50 text-light-success-text dark:text-dark-success-text'"
         >
             <template x-if="exceedsGrandTotal">
-                <span>⚠ المبلغ المدفوع (<span x-text="formatMoney(paidBaseAmount)"></span> ر.س) يتجاوز إجمالي الفاتورة.</span>
+                <span>⚠ المبلغ المدفوع (<span x-text="formatMoney(paidBaseAmount)"></span> <span x-text="invoiceCurrencySymbol">ر.س</span>) يتجاوز إجمالي الفاتورة.</span>
             </template>
-            <template x-if="!exceedsGrandTotal && paymentMode !== 'credit' && isNonSarCurrency && cartTotal > 0">
+            <template x-if="!exceedsGrandTotal && paymentMode !== 'credit' && selectedPayDiffersFromInvoice && cartTotal > 0">
                 <div class="w-full space-y-0.5">
                     <div class="flex items-center justify-between gap-2">
-                        <span x-text="$store.ui.formatRateRelation(currencyBySelectedCode)"></span>
+                        <span x-text="effectiveRateRelationLabel"></span>
                         <span>
-                            <template x-if="currencyCode === 'YER' && paymentMode === 'cash'">
+                            <template x-if="invoiceCurrencyCode === 'SAR' && currencyCode === 'YER' && paymentMode === 'cash'">
                                 <span>
                                     الدقيق: <span x-text="formatMoney(yerSettlementInfo.exact_yer)">0</span> ر.ي
                                     ← المطلوب (تقريب 100): <strong x-text="formatMoney(yerSettlementInfo.payable_yer)">0</strong> ر.ي
                                 </span>
                             </template>
-                            <template x-if="!(currencyCode === 'YER' && paymentMode === 'cash')">
-                                <span>المعادل: <strong x-text="formatMoney(paidBaseAmount)">0</strong> ر.س</span>
+                            <template x-if="!(invoiceCurrencyCode === 'SAR' && currencyCode === 'YER' && paymentMode === 'cash')">
+                                <span>المعادل: <strong x-text="formatMoney(paidBaseAmount)">0</strong> <span x-text="invoiceCurrencySymbol">ر.س</span></span>
                             </template>
                         </span>
                     </div>
                     <div
-                        x-show="currencyCode === 'YER' && paymentMode === 'cash' && Math.abs(yerSettlementInfo.rounding_diff_yer) >= 0.01"
+                        x-show="invoiceCurrencyCode === 'SAR' && currencyCode === 'YER' && paymentMode === 'cash' && Math.abs(yerSettlementInfo.rounding_diff_yer) >= 0.01"
                         class="text-[10px] opacity-90 flex items-center justify-between"
                     >
                         <span>تسوية التقريب للوصول لـ 100 ر.ي:</span>

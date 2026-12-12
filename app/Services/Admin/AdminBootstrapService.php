@@ -58,16 +58,32 @@ class AdminBootstrapService
 
         $todaySales = (float) Invoice::query()
             ->whereBetween('created_at', [$todayStart, $todayEnd])
+            ->where('currency_code', 'SAR')
+            ->sum('grand_total_base');
+
+        $todaySalesYerCurrency = (float) Invoice::query()
+            ->whereBetween('created_at', [$todayStart, $todayEnd])
+            ->where('currency_code', 'YER')
             ->sum('grand_total_base');
 
         $todayCollections = (float) Payment::query()
             ->whereBetween('created_at', [$todayStart, $todayEnd])
             ->sum('amount_base');
 
+        $todayCollectionsYerCurrency = (float) Payment::query()
+            ->whereBetween('created_at', [$todayStart, $todayEnd])
+            ->where('target_currency_code', 'YER')
+            ->sum('target_amount');
+
         $totalCustomerDebt = (float) Customer::query()
             ->where('is_active', true)
             ->where('current_balance', '>', 0)
             ->sum('current_balance');
+
+        $totalCustomerDebtYerCurrency = (float) Customer::query()
+            ->where('is_active', true)
+            ->where('balance_yer', '>', 0)
+            ->sum('balance_yer');
 
         $openCyclesCount = SettlementCycle::query()
             ->where('status', 'open')
@@ -125,8 +141,11 @@ class AdminBootstrapService
             'synced_at' => $now->copy()->setTimezone('Asia/Aden')->toIso8601String(),
             'kpis' => [
                 'today_sales_yer' => number_format(round($todaySales, 2), 2, '.', ''),
+                'today_sales_yer_currency' => number_format(round($todaySalesYerCurrency, 2), 2, '.', ''),
                 'today_collections_yer' => number_format(round($todayCollections, 2), 2, '.', ''),
+                'today_collections_yer_currency' => number_format(round($todayCollectionsYerCurrency, 2), 2, '.', ''),
                 'total_customer_debt_yer' => number_format(round($totalCustomerDebt, 2), 2, '.', ''),
+                'total_customer_debt_yer_currency' => number_format(round($totalCustomerDebtYerCurrency, 2), 2, '.', ''),
                 'open_cycles_count' => $openCyclesCount,
                 'active_distributors_count' => $activeDistributorsCount,
                 'total_distributors_count' => $distributors->count(),

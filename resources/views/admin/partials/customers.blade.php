@@ -8,6 +8,9 @@
                     <span x-text="formatMoney(customerSummaryStats.total_debt_yer)">0</span>
                     <span class="text-xs font-bold">ر.س</span>
                 </div>
+                <div x-show="Number(customerSummaryStats.total_debt_yer_currency || 0) > 0" class="text-[11px] font-extrabold text-[#D97706] dark:text-amber-300 tabular-nums mt-0.5">
+                    + <span x-text="formatMoney(customerSummaryStats.total_debt_yer_currency)">0</span> ر.ي
+                </div>
                 <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-0.5 tabular-nums">
                     <span x-text="customerSummaryStats.indebted_customers_count">0</span> بقالة مدينة
                 </div>
@@ -26,6 +29,9 @@
                 <div class="text-lg font-extrabold text-[#3C50E0] dark:text-indigo-400 tabular-nums mt-0.5">
                     <span x-text="formatMoney(customerSummaryStats.total_credit_yer)">0</span>
                     <span class="text-xs font-bold">ر.س</span>
+                </div>
+                <div x-show="Number(customerSummaryStats.total_credit_yer_currency || 0) > 0" class="text-[11px] font-extrabold text-[#3C50E0] dark:text-indigo-300 tabular-nums mt-0.5">
+                    + <span x-text="formatMoney(customerSummaryStats.total_credit_yer_currency)">0</span> ر.ي
                 </div>
                 <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-0.5">مبالغ مدفوعة مقدماً</div>
             </div>
@@ -199,11 +205,19 @@
                                 <div x-show="cust.address" class="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5 truncate max-w-[200px]" x-text="cust.address"></div>
                             </td>
                             <td class="py-3.5 px-4">
-                                <span
-                                    class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums"
-                                    :class="formatBalanceBadgeClass(cust.current_balance)"
-                                    x-text="formatBalanceLabel(cust.current_balance)"
-                                ></span>
+                                <div class="flex flex-col items-start gap-1">
+                                    <span
+                                        class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums"
+                                        :class="formatBalanceBadgeClass(cust.current_balance)"
+                                        x-text="formatBalanceLabel(cust.current_balance, 'SAR')"
+                                    ></span>
+                                    <span
+                                        x-show="Math.abs(Number(cust.balance_yer || 0)) > 0.009"
+                                        class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold tabular-nums"
+                                        :class="formatBalanceBadgeClass(cust.balance_yer)"
+                                        x-text="formatBalanceLabel(cust.balance_yer, 'YER')"
+                                    ></span>
+                                </div>
                             </td>
                             <td class="py-3.5 px-4 text-center tabular-nums font-bold text-[#64748B] dark:text-slate-300">
                                 <span x-text="cust.invoices_count || 0">0</span> فاتورة مبيعات • <span x-text="cust.payments_count || 0">0</span> سند
@@ -276,11 +290,19 @@
                 </div>
 
                 <div class="flex items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
-                    <span
-                        class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-extrabold tabular-nums"
-                        :class="formatBalanceBadgeClass(cust.current_balance)"
-                        x-text="formatBalanceLabel(cust.current_balance)"
-                    ></span>
+                    <div class="flex flex-wrap items-center gap-1">
+                        <span
+                            class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-extrabold tabular-nums"
+                            :class="formatBalanceBadgeClass(cust.current_balance)"
+                            x-text="formatBalanceLabel(cust.current_balance, 'SAR')"
+                        ></span>
+                        <span
+                            x-show="Math.abs(Number(cust.balance_yer || 0)) > 0.009"
+                            class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums"
+                            :class="formatBalanceBadgeClass(cust.balance_yer)"
+                            x-text="formatBalanceLabel(cust.balance_yer, 'YER')"
+                        ></span>
+                    </div>
                     <span class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                         <span x-text="cust.invoices_count || 0">0</span> فاتورة مبيعات • <span x-text="cust.payments_count || 0">0</span> سند
                     </span>

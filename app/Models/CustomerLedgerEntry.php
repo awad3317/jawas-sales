@@ -16,6 +16,7 @@ class CustomerLedgerEntry extends Model
         'entry_type',
         'reference_id',
         'currency_code',
+        'account_currency_code',
         'exchange_rate',
         'amount_original',
         'debit',

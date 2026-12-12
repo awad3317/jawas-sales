@@ -16,6 +16,12 @@ class CustomerResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $balanceSar = round((float) $this->current_balance, 2);
+        $balanceYer = round((float) ($this->balance_yer ?? 0), 2);
+        $balanceYerStatus = $balanceYer > 0.009
+            ? 'debt'
+            : ($balanceYer < -0.009 ? 'credit' : 'settled');
+
         return [
             'id' => $this->id,
             'client_uuid' => $this->client_uuid,
@@ -26,6 +32,9 @@ class CustomerResource extends JsonResource
             'region_name' => $this->whenLoaded('region', fn (): ?string => $this->region?->name),
             'address' => $this->address,
             'current_balance' => $this->current_balance,
+            'balance_sar' => number_format($balanceSar, 2, '.', ''),
+            'balance_yer' => number_format($balanceYer, 2, '.', ''),
+            'balance_yer_status' => $balanceYerStatus,
             'credit_limit' => $this->credit_limit,
             'last_transaction_at' => $this->last_transaction_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
             'total_debit' => $this->when(

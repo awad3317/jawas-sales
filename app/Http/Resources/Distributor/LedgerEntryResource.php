@@ -34,6 +34,7 @@ class LedgerEntryResource extends JsonResource
             'reference_id' => $this->reference_id !== null ? (int) $this->reference_id : null,
             'reference_number' => $this->getAttribute('resolved_reference_number'),
             'currency_code' => $this->currency_code,
+            'account_currency_code' => strtoupper((string) ($this->account_currency_code ?: 'SAR')),
             'exchange_rate' => $this->exchange_rate,
             'amount_original' => $this->amount_original,
             'debit' => $this->debit,

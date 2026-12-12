@@ -28,6 +28,14 @@ class SettlementCycleResource extends JsonResource
                 'SAR' => 0.0,
                 'USD' => 0.0,
             ],
+            'sales_by_currency' => $this->getAttribute('sales_by_currency') ?? [
+                'SAR' => 0.0,
+                'YER' => 0.0,
+            ],
+            'custodies_by_currency' => $this->getAttribute('custodies_by_currency') ?? [
+                'SAR' => 0.0,
+                'YER' => 0.0,
+            ],
             'total_rounding_diff_yer' => round((float) ($this->getAttribute('total_rounding_diff_yer') ?? 0), 2),
             'received_cash' => $this->received_cash,
             'cash_variance' => $this->cash_variance,

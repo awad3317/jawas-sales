@@ -46,7 +46,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=20">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=21">
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
@@ -503,6 +503,23 @@
                         return '1 ر.س = ' + formatted + ' ' + this.symbolFor(c);
                     }
                     return '1 ' + this.symbolFor(c) + ' = ' + formatted + ' ر.س';
+                },
+                convertBetween: function (amount, fromCode, toCode, yerRate, yerMode) {
+                    var val = Number(amount) || 0;
+                    var from = String(fromCode || 'SAR').trim().toUpperCase();
+                    var to = String(toCode || 'SAR').trim().toUpperCase();
+                    if (from === to) {
+                        return Math.round(val * 100) / 100;
+                    }
+                    var r = Math.max(0.0001, Number(yerRate) || 530);
+                    var mode = yerMode || 'units_per_sar';
+                    if (from === 'SAR' && to === 'YER') {
+                        return this.fromSar(val, 'YER', r, mode, false);
+                    }
+                    if (from === 'YER' && to === 'SAR') {
+                        return this.toSar(val, 'YER', r, mode);
+                    }
+                    return Math.round(val * 100) / 100;
                 }
             };
 
@@ -534,27 +551,34 @@
                     }
                     return 'خالص';
                 },
-                text: function (rawBalance) {
-                    var st = this.state(rawBalance);
-                    var amt = this.absFormatted(rawBalance);
-                    if (st === 'debit') {
-                        return 'عليه ' + amt + ' ر.س';
-                    }
-                    if (st === 'credit') {
-                        return 'له ' + amt + ' ر.س';
-                    }
-                    return 'خالص 0 ر.س';
+                text: function (rawBalance, currencyCode) {
+                    return this.textForCurrency(rawBalance, currencyCode || 'SAR');
                 },
-                receiptLine: function (rawBalance) {
+                textForCurrency: function (rawBalance, currencyCode) {
+                    var code = String(currencyCode || 'SAR').trim().toUpperCase();
+                    var sym = code === 'YER' ? 'ر.ي' : (code === 'USD' ? '$' : 'ر.س');
                     var st = this.state(rawBalance);
                     var amt = this.absFormatted(rawBalance);
                     if (st === 'debit') {
-                        return { label: 'الرصيد المتبقي على العميل:', value: 'عليه ' + amt + ' ر.س' };
+                        return 'عليه ' + amt + ' ' + sym;
                     }
                     if (st === 'credit') {
-                        return { label: 'الرصيد لصالح العميل:', value: 'له ' + amt + ' ر.س' };
+                        return 'له ' + amt + ' ' + sym;
                     }
-                    return { label: 'رصيد العميل الحالي:', value: 'خالص (0 ر.س)' };
+                    return 'خالص 0 ' + sym;
+                },
+                receiptLine: function (rawBalance, currencyCode) {
+                    var code = String(currencyCode || 'SAR').trim().toUpperCase();
+                    var sym = code === 'YER' ? 'ر.ي' : (code === 'USD' ? '$' : 'ر.س');
+                    var st = this.state(rawBalance);
+                    var amt = this.absFormatted(rawBalance);
+                    if (st === 'debit') {
+                        return { label: 'الرصيد المتبقي على العميل:', value: 'عليه ' + amt + ' ' + sym };
+                    }
+                    if (st === 'credit') {
+                        return { label: 'الرصيد لصالح العميل:', value: 'له ' + amt + ' ' + sym };
+                    }
+                    return { label: 'رصيد العميل الحالي:', value: 'خالص (0 ' + sym + ')' };
                 },
                 badgeClass: function (rawBalance) {
                     var st = this.state(rawBalance);
@@ -819,6 +843,7 @@
                         client_uuid: window.JawasApi ? window.JawasApi.generateUuid() : '',
                         customer_id: '',
                         currency_code: 'YER',
+                        target_currency_code: 'SAR',
                         amount: '',
                         notes: '',
                         submitting: false,
@@ -1030,6 +1055,7 @@
 
                         // Compute net local balance adjustments from pending offline invoices/payments targeting offline customers
                         var offlineBalanceMap = {};
+                        var offlineBalanceYerMap = {};
                         this.outboxItems.forEach(function (item) {
                             var p = item.payload || {};
                             var meta = item.meta || {};
@@ -1038,9 +1064,20 @@
                                 return;
                             }
                             if (item.entity_type === 'invoice') {
-                                offlineBalanceMap[cUuid] = (offlineBalanceMap[cUuid] || 0) + (Number(meta.remaining_credit_base) || 0);
+                                var invCurr = String(p.invoice_currency_code || p.currency_code || meta.currency_code || 'SAR').toUpperCase();
+                                if (invCurr === 'YER') {
+                                    offlineBalanceYerMap[cUuid] = (offlineBalanceYerMap[cUuid] || 0) + (Number(meta.remaining_credit_base) || 0);
+                                } else {
+                                    offlineBalanceMap[cUuid] = (offlineBalanceMap[cUuid] || 0) + (Number(meta.remaining_credit_base) || 0);
+                                }
                             } else if (item.entity_type === 'payment') {
-                                offlineBalanceMap[cUuid] = (offlineBalanceMap[cUuid] || 0) - (Number(meta.amount_base) || 0);
+                                var tCurr = String(p.target_currency_code || meta.target_currency_code || 'SAR').toUpperCase();
+                                var tAmt = Number(meta.target_amount != null ? meta.target_amount : meta.amount_base) || 0;
+                                if (tCurr === 'YER') {
+                                    offlineBalanceYerMap[cUuid] = (offlineBalanceYerMap[cUuid] || 0) - tAmt;
+                                } else {
+                                    offlineBalanceMap[cUuid] = (offlineBalanceMap[cUuid] || 0) - tAmt;
+                                }
                             }
                         });
 
@@ -1054,6 +1091,7 @@
                                 var localPh = (item.meta && item.meta.phone_local) ||
                                     (window.JawasApi ? window.JawasApi.formatLocalPhone(p.phone) : '');
                                 var calcBal = Math.round((offlineBalanceMap[cUuid] || 0) * 100) / 100;
+                                var calcBalYer = Math.round((offlineBalanceYerMap[cUuid] || 0) * 100) / 100;
                                 return {
                                     id: 'offline_' + item.client_uuid,
                                     client_uuid: item.client_uuid,
@@ -1063,6 +1101,7 @@
                                     region_id: p.region_id,
                                     address: p.address || null,
                                     current_balance: calcBal.toFixed(2),
+                                    balance_yer: calcBalYer.toFixed(2),
                                     credit_limit: '0.00',
                                     last_transaction_at: null,
                                     pending_sync: item.status === 'pending',
@@ -1392,13 +1431,24 @@
                             return nextProd;
                         });
 
-                        // Update customer balance if numeric server customer
+                        // Update customer balance (SAR or YER independently) if numeric server customer
+                        var invCurr = String(effect.currency_code || 'SAR').toUpperCase();
+                        var isYerInv = invCurr === 'YER';
                         var remainingCredit = Number(effect.remaining_credit_base) || 0;
-                        var exactNewBalance = effect.server_customer_balance;
+                        var exactNewBalance = isYerInv ? effect.server_customer_balance_yer : effect.server_customer_balance;
                         if (effect.customer_id && !window.JawasOffline.isOfflineId(effect.customer_id)) {
                             this.customers = this.customers.map(function (c) {
                                 if (Number(c.id) !== Number(effect.customer_id)) {
                                     return c;
+                                }
+                                if (isYerInv) {
+                                    var nextBalYer = exactNewBalance !== undefined && exactNewBalance !== null
+                                        ? Number(exactNewBalance)
+                                        : (Math.round(((Number(c.balance_yer) || 0) + remainingCredit) * 100) / 100);
+                                    return Object.assign({}, c, {
+                                        balance_yer: nextBalYer.toFixed(2),
+                                        last_transaction_at: new Date().toISOString()
+                                    });
                                 }
                                 var nextBal = exactNewBalance !== undefined && exactNewBalance !== null
                                     ? Number(exactNewBalance)
@@ -1410,38 +1460,63 @@
                             });
                         }
 
-                        // Increment open settlement cycle expected_cash & dual currency cash box
+                        // Increment open settlement cycle expected_cash (SAR) & dual currency cash box & sales_by_currency
                         var paidBase = Number(effect.paid_amount_base) || 0;
-                        if (paidBase > 0 && this.settlementCycle) {
-                            var nextCash = Math.round(((Number(this.settlementCycle.expected_cash) || 0) + paidBase) * 100) / 100;
-                            var nextBoxes = Object.assign({ YER: 0, SAR: 0, USD: 0 }, this.settlementCycle.expected_cash_by_currency || {});
-                            var pCode = String(effect.payment_currency_code || 'SAR').toUpperCase();
-                            var pOrig = Number(effect.paid_amount_original) || paidBase;
-                            nextBoxes[pCode] = Math.round(((Number(nextBoxes[pCode]) || 0) + pOrig) * 100) / 100;
-                            this.settlementCycle = Object.assign({}, this.settlementCycle, {
-                                expected_cash: nextCash.toFixed(2),
-                                expected_cash_by_currency: nextBoxes
-                            });
+                        var paidCashSar = effect.paid_cash_sar !== undefined && effect.paid_cash_sar !== null
+                            ? (Number(effect.paid_cash_sar) || 0)
+                            : paidBase;
+                        var grandBase = Number(effect.grand_total_base) || 0;
+                        if (this.settlementCycle) {
+                            var cycleUpdates = {};
+                            if (grandBase > 0) {
+                                var nextSales = Object.assign({ SAR: 0, YER: 0 }, this.settlementCycle.sales_by_currency || {});
+                                nextSales[invCurr] = Math.round(((Number(nextSales[invCurr]) || 0) + grandBase) * 100) / 100;
+                                cycleUpdates.sales_by_currency = nextSales;
+                            }
+                            if (paidCashSar > 0) {
+                                var nextCash = Math.round(((Number(this.settlementCycle.expected_cash) || 0) + paidCashSar) * 100) / 100;
+                                var nextBoxes = Object.assign({ YER: 0, SAR: 0, USD: 0 }, this.settlementCycle.expected_cash_by_currency || {});
+                                var pCode = String(effect.payment_currency_code || invCurr).toUpperCase();
+                                var pOrig = Number(effect.paid_amount_original) || paidBase;
+                                nextBoxes[pCode] = Math.round(((Number(nextBoxes[pCode]) || 0) + pOrig) * 100) / 100;
+                                cycleUpdates.expected_cash = nextCash.toFixed(2);
+                                cycleUpdates.expected_cash_by_currency = nextBoxes;
+                            }
+                            if (Object.keys(cycleUpdates).length > 0) {
+                                this.settlementCycle = Object.assign({}, this.settlementCycle, cycleUpdates);
+                            }
                         }
 
                         this.persistOptimisticSnapshot();
                     },
 
                     /**
-                     * Optimistically decrement customer balance & increment expected_cash after a standalone payment.
+                     * Optimistically decrement target customer balance (SAR or YER) & increment expected_cash after a standalone payment.
                      */
                     applyLocalPaymentEffects: function (effect) {
                         var amountBase = Number(effect.amount_base) || 0;
-                        var exactNewBalance = effect.server_customer_balance;
+                        var targetCurr = String(effect.target_currency_code || 'SAR').toUpperCase();
+                        var isYerTarget = targetCurr === 'YER';
+                        var targetAmt = Number(effect.target_amount != null ? effect.target_amount : amountBase) || 0;
+                        var exactNewBalance = isYerTarget ? effect.server_customer_balance_yer : effect.server_customer_balance;
 
                         if (effect.customer_id && !window.JawasOffline.isOfflineId(effect.customer_id)) {
                             this.customers = this.customers.map(function (c) {
                                 if (Number(c.id) !== Number(effect.customer_id)) {
                                     return c;
                                 }
+                                if (isYerTarget) {
+                                    var nextBalYer = exactNewBalance !== undefined && exactNewBalance !== null
+                                        ? Number(exactNewBalance)
+                                        : (Math.round(((Number(c.balance_yer) || 0) - targetAmt) * 100) / 100);
+                                    return Object.assign({}, c, {
+                                        balance_yer: nextBalYer.toFixed(2),
+                                        last_transaction_at: new Date().toISOString()
+                                    });
+                                }
                                 var nextBal = exactNewBalance !== undefined && exactNewBalance !== null
                                     ? Number(exactNewBalance)
-                                    : (Math.round(((Number(c.current_balance) || 0) - amountBase) * 100) / 100);
+                                    : (Math.round(((Number(c.current_balance) || 0) - targetAmt) * 100) / 100);
                                 return Object.assign({}, c, {
                                     current_balance: nextBal.toFixed(2),
                                     last_transaction_at: new Date().toISOString()
@@ -1516,13 +1591,19 @@
                         var payTypeRaw = String(invoiceData.payment_type || invoiceData.payment_status || 'credit').toLowerCase();
                         var paidBaseVal = Number(invoiceData.paid_amount_base != null ? invoiceData.paid_amount_base : invoiceData.paid_amount) || 0;
                         var paidOrigVal = Number(invoiceData.paid_amount_original != null ? invoiceData.paid_amount_original : invoiceData.paid_amount) || 0;
+                        var invCurr = String(invoiceData.currency_code || 'SAR').toUpperCase();
+                        if (invCurr !== 'SAR' && invCurr !== 'YER') {
+                            invCurr = 'SAR';
+                        }
+                        var invSymbol = window.JawasCurrencyMath.symbolFor(invCurr);
                         var resolvedPayCurr = invoiceData.payment_currency_code !== undefined
                             ? invoiceData.payment_currency_code
-                            : ((payTypeRaw === 'credit' || paidBaseVal <= 0) ? null : (invoiceData.currency_code || 'SAR'));
-                        var currCode = String(resolvedPayCurr || 'SAR').toUpperCase();
+                            : ((payTypeRaw === 'credit' || paidBaseVal <= 0) ? null : invCurr);
+                        var payCurrCode = String(resolvedPayCurr || invCurr).toUpperCase();
                         var effRate = Number(invoiceData.exchange_rate_used != null ? invoiceData.exchange_rate_used : invoiceData.exchange_rate) || 1;
-                        var showCurrBox = Boolean(resolvedPayCurr && currCode !== 'SAR' && paidOrigVal > 0 && paidBaseVal > 0);
-                        var rateMode = window.JawasCurrencyMath.rateModeFor(currCode, null, currCode === 'SAR');
+                        var showCurrBox = Boolean(resolvedPayCurr && payCurrCode !== invCurr && paidOrigVal > 0 && paidBaseVal > 0);
+                        var rateLabelCurr = (invCurr === 'YER' && payCurrCode === 'SAR') ? 'YER' : payCurrCode;
+                        var rateMode = window.JawasCurrencyMath.rateModeFor(rateLabelCurr, null, rateLabelCurr === 'SAR');
 
                         var mappedItems = (invoiceData.items || []).map(function (item) {
                             var prod = self.productById(item.product_id);
@@ -1575,9 +1656,13 @@
                             };
                         });
 
-                        var resolvedBalance = invoiceData.customer_balance !== undefined && invoiceData.customer_balance !== null
-                            ? Number(invoiceData.customer_balance)
-                            : (cust ? Number(cust.current_balance) : null);
+                        var resolvedBalance = invCurr === 'YER'
+                            ? (invoiceData.customer_balance_yer !== undefined && invoiceData.customer_balance_yer !== null
+                                ? Number(invoiceData.customer_balance_yer)
+                                : (cust && cust.balance_yer !== undefined ? Number(cust.balance_yer) : null))
+                            : (invoiceData.customer_balance !== undefined && invoiceData.customer_balance !== null
+                                ? Number(invoiceData.customer_balance)
+                                : (cust ? Number(cust.current_balance) : null));
 
                         this.activeReceipt = {
                             type: 'invoice',
@@ -1590,13 +1675,14 @@
                             customer_name: invoiceData.customer_name || (cust ? cust.name : 'عميل نقدي'),
                             customer_meta: invoiceData.customer_meta || this.customerMetaString(cust, invoiceData),
                             payment_type_label: paymentTypeArabicLabel(invoiceData.payment_type || invoiceData.payment_status),
-                            currency_code: currCode,
+                            currency_code: invCurr,
+                            currency_symbol: invSymbol,
                             payment_currency_code: resolvedPayCurr,
-                            payment_currency_symbol: window.JawasCurrencyMath.symbolFor(currCode),
+                            payment_currency_symbol: window.JawasCurrencyMath.symbolFor(payCurrCode),
                             exchange_rate: effRate,
                             show_currency_box: showCurrBox,
                             is_foreign_currency: showCurrBox,
-                            rate_relation_label: window.JawasCurrencyMath.formatRateRelation(currCode, effRate, rateMode),
+                            rate_relation_label: window.JawasCurrencyMath.formatRateRelation(rateLabelCurr, effRate, rateMode),
                             rounding_diff_yer: Number(invoiceData.rounding_diff_yer) || 0,
                             subtotal_base: Number(invoiceData.subtotal_base != null ? invoiceData.subtotal_base : invoiceData.subtotal) || 0,
                             discount_total_base: Number(invoiceData.discount_total_base != null ? invoiceData.discount_total_base : invoiceData.discount_total) || 0,
@@ -1605,6 +1691,7 @@
                             paid_amount_base: paidBaseVal,
                             remaining_credit_base: Number(invoiceData.remaining_credit_base != null ? invoiceData.remaining_credit_base : invoiceData.remaining_amount) || 0,
                             customer_balance: resolvedBalance,
+                            balance_currency_code: invCurr,
                             print_count: Number(invoiceData.print_count) || 0,
                             items: mappedItems
                         };
@@ -1619,12 +1706,23 @@
                         var cust = this.customerByAnyId(paymentData.customer_id || paymentData.customer_client_uuid) || customerFallback || null;
                         var isOffline = Boolean(paymentData.is_offline || paymentData.pending_sync || !paymentData.id || window.JawasOffline.isOfflineId(paymentData.id));
                         var currCode = String(paymentData.currency_code || 'SAR').toUpperCase();
+                        var targetCurr = String(paymentData.target_currency_code || 'SAR').toUpperCase();
+                        if (targetCurr !== 'SAR' && targetCurr !== 'YER') {
+                            targetCurr = 'SAR';
+                        }
                         var effRate = Number(paymentData.exchange_rate || paymentData.exchange_rate_snapshot) || 1;
-                        var rateMode = window.JawasCurrencyMath.rateModeFor(currCode, null, currCode === 'SAR');
+                        var rateLabelCurr = (currCode === 'SAR' && targetCurr === 'YER') ? 'YER' : currCode;
+                        var rateMode = window.JawasCurrencyMath.rateModeFor(rateLabelCurr, null, rateLabelCurr === 'SAR');
 
-                        var resolvedBalance = paymentData.customer_balance !== undefined && paymentData.customer_balance !== null
-                            ? Number(paymentData.customer_balance)
-                            : (cust ? Number(cust.current_balance) : null);
+                        var resolvedBalance = targetCurr === 'YER'
+                            ? (paymentData.customer_balance_yer !== undefined && paymentData.customer_balance_yer !== null
+                                ? Number(paymentData.customer_balance_yer)
+                                : (cust && cust.balance_yer !== undefined ? Number(cust.balance_yer) : null))
+                            : (paymentData.customer_balance !== undefined && paymentData.customer_balance !== null
+                                ? Number(paymentData.customer_balance)
+                                : (cust ? Number(cust.current_balance) : null));
+
+                        var targetAmt = Number(paymentData.target_amount != null ? paymentData.target_amount : (paymentData.amount_base != null ? paymentData.amount_base : paymentData.base_amount)) || 0;
 
                         this.activeReceipt = {
                             type: 'payment',
@@ -1638,15 +1736,19 @@
                             customer_meta: paymentData.customer_meta || this.customerMetaString(cust, paymentData),
                             currency_code: currCode,
                             currency_symbol: window.JawasCurrencyMath.symbolFor(currCode),
+                            target_currency_code: targetCurr,
+                            target_currency_symbol: window.JawasCurrencyMath.symbolFor(targetCurr),
                             exchange_rate: effRate,
-                            show_currency_box: currCode !== 'SAR',
-                            is_foreign_currency: currCode !== 'SAR',
-                            rate_relation_label: window.JawasCurrencyMath.formatRateRelation(currCode, effRate, rateMode),
+                            show_currency_box: currCode !== targetCurr,
+                            is_foreign_currency: currCode !== targetCurr,
+                            rate_relation_label: window.JawasCurrencyMath.formatRateRelation(rateLabelCurr, effRate, rateMode),
                             amount_original: Number(paymentData.amount_original != null ? paymentData.amount_original : paymentData.amount) || 0,
                             amount_base: Number(paymentData.amount_base != null ? paymentData.amount_base : paymentData.base_amount) || 0,
+                            target_amount: targetAmt,
                             invoice_number: paymentData.invoice_number || null,
                             note: paymentData.note || paymentData.notes || '',
                             customer_balance: resolvedBalance,
+                            balance_currency_code: targetCurr,
                             print_count: Number(paymentData.print_count) || 0
                         };
 
@@ -1729,7 +1831,12 @@
                     },
 
                     get paymentFormExchangeRate() {
-                        return this.rateForCurrency(this.paymentForm.currency_code);
+                        var payCurr = String(this.paymentForm.currency_code || 'SAR').toUpperCase();
+                        var targetCurr = String(this.paymentForm.target_currency_code || 'SAR').toUpperCase();
+                        if (payCurr === 'SAR' && targetCurr === 'YER') {
+                            return this.rateForCurrency('YER');
+                        }
+                        return this.rateForCurrency(payCurr);
                     },
 
                     get paymentFormBaseAmount() {
@@ -1741,9 +1848,64 @@
                         return window.JawasCurrencyMath.toSar(
                             amt,
                             currCode,
-                            this.paymentFormExchangeRate,
+                            this.rateForCurrency(currCode),
                             this.rateModeForCurrency(currCode)
                         );
+                    },
+
+                    get paymentFormTargetAmount() {
+                        var amt = Number(this.paymentForm.amount) || 0;
+                        if (amt <= 0) {
+                            return 0;
+                        }
+                        var payCurr = String(this.paymentForm.currency_code || 'SAR').toUpperCase();
+                        var targetCurr = String(this.paymentForm.target_currency_code || 'SAR').toUpperCase();
+                        if (payCurr === targetCurr) {
+                            return Math.round(amt * 100) / 100;
+                        }
+                        var sarAmt = this.paymentFormBaseAmount;
+                        if (targetCurr === 'SAR') {
+                            return sarAmt;
+                        }
+                        return window.JawasCurrencyMath.fromSar(
+                            sarAmt,
+                            'YER',
+                            this.rateForCurrency('YER'),
+                            this.rateModeForCurrency('YER'),
+                            false
+                        );
+                    },
+
+                    get paymentFormTargetCurrencySymbol() {
+                        return window.JawasCurrencyMath.symbolFor(this.paymentForm.target_currency_code || 'SAR');
+                    },
+
+                    get paymentFormShowConversionBox() {
+                        var payCurr = String(this.paymentForm.currency_code || 'SAR').toUpperCase();
+                        var targetCurr = String(this.paymentForm.target_currency_code || 'SAR').toUpperCase();
+                        return payCurr !== targetCurr;
+                    },
+
+                    get paymentFormRateRelationLabel() {
+                        var payCurr = String(this.paymentForm.currency_code || 'SAR').toUpperCase();
+                        var targetCurr = String(this.paymentForm.target_currency_code || 'SAR').toUpperCase();
+                        var subjectCurr = (payCurr === 'SAR' && targetCurr === 'YER') ? 'YER' : payCurr;
+                        return this.formatRateRelation(this.currencyByCode(subjectCurr));
+                    },
+
+                    syncPaymentDefaultTarget: function (cust) {
+                        var c = cust || this.selectedPaymentCustomer;
+                        if (!c) {
+                            this.paymentForm.target_currency_code = 'SAR';
+                            return;
+                        }
+                        var balSar = Number(c.current_balance) || 0;
+                        var balYer = Number(c.balance_yer) || 0;
+                        if (balYer > 0.009 && balSar <= 0.009) {
+                            this.paymentForm.target_currency_code = 'YER';
+                        } else {
+                            this.paymentForm.target_currency_code = 'SAR';
+                        }
                     },
 
                     fillFullPaymentBalance: function () {
@@ -1751,16 +1913,35 @@
                         if (!cust) {
                             return;
                         }
-                        var balSar = Math.max(0, Number(cust.current_balance) || 0);
-                        if (balSar <= 0) {
+                        var targetCurr = String(this.paymentForm.target_currency_code || 'SAR').toUpperCase();
+                        var targetBal = targetCurr === 'YER'
+                            ? Math.max(0, Number(cust.balance_yer) || 0)
+                            : Math.max(0, Number(cust.current_balance) || 0);
+                        if (targetBal <= 0) {
                             this.paymentForm.amount = '';
                             return;
                         }
                         var currCode = String(this.paymentForm.currency_code || 'SAR').toUpperCase();
+                        if (currCode === targetCurr) {
+                            this.paymentForm.amount = Math.round(targetBal * 100) / 100;
+                            return;
+                        }
                         var rate = this.rateForCurrency(currCode);
                         var mode = this.rateModeForCurrency(currCode);
+                        if (targetCurr === 'YER') {
+                            var balAsSar = window.JawasCurrencyMath.toSar(
+                                targetBal,
+                                'YER',
+                                this.rateForCurrency('YER'),
+                                this.rateModeForCurrency('YER')
+                            );
+                            this.paymentForm.amount = currCode === 'SAR'
+                                ? balAsSar
+                                : window.JawasCurrencyMath.fromSar(balAsSar, currCode, rate, mode, false);
+                            return;
+                        }
                         this.paymentForm.amount = window.JawasCurrencyMath.fromSar(
-                            balSar,
+                            targetBal,
                             currCode,
                             rate,
                             mode,
@@ -1768,7 +1949,7 @@
                         );
                     },
 
-                    openPaymentModal: function (preselectedCustomerId) {
+                    openPaymentModal: function (preselectedCustomerId, preferredTargetCurrency) {
                         if (!this.paymentForm.client_uuid && window.JawasApi) {
                             this.paymentForm.client_uuid = window.JawasApi.generateUuid();
                         }
@@ -1777,13 +1958,19 @@
                             this.paymentForm.customer_id = String(preselectedCustomerId);
                         } else if (!this.paymentForm.customer_id || !this.customerByAnyId(this.paymentForm.customer_id)) {
                             var withDebt = this.mergedCustomers.find(function (c) {
-                                return (Number(c.current_balance) || 0) > 0;
+                                return (Number(c.current_balance) || 0) > 0 || (Number(c.balance_yer) || 0) > 0;
                             });
                             var fallbackCust = withDebt || this.mergedCustomers[0] || null;
                             this.paymentForm.customer_id = fallbackCust ? String(fallbackCust.id) : '';
                         }
 
-                        this.paymentForm.currency_code = 'YER';
+                        if (preferredTargetCurrency === 'SAR' || preferredTargetCurrency === 'YER') {
+                            this.paymentForm.target_currency_code = preferredTargetCurrency;
+                        } else {
+                            this.syncPaymentDefaultTarget();
+                        }
+
+                        this.paymentForm.currency_code = this.paymentForm.target_currency_code === 'YER' ? 'YER' : 'YER';
                         this.paymentForm.errorMessage = '';
                         this.paymentModalOpen = true;
                     },
@@ -1814,13 +2001,22 @@
                         }
 
                         var currCode = String(this.paymentForm.currency_code || 'YER').toUpperCase();
-                        var rate = this.rateForCurrency(currCode);
+                        var targetCurr = String(this.paymentForm.target_currency_code || 'SAR').toUpperCase();
+                        if (targetCurr !== 'SAR' && targetCurr !== 'YER') {
+                            targetCurr = 'SAR';
+                        }
+                        var rate = this.paymentFormExchangeRate;
+                        var payRate = this.rateForCurrency(currCode);
                         var mode = this.rateModeForCurrency(currCode);
-                        var baseAmount = window.JawasCurrencyMath.toSar(amountNum, currCode, rate, mode);
+                        var baseAmount = window.JawasCurrencyMath.toSar(amountNum, currCode, payRate, mode);
+                        var targetAmount = this.paymentFormTargetAmount;
                         var cleanNote = String(this.paymentForm.notes || '').trim() || null;
                         var deviceCreatedAt = window.JawasApi.nowTimestamp();
                         var custRef = window.JawasOffline.buildCustomerReference(targetCustomer);
-                        var projectedBalance = Math.round(((Number(targetCustomer.current_balance) || 0) - baseAmount) * 100) / 100;
+                        var prevTargetBal = targetCurr === 'YER'
+                            ? (Number(targetCustomer.balance_yer) || 0)
+                            : (Number(targetCustomer.current_balance) || 0);
+                        var projectedBalance = Math.round((prevTargetBal - targetAmount) * 100) / 100;
 
                         var syncPayload = {
                             client_uuid: this.paymentForm.client_uuid,
@@ -1828,6 +2024,7 @@
                             paid_amount_original: amountNum,
                             currency_code: currCode,
                             payment_currency_code: currCode,
+                            target_currency_code: targetCurr,
                             client_exchange_rate: rate,
                             exchange_rate_used: rate,
                             note: cleanNote,
@@ -1845,6 +2042,7 @@
                             self.paymentForm.amount = '';
                             self.paymentForm.notes = '';
                             self.paymentForm.currency_code = 'YER';
+                            self.paymentForm.target_currency_code = 'SAR';
                             self.paymentForm.errorMessage = '';
                             self.paymentForm.submitting = false;
                             self.paymentModalOpen = false;
@@ -1857,6 +2055,7 @@
                                 return Promise.resolve();
                             }
 
+                            var targetSym = window.JawasCurrencyMath.symbolFor(targetCurr);
                             var offlineReceipt = {
                                 id: 'offline_' + syncPayload.client_uuid,
                                 client_uuid: syncPayload.client_uuid,
@@ -1867,23 +2066,29 @@
                                 customer_name: targetCustomer.name,
                                 customer_meta: self.customerMetaString(targetCustomer),
                                 currency_code: currCode,
+                                target_currency_code: targetCurr,
                                 exchange_rate: rate,
                                 amount_original: amountNum,
                                 amount_base: baseAmount,
+                                amount_sar: baseAmount,
+                                target_amount: targetAmount,
                                 note: cleanNote,
-                                customer_balance: projectedBalance,
+                                customer_balance: targetCurr === 'SAR' ? projectedBalance : targetCustomer.current_balance,
+                                customer_balance_yer: targetCurr === 'YER' ? projectedBalance : (targetCustomer.balance_yer || 0),
                                 print_count: 0,
                                 device_created_at: deviceCreatedAt
                             };
 
                             return window.JawasOffline.enqueue('payment', syncPayload.client_uuid, syncPayload, {
-                                title: 'سند قبض — ' + targetCustomer.name + ' (' + formatMoney(baseAmount) + ' ر.س)',
+                                title: 'سند قبض — ' + targetCustomer.name + ' (' + formatMoney(targetAmount) + ' ' + targetSym + ')',
                                 customer_id: custRef.customer_id,
                                 customer_client_uuid: custRef.customer_client_uuid,
                                 amount_original: amountNum,
                                 currency_code: currCode,
+                                target_currency_code: targetCurr,
                                 exchange_rate: rate,
                                 amount_base: baseAmount,
+                                target_amount: targetAmount,
                                 note: cleanNote,
                                 device_created_at: deviceCreatedAt,
                                 receipt: offlineReceipt
@@ -1891,8 +2096,10 @@
                                 self.applyLocalPaymentEffects({
                                     customer_id: custRef.customer_id,
                                     currency_code: currCode,
+                                    target_currency_code: targetCurr,
                                     amount_original: amountNum,
-                                    amount_base: baseAmount
+                                    amount_base: baseAmount,
+                                    target_amount: targetAmount
                                 });
                                 self.reloadOutbox();
                                 finalizePaymentModalReset();
@@ -1923,6 +2130,7 @@
                             paid_amount_original: amountNum,
                             currency_code: currCode,
                             payment_currency_code: currCode,
+                            target_currency_code: targetCurr,
                             client_exchange_rate: rate,
                             exchange_rate_used: rate,
                             note: cleanNote,
@@ -1948,9 +2156,12 @@
                             self.applyLocalPaymentEffects({
                                 customer_id: custRef.customer_id,
                                 currency_code: res.data.currency_code || currCode,
+                                target_currency_code: res.data.target_currency_code || targetCurr,
                                 amount_original: Number(res.data.amount_original) || amountNum,
                                 amount_base: Number(res.data.amount_base) || baseAmount,
-                                server_customer_balance: res.data.customer_balance
+                                target_amount: Number(res.data.target_amount) || targetAmount,
+                                server_customer_balance: res.data.customer_balance_sar != null ? res.data.customer_balance_sar : res.data.customer_balance,
+                                server_customer_balance_yer: res.data.customer_balance_yer
                             });
 
                             finalizePaymentModalReset();
@@ -1995,6 +2206,13 @@
                         return this.mergedCustomers.reduce(function (sum, customer) {
                             var bal = Number(customer.current_balance) || 0;
                             return sum + (bal > 0 ? bal : 0);
+                        }, 0);
+                    },
+
+                    get totalMarketCreditYer() {
+                        return this.mergedCustomers.reduce(function (sum, customer) {
+                            var balYer = Number(customer.balance_yer) || 0;
+                            return sum + (balYer > 0 ? balYer : 0);
                         }, 0);
                     },
 
@@ -2554,14 +2772,18 @@
                             // Keep live balance synchronized with $store.ui.customers
                             var storeBalanceById = {};
                             this.$store.ui.customers.forEach(function (sc) {
-                                storeBalanceById[Number(sc.id)] = sc.current_balance;
+                                storeBalanceById[Number(sc.id)] = sc;
                             });
 
                             var hydratedServer = this.apiCustomers
                                 .filter(function (c) { return !c.pending_sync; })
                                 .map(function (c) {
-                                    if (storeBalanceById[Number(c.id)] !== undefined) {
-                                        return Object.assign({}, c, { current_balance: storeBalanceById[Number(c.id)] });
+                                    var matchSc = storeBalanceById[Number(c.id)];
+                                    if (matchSc) {
+                                        return Object.assign({}, c, {
+                                            current_balance: matchSc.current_balance,
+                                            balance_yer: matchSc.balance_yer != null ? matchSc.balance_yer : (c.balance_yer || '0.00')
+                                        });
                                     }
                                     return c;
                                 });
@@ -2574,7 +2796,7 @@
                             var normQ = normalizeArabicText(this.searchQuery || '');
 
                             return window.sortCustomersArabic(this.combinedCustomers.filter(function (c) {
-                                if (self.hasDebtOnly && (Number(c.current_balance) || 0) <= 0) {
+                                if (self.hasDebtOnly && (Number(c.current_balance) || 0) <= 0 && (Number(c.balance_yer) || 0) <= 0) {
                                     return false;
                                 }
                                 if (self.selectedRegionId && String(c.region_id) !== String(self.selectedRegionId)) {
@@ -2648,6 +2870,7 @@
                                     small_unit_name: smallName,
                                     units_per_carton: Number(p.units_per_carton) || 12,
                                     is_carton_only: Boolean(p.is_carton_only) || Number(p.units_per_carton) === 1,
+                                    currency_code: String(p.currency_code || 'SAR').toUpperCase(),
                                     carton_price: Number(p.carton_price) || 0,
                                     small_unit_price: Number(p.small_unit_price) || 0,
                                     norm_search: normalizeArabicText((p.name || '') + ' ' + skuVal + ' ' + smallName),
@@ -2675,6 +2898,7 @@
                                 small_unit_name: 'باكت',
                                 units_per_carton: Number(item.units_per_carton) || 12,
                                 is_carton_only: Boolean(item.is_carton_only) || Number(item.units_per_carton) === 1,
+                                currency_code: String(item.currency_code || 'SAR').toUpperCase(),
                                 carton_price: Number(item.carton_price) || 0,
                                 small_unit_price: Number(item.small_unit_price) || 500,
                                 norm_search: normalizeArabicText((item.name || '') + ' ' + skuVal + ' باكت'),
@@ -2947,10 +3171,38 @@
                             }
                         },
 
+                        get custodyCurrencyCode() {
+                            var sel = this.selectedLines;
+                            if (sel.length === 0) {
+                                return 'SAR';
+                            }
+                            var allYer = sel.every(function (l) {
+                                return String(l.currency_code || 'SAR').toUpperCase() === 'YER';
+                            });
+                            return allYer ? 'YER' : 'SAR';
+                        },
+
+                        get custodyCurrencySymbol() {
+                            return window.JawasCurrencyMath.symbolFor(this.custodyCurrencyCode);
+                        },
+
+                        lineInCustodyCurrency: function (amount, line) {
+                            var pCurr = String((line && line.currency_code) || 'SAR').toUpperCase();
+                            var cCurr = this.custodyCurrencyCode;
+                            if (pCurr === cCurr) {
+                                return Number(amount) || 0;
+                            }
+                            var yerRate = this.$store && this.$store.ui ? this.$store.ui.rateForCurrency('YER') : 530;
+                            var yerMode = this.$store && this.$store.ui ? this.$store.ui.rateModeForCurrency('YER') : 'units_per_sar';
+                            return window.JawasCurrencyMath.convertBetween(amount, pCurr, cCurr, yerRate, yerMode);
+                        },
+
                         lineTotal: function (line) {
                             var cartons = Math.max(0, parseInt(line.cartons_qty, 10) || 0);
                             var smallUnits = this.isCartonOnlyLine(line) ? 0 : Math.max(0, parseInt(line.small_units_qty, 10) || 0);
-                            return Math.round(((cartons * line.carton_price) + (smallUnits * line.small_unit_price)) * 100) / 100;
+                            var cPrice = this.lineInCustodyCurrency(line.carton_price, line);
+                            var sPrice = this.lineInCustodyCurrency(line.small_unit_price, line);
+                            return Math.round(((cartons * cPrice) + (smallUnits * sPrice)) * 100) / 100;
                         },
 
                         get selectedLines() {
@@ -3081,6 +3333,7 @@
                             var metaSnapshot = {
                                 title: 'عهدة فاتورة #' + normalizedPaperNumber,
                                 paper_invoice_number: normalizedPaperNumber,
+                                currency_code: this.custodyCurrencyCode,
                                 paper_invoice_total: this.paperTotalNumber,
                                 calculated_total: this.itemsTotal,
                                 difference_amount: this.difference,
@@ -3108,6 +3361,7 @@
                                         var jsonPayload = {
                                             client_uuid: self.clientUuid,
                                             paper_invoice_number: normalizedPaperNumber,
+                                            currency_code: self.custodyCurrencyCode,
                                             paper_invoice_total: self.paperTotalNumber,
                                             device_created_at: deviceCreatedAt,
                                             paper_photo_base64: compressedBase64,
@@ -3147,6 +3401,7 @@
                             var formData = new FormData();
                             formData.append('client_uuid', this.clientUuid);
                             formData.append('paper_invoice_number', normalizedPaperNumber);
+                            formData.append('currency_code', this.custodyCurrencyCode);
                             formData.append('paper_invoice_total', String(this.paperTotalNumber));
                             formData.append('device_created_at', deviceCreatedAt);
                             formData.append('items', JSON.stringify(itemsPayload));
@@ -3369,6 +3624,7 @@
                     return {
                         fallbackStore: config.store || {},
                         requestedCustomerKey: urlCustomerParam || String((config.store && config.store.id) || 1),
+                        selectedCurrency: 'SAR',
                         filterType: '',
                         loadingStatement: false,
                         loadingEntryId: null,
@@ -3395,6 +3651,13 @@
                                 if (cachedInit) {
                                     this.apiStatement = cachedInit;
                                 }
+                            }
+
+                            var initSarBal = this.balance;
+                            var initYerBal = this.balanceYer;
+                            var hasYerEntries = Number(this.apiStatement && this.apiStatement.ledgers && this.apiStatement.ledgers.YER && this.apiStatement.ledgers.YER.summary && this.apiStatement.ledgers.YER.summary.entries_count || 0) > 0;
+                            if (Math.abs(initSarBal) <= 0.009 && (Math.abs(initYerBal) > 0.009 || hasYerEntries)) {
+                                this.selectedCurrency = 'YER';
                             }
 
                             this.refreshPendingOutboxEntries();
@@ -3556,16 +3819,23 @@
                                 if (item.entity_type === 'invoice') {
                                     var grand = Number(meta.grand_total_base) || 0;
                                     var paid = Number(meta.paid_amount_base) || 0;
+                                    var invCurr = String(p.invoice_currency_code || p.currency_code || meta.currency_code || 'SAR').toUpperCase();
+                                    if (invCurr !== 'SAR' && invCurr !== 'YER') {
+                                        invCurr = 'SAR';
+                                    }
+                                    var invSym = invCurr === 'YER' ? 'ر.ي' : 'ر.س';
                                     list.push({
                                         id: 'offline_inv_' + item.client_uuid,
                                         entry_type: 'invoice',
                                         type_label: 'فاتورة مبيعات (محلية)',
                                         reference_id: null,
                                         reference_number: shortOfflineRef('OFF-INV', item.client_uuid),
+                                        currency_code: invCurr,
+                                        account_currency_code: invCurr,
                                         debit: grand,
                                         credit: paid,
                                         running_balance: null,
-                                        note: paid > 0 ? ('مدفوع فوري: ' + formatMoney(paid) + ' ر.س') : 'فاتورة آجلة',
+                                        note: paid > 0 ? ('مدفوع فوري: ' + formatMoney(paid) + ' ' + invSym) : 'فاتورة آجلة',
                                         created_at: meta.device_created_at || item.created_at,
                                         pending_sync: item.status === 'pending',
                                         sync_failed: item.status === 'failed',
@@ -3574,14 +3844,21 @@
                                     });
                                 } else if (item.entity_type === 'payment') {
                                     var amtBase = Number(meta.amount_base) || 0;
+                                    var targetCurr = String(p.target_currency_code || meta.target_currency_code || 'SAR').toUpperCase();
+                                    if (targetCurr !== 'SAR' && targetCurr !== 'YER') {
+                                        targetCurr = 'SAR';
+                                    }
+                                    var targetAmt = Number(meta.target_amount != null ? meta.target_amount : amtBase) || 0;
                                     list.push({
                                         id: 'offline_pay_' + item.client_uuid,
                                         entry_type: 'payment',
                                         type_label: 'سند قبض (محلي)',
                                         reference_id: null,
                                         reference_number: shortOfflineRef('OFF-PAY', item.client_uuid),
+                                        currency_code: p.currency_code || meta.currency_code || 'SAR',
+                                        account_currency_code: targetCurr,
                                         debit: 0,
-                                        credit: amtBase,
+                                        credit: targetAmt,
                                         running_balance: null,
                                         note: meta.note || '',
                                         created_at: meta.device_created_at || item.created_at,
@@ -3596,9 +3873,17 @@
                             return list;
                         },
 
+                        get allPendingInSelectedCurrency() {
+                            var targetCurr = this.selectedCurrency;
+                            return this.allPendingCustomerEntries.filter(function (entry) {
+                                var eCurr = String(entry.account_currency_code || 'SAR').toUpperCase();
+                                return eCurr === targetCurr;
+                            });
+                        },
+
                         get pendingCustomerEntries() {
                             var self = this;
-                            return this.allPendingCustomerEntries.filter(function (entry) {
+                            return this.allPendingInSelectedCurrency.filter(function (entry) {
                                 if (self.filterType === 'invoice') {
                                     return entry.entry_type === 'invoice';
                                 }
@@ -3610,39 +3895,98 @@
                         },
 
                         get serverEntries() {
-                            return (this.apiStatement && Array.isArray(this.apiStatement.entries))
-                                ? this.apiStatement.entries
-                                : [];
+                            var self = this;
+                            var ledgerEntries = null;
+                            if (this.apiStatement && this.apiStatement.ledgers && this.apiStatement.ledgers[this.selectedCurrency] && Array.isArray(this.apiStatement.ledgers[this.selectedCurrency].entries)) {
+                                ledgerEntries = this.apiStatement.ledgers[this.selectedCurrency].entries;
+                            } else if (this.apiStatement && Array.isArray(this.apiStatement.entries)) {
+                                var summaryCurr = (this.apiStatement.summary && this.apiStatement.summary.currency_code) || 'SAR';
+                                ledgerEntries = summaryCurr === this.selectedCurrency ? this.apiStatement.entries : [];
+                            } else {
+                                ledgerEntries = [];
+                            }
+                            if (!this.filterType) {
+                                return ledgerEntries;
+                            }
+                            return ledgerEntries.filter(function (e) {
+                                return e.entry_type === self.filterType;
+                            });
                         },
 
                         get balance() {
                             if (this.liveCustomer) {
                                 return Number(this.liveCustomer.current_balance) || 0;
                             }
-                            if (this.apiStatement && this.apiStatement.summary) {
+                            if (this.apiStatement && this.apiStatement.customer && this.apiStatement.customer.balance_sar != null) {
+                                return Number(this.apiStatement.customer.balance_sar) || 0;
+                            }
+                            if (this.apiStatement && this.apiStatement.summary && (this.apiStatement.summary.currency_code || 'SAR') === 'SAR') {
                                 return Number(this.apiStatement.summary.current_balance) || 0;
                             }
                             return 0;
                         },
 
+                        get balanceYer() {
+                            if (this.liveCustomer && this.liveCustomer.balance_yer != null) {
+                                return Number(this.liveCustomer.balance_yer) || 0;
+                            }
+                            if (this.apiStatement && this.apiStatement.customer && this.apiStatement.customer.balance_yer != null) {
+                                return Number(this.apiStatement.customer.balance_yer) || 0;
+                            }
+                            if (this.apiStatement && this.apiStatement.ledgers && this.apiStatement.ledgers.YER && this.apiStatement.ledgers.YER.summary) {
+                                return Number(this.apiStatement.ledgers.YER.summary.current_balance) || 0;
+                            }
+                            return 0;
+                        },
+
+                        get activeBalance() {
+                            return this.selectedCurrency === 'YER' ? this.balanceYer : this.balance;
+                        },
+
+                        get activeCurrencySymbol() {
+                            return this.selectedCurrency === 'YER' ? 'ر.ي' : 'ر.س';
+                        },
+
+                        get showCurrencyTabs() {
+                            if (Math.abs(this.balanceYer) > 0.009) {
+                                return true;
+                            }
+                            if (this.apiStatement && this.apiStatement.ledgers && this.apiStatement.ledgers.YER && Number(this.apiStatement.ledgers.YER.summary && this.apiStatement.ledgers.YER.summary.entries_count || 0) > 0) {
+                                return true;
+                            }
+                            return this.allPendingCustomerEntries.some(function (e) {
+                                return String(e.account_currency_code || 'SAR').toUpperCase() === 'YER';
+                            });
+                        },
+
+                        get activeLedgerSummary() {
+                            if (this.apiStatement && this.apiStatement.ledgers && this.apiStatement.ledgers[this.selectedCurrency] && this.apiStatement.ledgers[this.selectedCurrency].summary) {
+                                return this.apiStatement.ledgers[this.selectedCurrency].summary;
+                            }
+                            if (this.apiStatement && this.apiStatement.summary && (this.apiStatement.summary.currency_code || 'SAR') === this.selectedCurrency) {
+                                return this.apiStatement.summary;
+                            }
+                            return { total_debit: 0, total_credit: 0, current_balance: 0 };
+                        },
+
                         get totalDebit() {
-                            var base = (this.apiStatement && this.apiStatement.summary)
-                                ? (Number(this.apiStatement.summary.total_debit) || 0)
-                                : 0;
-                            var pendingAdd = this.allPendingCustomerEntries.reduce(function (s, e) {
+                            var base = Number(this.activeLedgerSummary.total_debit) || 0;
+                            var pendingAdd = this.allPendingInSelectedCurrency.reduce(function (s, e) {
                                 return s + (Number(e.debit) || 0);
                             }, 0);
                             return Math.round((base + pendingAdd) * 100) / 100;
                         },
 
                         get totalCredit() {
-                            var base = (this.apiStatement && this.apiStatement.summary)
-                                ? (Number(this.apiStatement.summary.total_credit) || 0)
-                                : 0;
-                            var pendingAdd = this.allPendingCustomerEntries.reduce(function (s, e) {
+                            var base = Number(this.activeLedgerSummary.total_credit) || 0;
+                            var pendingAdd = this.allPendingInSelectedCurrency.reduce(function (s, e) {
                                 return s + (Number(e.credit) || 0);
                             }, 0);
                             return Math.round((base + pendingAdd) * 100) / 100;
+                        },
+
+                        setCurrencyTab: function (currCode) {
+                            this.selectedCurrency = currCode === 'YER' ? 'YER' : 'SAR';
                         },
 
                         isEntryPrintable: function (entry) {
@@ -3685,6 +4029,11 @@
                                     if (res.data.customer) {
                                         self.$store.ui.syncCustomerRecord(res.data.customer);
                                     }
+                                    var sarCnt = Number(res.data.ledgers && res.data.ledgers.SAR && res.data.ledgers.SAR.summary && res.data.ledgers.SAR.summary.entries_count || 0);
+                                    var yerCnt = Number(res.data.ledgers && res.data.ledgers.YER && res.data.ledgers.YER.summary && res.data.ledgers.YER.summary.entries_count || 0);
+                                    if (sarCnt === 0 && yerCnt > 0 && Math.abs(self.balance) <= 0.009) {
+                                        self.selectedCurrency = 'YER';
+                                    }
                                 }
                             });
                         },
@@ -3701,7 +4050,8 @@
                                 region: this.customerRegionLabel,
                                 address: this.customerAddress,
                                 phone_local: this.customerPhoneLocal,
-                                current_balance: this.balance
+                                current_balance: this.balance,
+                                balance_yer: this.balanceYer
                             };
 
                             if (entry.entry_type === 'invoice' && entry.invoice && Array.isArray(entry.invoice.items) && entry.invoice.items.length > 0) {
@@ -3735,14 +4085,15 @@
                                         customer_id: this.resolvedServerCustomerId,
                                         customer_name: this.customerName,
                                         payment_type: 'credit',
-                                        currency_code: entry.currency_code || 'SAR',
+                                        currency_code: entry.account_currency_code || entry.currency_code || this.selectedCurrency || 'SAR',
                                         payment_currency_code: null,
                                         exchange_rate: entry.exchange_rate || 1,
                                         grand_total_base: entry.debit || entry.amount_original || 0,
                                         paid_amount_original: 0,
                                         paid_amount_base: 0,
                                         remaining_credit_base: entry.debit || entry.amount_original || 0,
-                                        customer_balance: entry.running_balance != null ? entry.running_balance : this.balance,
+                                        customer_balance: this.selectedCurrency === 'SAR' && entry.running_balance != null ? entry.running_balance : this.balance,
+                                        customer_balance_yer: this.selectedCurrency === 'YER' && entry.running_balance != null ? entry.running_balance : this.balanceYer,
                                         device_created_at: entry.device_created_at || entry.created_at,
                                         items: []
                                     }, custSnapshot);
@@ -3788,11 +4139,14 @@
                                             customer_id: self.resolvedServerCustomerId,
                                             customer_name: self.customerName,
                                             currency_code: entry.currency_code || 'SAR',
+                                            target_currency_code: entry.account_currency_code || self.selectedCurrency || 'SAR',
                                             exchange_rate: entry.exchange_rate || 1,
                                             amount_original: entry.amount_original || entry.credit,
                                             amount_base: entry.credit,
+                                            target_amount: entry.credit,
                                             note: entry.note,
-                                            customer_balance: entry.running_balance,
+                                            customer_balance: self.selectedCurrency === 'SAR' ? entry.running_balance : self.balance,
+                                            customer_balance_yer: self.selectedCurrency === 'YER' ? entry.running_balance : self.balanceYer,
                                             print_count: 1,
                                             created_at: entry.created_at
                                         }, custSnapshot);
@@ -3806,11 +4160,14 @@
                                     customer_id: this.resolvedServerCustomerId,
                                     customer_name: this.customerName,
                                     currency_code: entry.currency_code || 'SAR',
+                                    target_currency_code: entry.account_currency_code || this.selectedCurrency || 'SAR',
                                     exchange_rate: entry.exchange_rate || 1,
                                     amount_original: entry.amount_original || entry.credit,
                                     amount_base: entry.credit,
+                                    target_amount: entry.credit,
                                     note: entry.note,
-                                    customer_balance: entry.running_balance,
+                                    customer_balance: this.selectedCurrency === 'SAR' ? entry.running_balance : this.balance,
+                                    customer_balance_yer: this.selectedCurrency === 'YER' ? entry.running_balance : this.balanceYer,
                                     print_count: 1,
                                     created_at: entry.created_at
                                 }, custSnapshot);
@@ -3824,7 +4181,7 @@
 
                         openPaymentForCustomer: function () {
                             var key = this.resolvedServerCustomerId || this.requestedCustomerKey;
-                            this.$store.ui.openPaymentModal(key);
+                            this.$store.ui.openPaymentModal(key, this.selectedCurrency);
                         },
 
                         openEditModal: function () {
@@ -4003,7 +4360,10 @@
                             var msg =
                                 'كشف حساب — شركة جواس\n' +
                                 'العميل: ' + this.customerName + '\n' +
-                                'الرصيد الحالي: ' + window.JawasBalance.text(this.balance);
+                                'الرصيد السعودي: ' + window.JawasBalance.textForCurrency(this.balance, 'SAR');
+                            if (Math.abs(this.balanceYer) > 0.009) {
+                                msg += '\nالرصيد اليمني: ' + window.JawasBalance.textForCurrency(this.balanceYer, 'YER');
+                            }
                             window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
                         },
 
@@ -4053,6 +4413,7 @@
                                     available_base_units: availBase,
                                     units_per_carton: Math.max(1, Number(fp.units_per_carton) || 12),
                                     is_carton_only: Boolean(fp.is_carton_only) || Number(fp.units_per_carton) === 1,
+                                    currency_code: String(fp.currency_code || 'SAR').toUpperCase(),
                                     stock_badge: fp.stock_badge || 'متوفر',
                                     large_unit_name: fp.major_unit_name || fp.large_unit_name || 'كرتون',
                                     small_unit_name: fp.small_unit_name || 'باكت',
@@ -4135,6 +4496,7 @@
                                 available_base_units: availBase,
                                 units_per_carton: upc,
                                 is_carton_only: Boolean(p.is_carton_only) || upc === 1,
+                                currency_code: String(p.currency_code || 'SAR').toUpperCase(),
                                 stock_badge: availBase > 0
                                     ? (stock && stock.formatted ? stock.formatted : formatStockArabic(availBase, upc, largeName, smallName))
                                     : 'نفد (0)',
@@ -4186,6 +4548,7 @@
                             config.products,
                             null
                         ),
+                        invoiceCurrencyCode: 'SAR',
                         currencyCode: 'YER',
                         paymentMode: 'cash',
                         paidAmount: 0,
@@ -4313,27 +4676,77 @@
                             return this.isNonSarCurrency;
                         },
 
-                        get yerSettlementInfo() {
+                        get invoiceCurrencySymbol() {
+                            return window.JawasCurrencyMath.symbolFor(this.invoiceCurrencyCode || 'SAR');
+                        },
+
+                        get yerConversionRate() {
                             var yerCurr = this.$store.ui.currencyByCode('YER');
-                            var yerRate = yerCurr ? Math.max(0.0001, Number(yerCurr.exchange_rate) || 530) : 530;
-                            return window.JawasCurrencyMath.yerSettlement(this.cartTotal, yerRate);
+                            return yerCurr ? Math.max(0.0001, Number(yerCurr.exchange_rate) || 530) : 530;
+                        },
+
+                        get yerConversionRateMode() {
+                            var yerCurr = this.$store.ui.currencyByCode('YER');
+                            return (yerCurr && yerCurr.rate_mode) ? yerCurr.rate_mode : 'units_per_sar';
+                        },
+
+                        get yerSettlementInfo() {
+                            if (this.invoiceCurrencyCode === 'YER') {
+                                return {
+                                    exact_yer: this.cartTotal,
+                                    payable_yer: this.cartTotal,
+                                    rounding_diff_yer: 0
+                                };
+                            }
+                            return window.JawasCurrencyMath.yerSettlement(this.cartTotal, this.yerConversionRate);
                         },
 
                         get fullCartInSelectedCurrency() {
-                            var code = String(this.currencyCode || 'SAR').toUpperCase();
-                            if (code === 'SAR') {
+                            var payCode = String(this.currencyCode || 'SAR').toUpperCase();
+                            var invCode = String(this.invoiceCurrencyCode || 'SAR').toUpperCase();
+                            if (payCode === invCode) {
                                 return this.cartTotal;
                             }
-                            if (code === 'YER') {
-                                return this.yerSettlementInfo.payable_yer;
+                            if (invCode === 'SAR') {
+                                if (payCode === 'YER') {
+                                    return this.yerSettlementInfo.payable_yer;
+                                }
+                                return window.JawasCurrencyMath.fromSar(
+                                    this.cartTotal,
+                                    payCode,
+                                    this.selectedCurrencyRate,
+                                    this.selectedCurrencyRateMode,
+                                    false
+                                );
+                            }
+                            // YER invoice being settled in SAR or USD
+                            var totalSar = window.JawasCurrencyMath.toSar(
+                                this.cartTotal,
+                                'YER',
+                                this.yerConversionRate,
+                                this.yerConversionRateMode
+                            );
+                            if (payCode === 'SAR') {
+                                return totalSar;
                             }
                             return window.JawasCurrencyMath.fromSar(
-                                this.cartTotal,
-                                code,
+                                totalSar,
+                                payCode,
                                 this.selectedCurrencyRate,
                                 this.selectedCurrencyRateMode,
                                 false
                             );
+                        },
+
+                        setInvoiceCurrency: function (invCode) {
+                            var nextInv = invCode === 'YER' ? 'YER' : 'SAR';
+                            this.invoiceCurrencyCode = nextInv;
+                            if (nextInv === 'YER') {
+                                this.currencyCode = 'YER';
+                            } else if (String(this.currencyCode || 'SAR').toUpperCase() === 'SAR') {
+                                this.currencyCode = 'SAR';
+                            }
+                            this.syncPaidWithMode();
                         },
 
                         setCurrency: function (code) {
@@ -4423,16 +4836,43 @@
                             return parts.join(' + ');
                         },
 
-                        effectiveCartonPrice: function (product) {
-                            if (product.has_clearance && product.use_clearance && this.cartonsQty(product) > 0) {
-                                return Number(product.clearance_price) || 0;
+                        productPriceInInvoiceCurrency: function (rawAmount, product) {
+                            var pCurr = String((product && product.currency_code) || 'SAR').toUpperCase();
+                            var iCurr = String(this.invoiceCurrencyCode || 'SAR').toUpperCase();
+                            if (pCurr === iCurr) {
+                                return Math.round((Number(rawAmount) || 0) * 100) / 100;
                             }
-                            return Number(product.carton_price) || 0;
+                            return window.JawasCurrencyMath.convertBetween(
+                                rawAmount,
+                                pCurr,
+                                iCurr,
+                                this.yerConversionRate,
+                                this.yerConversionRateMode
+                            );
+                        },
+
+                        standardCartonPrice: function (product) {
+                            return this.productPriceInInvoiceCurrency(product ? product.carton_price : 0, product);
+                        },
+
+                        effectiveCartonPrice: function (product) {
+                            if (product && product.has_clearance && product.use_clearance && this.cartonsQty(product) > 0) {
+                                return this.productPriceInInvoiceCurrency(product.clearance_price, product);
+                            }
+                            return this.standardCartonPrice(product);
+                        },
+
+                        effectiveSmallUnitPrice: function (product) {
+                            return this.productPriceInInvoiceCurrency(product ? product.small_unit_price : 0, product);
+                        },
+
+                        effectiveClearanceDisplayPrice: function (product) {
+                            return this.productPriceInInvoiceCurrency(product ? product.clearance_price : 0, product);
                         },
 
                         lineStandardSubtotal: function (product) {
-                            var cStd = this.cartonsQty(product) * (Number(product.carton_price) || 0);
-                            var sStd = this.smallUnitsQty(product) * (Number(product.small_unit_price) || 0);
+                            var cStd = this.cartonsQty(product) * this.standardCartonPrice(product);
+                            var sStd = this.smallUnitsQty(product) * this.effectiveSmallUnitPrice(product);
                             return Math.round((cStd + sStd) * 100) / 100;
                         },
 
@@ -4440,13 +4880,13 @@
                             if (!product.has_clearance || !product.use_clearance || this.cartonsQty(product) <= 0) {
                                 return 0;
                             }
-                            var perCartonSave = Math.max(0, (Number(product.carton_price) || 0) - (Number(product.clearance_price) || 0));
+                            var perCartonSave = Math.max(0, this.standardCartonPrice(product) - this.effectiveCartonPrice(product));
                             return Math.round((this.cartonsQty(product) * perCartonSave) * 100) / 100;
                         },
 
                         lineTotal: function (product) {
                             var cTotal = this.cartonsQty(product) * this.effectiveCartonPrice(product);
-                            var sTotal = this.smallUnitsQty(product) * (Number(product.small_unit_price) || 0);
+                            var sTotal = this.smallUnitsQty(product) * this.effectiveSmallUnitPrice(product);
                             return Math.round((cTotal + sTotal) * 100) / 100;
                         },
 
@@ -4642,20 +5082,43 @@
                             }, 0);
                         },
 
-                        get cartTotal() {
+                        get cartHasConvertedSarItems() {
+                            if (this.invoiceCurrencyCode !== 'YER') {
+                                return false;
+                            }
+                            return this.selectedProducts.some(function (p) {
+                                return String((p && p.currency_code) || 'SAR').toUpperCase() === 'SAR';
+                            });
+                        },
+
+                        get cartRawTotal() {
                             var self = this;
                             return this.products.reduce(function (sum, product) {
                                 return Math.round((sum + self.lineTotal(product)) * 100) / 100;
                             }, 0);
                         },
 
-                        get paidBaseAmount() {
+                        get cartTotal() {
+                            if (this.cartHasConvertedSarItems) {
+                                return window.JawasCurrencyMath.roundYerHalfDownTo100(this.cartRawTotal);
+                            }
+                            return this.cartRawTotal;
+                        },
+
+                        get cartConversionRoundingDiffYer() {
+                            if (!this.cartHasConvertedSarItems) {
+                                return 0;
+                            }
+                            return Math.round((this.cartTotal - this.cartRawTotal) * 100) / 100;
+                        },
+
+                        get paidCashSar() {
                             var rawPaid = Math.max(0, Number(this.paidAmount) || 0);
                             if (rawPaid <= 0) {
                                 return 0;
                             }
                             var code = String(this.currencyCode || 'SAR').toUpperCase();
-                            if (code === 'YER' && this.cartTotal > 0 && Math.abs(rawPaid - this.yerSettlementInfo.payable_yer) <= 0.01) {
+                            if (this.invoiceCurrencyCode === 'SAR' && code === 'YER' && this.cartTotal > 0 && Math.abs(rawPaid - this.yerSettlementInfo.payable_yer) <= 0.01) {
                                 return this.cartTotal;
                             }
                             return window.JawasCurrencyMath.toSar(
@@ -4666,8 +5129,47 @@
                             );
                         },
 
+                        get paidBaseAmount() {
+                            var rawPaid = Math.max(0, Number(this.paidAmount) || 0);
+                            if (rawPaid <= 0) {
+                                return 0;
+                            }
+                            var code = String(this.currencyCode || 'SAR').toUpperCase();
+                            var invCode = String(this.invoiceCurrencyCode || 'SAR').toUpperCase();
+                            if (code === invCode) {
+                                return Math.round(rawPaid * 100) / 100;
+                            }
+                            if (invCode === 'SAR') {
+                                return this.paidCashSar;
+                            }
+                            // YER invoice paid in SAR/USD
+                            var sarPaid = this.paidCashSar;
+                            var yerPaid = window.JawasCurrencyMath.fromSar(
+                                sarPaid,
+                                'YER',
+                                this.yerConversionRate,
+                                this.yerConversionRateMode,
+                                false
+                            );
+                            if (this.cartTotal > 0 && (Math.abs(yerPaid - this.cartTotal) <= 0.01 || Math.abs(rawPaid - this.fullCartInSelectedCurrency) <= 0.01)) {
+                                return this.cartTotal;
+                            }
+                            return yerPaid;
+                        },
+
                         get exceedsGrandTotal() {
-                            return (this.paidBaseAmount - this.cartTotal) > 0.009;
+                            return (this.paidBaseAmount - this.cartTotal) > 0.01;
+                        },
+
+                        get selectedPayDiffersFromInvoice() {
+                            return String(this.currencyCode || 'SAR').toUpperCase() !== String(this.invoiceCurrencyCode || 'SAR').toUpperCase();
+                        },
+
+                        get effectiveRateRelationLabel() {
+                            var payCode = String(this.currencyCode || 'SAR').toUpperCase();
+                            var invCode = String(this.invoiceCurrencyCode || 'SAR').toUpperCase();
+                            var subjectCode = (invCode === 'YER' && payCode === 'SAR') ? 'YER' : payCode;
+                            return this.$store.ui.formatRateRelation(this.$store.ui.currencyByCode(subjectCode));
                         },
 
                         syncPaidWithMode: function () {
@@ -4690,12 +5192,13 @@
                         onPaidInput: function () {
                             var rawPaid = Math.max(0, Number(this.paidAmount) || 0);
                             var code = String(this.currencyCode || 'SAR').toUpperCase();
+                            var invCode = String(this.invoiceCurrencyCode || 'SAR').toUpperCase();
                             var paidBase = this.paidBaseAmount;
                             if (paidBase <= 0 && this.cartTotal > 0) {
                                 this.paymentMode = 'credit';
                             } else if (
                                 this.cartTotal > 0
-                                && ((code === 'YER' && Math.abs(rawPaid - this.yerSettlementInfo.payable_yer) <= 0.01) || Math.abs(paidBase - this.cartTotal) < 0.01)
+                                && ((invCode === 'SAR' && code === 'YER' && Math.abs(rawPaid - this.yerSettlementInfo.payable_yer) <= 0.01) || Math.abs(paidBase - this.cartTotal) < 0.01)
                             ) {
                                 this.paymentMode = 'cash';
                             } else {
@@ -4752,20 +5255,28 @@
                             var currentUuid = this.checkoutUuid;
                             var deviceCreatedAt = window.JawasApi.nowTimestamp();
                             var custRef = window.JawasOffline.buildCustomerReference(targetStore);
-                            var currCode = String(this.currencyCode || 'SAR').toUpperCase();
-                            var rate = this.selectedCurrencyRate;
+                            var invCurr = String(this.invoiceCurrencyCode || 'SAR').toUpperCase();
+                            if (invCurr !== 'SAR' && invCurr !== 'YER') {
+                                invCurr = 'SAR';
+                            }
+                            var invSym = window.JawasCurrencyMath.symbolFor(invCurr);
+                            var currCode = String(this.currencyCode || invCurr).toUpperCase();
+                            var rate = (invCurr === 'YER' && currCode === 'SAR') ? this.yerConversionRate : this.selectedCurrencyRate;
                             var paidOrig = Math.max(0, Math.round((Number(this.paidAmount) || 0) * 100) / 100);
                             var paidBase = this.paidBaseAmount;
+                            var paidCashSarVal = this.paidCashSar;
                             var grandBase = this.cartTotal;
                             var subtotalBase = this.cartSubtotal;
                             var discountBase = this.cartDiscountTotal;
                             var remainingBase = this.remainingCredit;
                             var resolvedPaymentType = paidBase <= 0 ? 'credit' : (remainingBase < 0.01 ? 'cash' : 'partial');
                             var effectivePayCurr = resolvedPaymentType === 'credit' ? null : currCode;
-                            var effectiveRateUsed = resolvedPaymentType === 'credit' ? null : rate;
-                            var roundingDiffYer = (resolvedPaymentType === 'cash' && effectivePayCurr === 'YER')
+                            var effectiveRateUsed = resolvedPaymentType === 'credit'
+                                ? (this.cartHasConvertedSarItems ? this.yerConversionRate : null)
+                                : rate;
+                            var roundingDiffYer = (invCurr === 'SAR' && resolvedPaymentType === 'cash' && effectivePayCurr === 'YER')
                                 ? this.yerSettlementInfo.rounding_diff_yer
-                                : 0;
+                                : this.cartConversionRoundingDiffYer;
 
                             var apiItems = this.selectedProducts.map(function (p) {
                                 return {
@@ -4789,7 +5300,7 @@
                                     small_units_qty: self.smallUnitsQty(p),
                                     base_units_qty: self.requestedBaseUnits(p),
                                     carton_price_snapshot: self.effectiveCartonPrice(p),
-                                    small_unit_price_snapshot: Number(p.small_unit_price) || 0,
+                                    small_unit_price_snapshot: self.effectiveSmallUnitPrice(p),
                                     is_clearance: Boolean(p.has_clearance && p.use_clearance && self.cartonsQty(p) > 0),
                                     discount_amount_base: self.lineDiscountAmount(p),
                                     line_total_base: self.lineTotal(p)
@@ -4801,7 +5312,8 @@
                                 items: apiItems,
                                 paid_amount: resolvedPaymentType === 'credit' ? 0 : paidOrig,
                                 paid_amount_original: resolvedPaymentType === 'credit' ? 0 : paidOrig,
-                                currency_code: effectivePayCurr || 'SAR',
+                                currency_code: invCurr,
+                                invoice_currency_code: invCurr,
                                 payment_currency_code: effectivePayCurr,
                                 client_exchange_rate: effectiveRateUsed || 1,
                                 exchange_rate_used: effectiveRateUsed,
@@ -4821,7 +5333,10 @@
                                     return Promise.resolve();
                                 }
 
-                                var projectedBalance = Math.round(((Number(targetStore.current_balance || targetStore.balance || 0)) + remainingBase) * 100) / 100;
+                                var prevTargetBal = invCurr === 'YER'
+                                    ? Number(targetStore.balance_yer || 0)
+                                    : Number(targetStore.current_balance || targetStore.balance || 0);
+                                var projectedBalance = Math.round((prevTargetBal + remainingBase) * 100) / 100;
                                 var offlineReceipt = {
                                     id: 'offline_' + currentUuid,
                                     client_uuid: currentUuid,
@@ -4832,7 +5347,7 @@
                                     customer_name: targetStore.name,
                                     customer_meta: self.$store.ui.customerMetaString(targetStore),
                                     payment_type: resolvedPaymentType,
-                                    currency_code: effectivePayCurr || 'SAR',
+                                    currency_code: invCurr,
                                     payment_currency_code: effectivePayCurr,
                                     exchange_rate: effectiveRateUsed || 1,
                                     exchange_rate_used: effectiveRateUsed,
@@ -4843,17 +5358,19 @@
                                     paid_amount_original: resolvedPaymentType === 'credit' ? 0 : paidOrig,
                                     paid_amount_base: paidBase,
                                     remaining_credit_base: remainingBase,
-                                    customer_balance: projectedBalance,
+                                    customer_balance: invCurr === 'SAR' ? projectedBalance : targetStore.current_balance,
+                                    customer_balance_yer: invCurr === 'YER' ? projectedBalance : (targetStore.balance_yer || 0),
                                     print_count: 0,
                                     device_created_at: deviceCreatedAt,
                                     items: effectLines
                                 };
 
                                 return window.JawasOffline.enqueue('invoice', currentUuid, syncPayload, {
-                                    title: 'فاتورة مبيعات — ' + targetStore.name + ' (' + formatMoney(grandBase) + ' ر.س)',
+                                    title: 'فاتورة مبيعات — ' + targetStore.name + ' (' + formatMoney(grandBase) + ' ' + invSym + ')',
                                     customer_id: custRef.customer_id,
                                     customer_client_uuid: custRef.customer_client_uuid,
                                     customer_name: targetStore.name,
+                                    currency_code: invCurr,
                                     payment_type: resolvedPaymentType,
                                     payment_currency_code: effectivePayCurr,
                                     paid_amount_original: resolvedPaymentType === 'credit' ? 0 : paidOrig,
@@ -4867,9 +5384,12 @@
                                     self.submitting = false;
                                     self.$store.ui.applyLocalInvoiceEffects({
                                         customer_id: custRef.customer_id,
+                                        currency_code: invCurr,
                                         payment_currency_code: effectivePayCurr,
                                         paid_amount_original: resolvedPaymentType === 'credit' ? 0 : paidOrig,
                                         paid_amount_base: paidBase,
+                                        paid_cash_sar: paidCashSarVal,
+                                        grand_total_base: grandBase,
                                         remaining_credit_base: remainingBase,
                                         lines: effectLines
                                     });
@@ -4900,7 +5420,8 @@
                                 items: apiItems,
                                 paid_amount: resolvedPaymentType === 'credit' ? 0 : paidOrig,
                                 paid_amount_original: resolvedPaymentType === 'credit' ? 0 : paidOrig,
-                                currency_code: effectivePayCurr || 'SAR',
+                                currency_code: invCurr,
+                                invoice_currency_code: invCurr,
                                 payment_currency_code: effectivePayCurr,
                                 client_exchange_rate: effectiveRateUsed || 1,
                                 exchange_rate_used: effectiveRateUsed,
@@ -4925,11 +5446,15 @@
 
                                 self.$store.ui.applyLocalInvoiceEffects({
                                     customer_id: custRef.customer_id,
+                                    currency_code: res.data.currency_code || invCurr,
                                     payment_currency_code: res.data.payment_currency_code || effectivePayCurr,
                                     paid_amount_original: Number(res.data.paid_amount_original) || (resolvedPaymentType === 'credit' ? 0 : paidOrig),
                                     paid_amount_base: Number(res.data.paid_amount_base) || paidBase,
+                                    paid_cash_sar: paidCashSarVal,
+                                    grand_total_base: Number(res.data.grand_total_base) || grandBase,
                                     remaining_credit_base: Number(res.data.remaining_credit_base) || remainingBase,
-                                    server_customer_balance: res.data.customer_balance,
+                                    server_customer_balance: res.data.customer_balance_sar != null ? res.data.customer_balance_sar : res.data.customer_balance,
+                                    server_customer_balance_yer: res.data.customer_balance_yer,
                                     lines: effectLines
                                 });
 

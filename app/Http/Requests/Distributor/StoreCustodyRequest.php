@@ -32,6 +32,11 @@ class StoreCustodyRequest extends FormRequest
             $merged['paper_invoice_number'] = Custody::normalizePaperInvoiceNumber($paperInvoiceNumber);
         }
 
+        if ($this->has('currency_code') && is_string($this->input('currency_code'))) {
+            $trimmedCurr = strtoupper(trim($this->input('currency_code')));
+            $merged['currency_code'] = $trimmedCurr !== '' ? $trimmedCurr : 'SAR';
+        }
+
         $items = $this->input('items');
         if (is_string($items)) {
             $decoded = json_decode($items, true);
@@ -78,6 +83,7 @@ class StoreCustodyRequest extends FormRequest
         return [
             'client_uuid' => ['required', 'uuid'],
             'paper_invoice_number' => ['required', 'string', 'max:50', $uniquePaperInvoiceRule],
+            'currency_code' => ['nullable', 'string', 'in:SAR,YER'],
             'paper_invoice_total' => ['required', 'numeric', 'min:0'],
             'device_created_at' => ['required', 'date'],
             'paper_photo' => [

@@ -358,11 +358,18 @@
                                 </div>
                             </div>
 
-                            <div class="text-left shrink-0 tabular-nums">
+                            <div class="text-left shrink-0 tabular-nums flex flex-col items-end gap-1">
                                 <span
                                     class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-extrabold"
                                     :class="$store.ui.balance.badgeClass(customer.current_balance)"
-                                    x-text="$store.ui.balance.text(customer.current_balance)"
+                                    x-text="$store.ui.balance.textForCurrency(customer.current_balance, 'SAR')"
+                                ></span>
+                                <span
+                                    x-cloak
+                                    x-show="Math.abs(Number(customer.balance_yer) || 0) > 0.009"
+                                    class="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-extrabold"
+                                    :class="$store.ui.balance.badgeClass(customer.balance_yer)"
+                                    x-text="$store.ui.balance.textForCurrency(customer.balance_yer, 'YER')"
                                 ></span>
                             </div>
                         </div>
@@ -452,6 +459,12 @@
                     class="text-sm font-extrabold text-dark-warning-text mt-0.5"
                     x-text="formatMoney($store.ui.totalMarketCredit) + ' ر.س'"
                 >0 ر.س</div>
+                <div
+                    x-cloak
+                    x-show="$store.ui.totalMarketCreditYer > 0"
+                    class="text-[10px] text-emerald-100/90 font-bold leading-tight mt-0.5"
+                    x-text="formatMoney($store.ui.totalMarketCreditYer) + ' ر.ي'"
+                ></div>
             </div>
         </div>
     </footer>

@@ -12,6 +12,7 @@ class CustodyItem extends Model
     protected $fillable = [
         'custody_id',
         'product_id',
+        'currency_code',
         'cartons_qty',
         'small_units_qty',
         'base_units_qty',

@@ -29,6 +29,8 @@ class PaymentResource extends JsonResource
             'customer_address' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->address),
             'customer_phone_local' => $this->whenLoaded('customer', fn (): ?string => Customer::formatLocalPhone($this->customer?->phone)),
             'customer_balance' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->current_balance),
+            'customer_balance_sar' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->current_balance),
+            'customer_balance_yer' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->balance_yer),
             'distributor_name' => $this->whenLoaded(
                 'distributor',
                 fn (): ?string => $this->distributor?->name ?? ($this->distributor_id === null ? 'الإدارة (مباشر)' : null)
@@ -37,12 +39,14 @@ class PaymentResource extends JsonResource
             'invoice_id' => $this->invoice_id,
             'invoice_number' => $this->whenLoaded('invoice', fn (): ?string => $this->invoice?->invoice_number),
             'currency_code' => $this->currency_code,
+            'target_currency_code' => strtoupper((string) ($this->target_currency_code ?: 'SAR')),
             'exchange_rate' => $this->exchange_rate,
             'exchange_rate_snapshot' => $this->exchange_rate,
             'amount_original' => $this->amount_original,
             'amount' => $this->amount_original,
             'amount_base' => $this->amount_base,
             'amount_sar' => $this->amount_sar ?? $this->amount_base,
+            'target_amount' => $this->target_amount ?? $this->amount_sar ?? $this->amount_base,
             'base_amount' => $this->amount_base,
             'note' => $this->note,
             'notes' => $this->note,

@@ -111,18 +111,19 @@
                             </td>
 
                             <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap">
-                                <span x-text="formatMoney(prod.carton_price) + ' ر.س'"></span>
+                                <span x-text="formatMoney(prod.carton_price) + ' ' + currencySymbolFor(prod.currency_code)"></span>
                                 <span class="text-[10.5px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="'/ ' + (prod.major_unit_name || prod.large_unit_name || 'كرتون')"></span>
+                                <span x-show="prod.currency_code === 'YER'" class="mr-1 px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[10px] font-extrabold">يمني</span>
                             </td>
 
-                            <td class="py-3.5 px-4 font-bold text-[#64748B] dark:text-slate-200 tabular-nums whitespace-nowrap" x-text="isCartonOnlyItem(prod) ? '—' : (formatMoney(prod.small_unit_price) + ' ر.س')"></td>
+                            <td class="py-3.5 px-4 font-bold text-[#64748B] dark:text-slate-200 tabular-nums whitespace-nowrap" x-text="isCartonOnlyItem(prod) ? '—' : (formatMoney(prod.small_unit_price) + ' ' + currencySymbolFor(prod.currency_code))"></td>
 
                             <td class="py-3.5 px-4">
                                 <div class="flex flex-col items-start gap-1">
                                     <template x-if="prod.has_clearance && prod.clearance_carton_price">
                                         <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[11px] font-extrabold tabular-nums border border-amber-200/70 dark:border-amber-500/30">
                                             <span>تصفية:</span>
-                                            <span x-text="formatMoney(prod.clearance_carton_price) + ' ر.س'"></span>
+                                            <span x-text="formatMoney(prod.clearance_carton_price) + ' ' + currencySymbolFor(prod.currency_code)"></span>
                                         </span>
                                     </template>
                                     <template x-if="Number(prod.active_distributor_clearances_count || 0) > 0">
@@ -207,16 +208,16 @@
                 <div class="grid grid-cols-2 gap-2 rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] p-2.5 text-xs tabular-nums">
                     <div>
                         <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]" x-text="'سعر ' + (prod.major_unit_name || prod.large_unit_name || 'كرتون')"></div>
-                        <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(prod.carton_price) + ' ر.س'"></div>
+                        <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(prod.carton_price) + ' ' + currencySymbolFor(prod.currency_code)"></div>
                     </div>
                     <div>
                         <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]" x-text="isCartonOnlyItem(prod) ? 'الوحدة الصغرى' : ('سعر ' + (prod.small_unit_name || 'الوحدة'))"></div>
-                        <div class="font-bold text-[#1C2434] dark:text-slate-200" x-text="isCartonOnlyItem(prod) ? '—' : (formatMoney(prod.small_unit_price) + ' ر.س')"></div>
+                        <div class="font-bold text-[#1C2434] dark:text-slate-200" x-text="isCartonOnlyItem(prod) ? '—' : (formatMoney(prod.small_unit_price) + ' ' + currencySymbolFor(prod.currency_code))"></div>
                     </div>
                 </div>
 
                 <div x-show="prod.has_clearance && prod.clearance_carton_price" class="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[11px] font-extrabold tabular-nums">
-                    عرض تصفية نشط: <span x-text="formatMoney(prod.clearance_carton_price) + ' ر.س / ' + (prod.major_unit_name || prod.large_unit_name || 'كرتون')"></span>
+                    عرض تصفية نشط: <span x-text="formatMoney(prod.clearance_carton_price) + ' ' + currencySymbolFor(prod.currency_code) + ' / ' + (prod.major_unit_name || prod.large_unit_name || 'كرتون')"></span>
                 </div>
 
                 <div x-show="Number(prod.active_distributor_clearances_count || 0) > 0" class="px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300 text-[11px] font-extrabold tabular-nums" x-text="'تصفية خاصة (' + prod.active_distributor_clearances_count + ' موزع)'"></div>

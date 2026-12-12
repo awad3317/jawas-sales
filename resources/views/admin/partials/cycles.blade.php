@@ -141,7 +141,10 @@
                                 </div>
                             </td>
 
-                            <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_sales_yer) + ' ر.س'"></td>
+                            <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap">
+                                <div x-text="formatMoney(cycle.sales_by_currency && cycle.sales_by_currency.SAR != null ? cycle.sales_by_currency.SAR : cycle.total_sales_yer) + ' ر.س'"></div>
+                                <div x-show="cycle.sales_by_currency && Number(cycle.sales_by_currency.YER || 0) > 0" class="text-[10.5px] font-bold text-[#D97706] dark:text-amber-300" x-text="'+ ' + formatMoney(cycle.sales_by_currency.YER) + ' ر.ي'"></div>
+                            </td>
 
                             <td class="py-3.5 px-4 tabular-nums whitespace-nowrap">
                                 <div class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(cycle.expected_cash_yer) + ' ر.س'"></div>
@@ -220,7 +223,8 @@
                 <div class="grid grid-cols-2 gap-2 rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] p-2.5 text-[11px] tabular-nums">
                     <div>
                         <div class="text-[#64748B] dark:text-[#94A3B8]">إجمالي المبيعات</div>
-                        <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cycle.total_sales_yer) + ' ر.س'"></div>
+                        <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cycle.sales_by_currency && cycle.sales_by_currency.SAR != null ? cycle.sales_by_currency.SAR : cycle.total_sales_yer) + ' ر.س'"></div>
+                        <div x-show="cycle.sales_by_currency && Number(cycle.sales_by_currency.YER || 0) > 0" class="text-[10.5px] font-extrabold text-[#D97706] dark:text-amber-300" x-text="'+ ' + formatMoney(cycle.sales_by_currency.YER) + ' ر.ي'"></div>
                     </div>
                     <div>
                         <div class="text-[#64748B] dark:text-[#94A3B8]">الكاش المتوقع</div>

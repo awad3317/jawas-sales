@@ -22,14 +22,20 @@ class StoreInvoiceRequest extends FormRequest
         if ($this->has('payment_currency_code') && is_string($this->input('payment_currency_code'))) {
             $trimmedPay = strtoupper(trim($this->input('payment_currency_code')));
             $merged['payment_currency_code'] = $trimmedPay !== '' ? $trimmedPay : null;
-            if (! $this->has('currency_code') && $trimmedPay !== '') {
-                $merged['currency_code'] = $trimmedPay;
+        }
+
+        if ($this->has('invoice_currency_code') && is_string($this->input('invoice_currency_code')) && ! $this->has('currency_code')) {
+            $trimmedInv = strtoupper(trim($this->input('invoice_currency_code')));
+            if ($trimmedInv !== '') {
+                $merged['currency_code'] = $trimmedInv;
             }
         }
 
         if ($this->has('currency_code') && is_string($this->input('currency_code'))) {
             $trimmedCode = strtoupper(trim($this->input('currency_code')));
             $merged['currency_code'] = $trimmedCode !== '' ? $trimmedCode : 'SAR';
+        } elseif (! array_key_exists('currency_code', $merged) && ! $this->has('currency_code')) {
+            $merged['currency_code'] = 'SAR';
         }
 
         if (! $this->has('paid_amount') && $this->has('paid_amount_original')) {
@@ -93,6 +99,7 @@ class StoreInvoiceRequest extends FormRequest
             'paid_amount_original' => ['nullable', 'numeric', 'min:0'],
             'payment_type' => ['nullable', 'string', 'in:cash,partial,credit'],
             'currency_code' => ['nullable', 'string', 'size:3'],
+            'invoice_currency_code' => ['nullable', 'string', 'in:SAR,YER'],
             'payment_currency_code' => ['nullable', 'string', 'size:3'],
             'client_exchange_rate' => ['nullable', 'numeric', 'gt:0'],
             'exchange_rate_used' => ['nullable', 'numeric', 'gt:0'],

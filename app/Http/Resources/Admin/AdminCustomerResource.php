@@ -21,6 +21,11 @@ class AdminCustomerResource extends JsonResource
             ? 'debt'
             : ($balance < -0.009 ? 'credit' : 'settled');
 
+        $balanceYer = round((float) ($this->balance_yer ?? 0), 2);
+        $balanceYerStatus = $balanceYer > 0.009
+            ? 'debt'
+            : ($balanceYer < -0.009 ? 'credit' : 'settled');
+
         return [
             'id' => (int) $this->id,
             'client_uuid' => (string) $this->client_uuid,
@@ -31,7 +36,10 @@ class AdminCustomerResource extends JsonResource
             'region_name' => $this->whenLoaded('region', fn (): ?string => $this->region?->name),
             'address' => $this->address,
             'current_balance' => number_format($balance, 2, '.', ''),
+            'balance_sar' => number_format($balance, 2, '.', ''),
             'balance_status' => $balanceStatus,
+            'balance_yer' => number_format($balanceYer, 2, '.', ''),
+            'balance_yer_status' => $balanceYerStatus,
             'is_active' => (bool) $this->is_active,
             'invoices_count' => (int) ($this->invoices_count ?? 0),
             'payments_count' => (int) ($this->payments_count ?? 0),

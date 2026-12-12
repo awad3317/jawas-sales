@@ -32,6 +32,7 @@ class ProductResource extends JsonResource
             'is_carton_only' => $this->resource->isCartonOnly(),
             'small_unit_price' => $this->small_unit_price,
             'carton_price' => $this->carton_price,
+            'currency_code' => strtoupper((string) ($this->currency_code ?: 'SAR')),
             'effective_is_clearance_active' => $hasEffectiveClearance ? (bool) $attrs['effective_is_clearance_active'] : false,
             'effective_clearance_carton_price' => $hasEffectiveClearance ? $attrs['effective_clearance_carton_price'] : null,
             'clearance_scope' => $hasEffectiveClearance ? ($attrs['clearance_scope'] ?? null) : null,

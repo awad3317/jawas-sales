@@ -4,6 +4,7 @@ namespace App\Services\Distributor;
 
 use App\Http\Resources\Distributor\CustodyResource;
 use App\Models\AuditLog;
+use App\Models\Currency;
 use App\Models\Custody;
 use App\Models\CustodyItem;
 use App\Models\Product;
@@ -12,6 +13,7 @@ use App\Models\StockMovement;
 use App\Models\User;
 use App\Models\VanStock;
 use App\Services\ImageStorageService;
+use App\Support\CurrencyMath;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
@@ -35,7 +37,7 @@ class CustodyService
     {
         return Custody::query()
             ->where('distributor_id', $distributor->id)
-            ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
+            ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,currency_code'])
             ->orderByDesc('device_created_at')
             ->orderByDesc('id')
             ->get();
@@ -68,7 +70,7 @@ class CustodyService
         // 1. Idempotency Check FIRST (by client_uuid)
         $existing = Custody::query()
             ->where('client_uuid', $clientUuid)
-            ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
+            ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,currency_code'])
             ->first();
 
         if ($existing !== null) {
@@ -159,7 +161,7 @@ class CustodyService
         $preloadedProducts = Product::query()
             ->whereIn('id', $requestedProductIds)
             ->where('is_active', true)
-            ->get(['id', 'name', 'units_per_carton', 'is_carton_only'])
+            ->get(['id', 'name', 'units_per_carton', 'is_carton_only', 'currency_code'])
             ->keyBy('id');
 
         foreach ($data['items'] as $index => $item) {
@@ -237,6 +239,21 @@ class CustodyService
                     ->get()
                     ->keyBy('id');
 
+                $productCurrencies = $products
+                    ->map(static fn (Product $p): string => strtoupper((string) ($p->currency_code ?: CurrencyMath::BASE_CURRENCY)))
+                    ->unique()
+                    ->values();
+                $explicitCurrency = isset($data['currency_code']) && is_string($data['currency_code']) && trim($data['currency_code']) !== ''
+                    ? strtoupper(trim($data['currency_code']))
+                    : null;
+                $custodyCurrency = in_array($explicitCurrency, ['SAR', 'YER'], true)
+                    ? $explicitCurrency
+                    : ($productCurrencies->count() === 1 && $productCurrencies->first() === 'YER' ? 'YER' : CurrencyMath::BASE_CURRENCY);
+
+                $yerCurrency = Currency::query()->where('code', 'YER')->first();
+                $yerRate = max(0.0001, (float) ($yerCurrency?->exchange_rate ?? 530.0));
+                $yerRateMode = $yerCurrency?->resolvedRateMode() ?? CurrencyMath::MODE_UNITS_PER_SAR;
+
                 $calculatedTotal = 0.0;
                 $preparedLines = [];
 
@@ -244,23 +261,37 @@ class CustodyService
                     $productId = (int) $item['product_id'];
                     /** @var Product $product */
                     $product = $products->get($productId);
+                    $productCurrency = strtoupper((string) ($product->currency_code ?: CurrencyMath::BASE_CURRENCY));
 
                     $cartonsQty = (int) ($item['cartons_qty'] ?? 0);
                     $smallUnitsQty = (int) ($item['small_units_qty'] ?? 0);
                     $baseUnitsQty = ($cartonsQty * (int) $product->units_per_carton) + $smallUnitsQty;
 
-                    $cartonPrice = (float) $product->carton_price;
-                    $smallUnitPrice = (float) $product->small_unit_price;
+                    $rawCartonPrice = (float) $product->carton_price;
+                    $rawSmallPrice = (float) $product->small_unit_price;
+
+                    if ($productCurrency === $custodyCurrency) {
+                        $cartonPrice = round($rawCartonPrice, 2);
+                        $smallUnitPrice = round($rawSmallPrice, 2);
+                    } elseif ($productCurrency === 'SAR' && $custodyCurrency === 'YER') {
+                        $cartonPrice = CurrencyMath::fromSar($rawCartonPrice, 'YER', $yerRate, $yerRateMode, false);
+                        $smallUnitPrice = CurrencyMath::fromSar($rawSmallPrice, 'YER', $yerRate, $yerRateMode, false);
+                    } else {
+                        $cartonPrice = CurrencyMath::toSar($rawCartonPrice, 'YER', $yerRate, $yerRateMode);
+                        $smallUnitPrice = CurrencyMath::toSar($rawSmallPrice, 'YER', $yerRate, $yerRateMode);
+                    }
+
                     $lineTotal = round(($cartonsQty * $cartonPrice) + ($smallUnitsQty * $smallUnitPrice), 2);
                     $calculatedTotal = round($calculatedTotal + $lineTotal, 2);
 
                     $preparedLines[] = [
                         'product' => $product,
+                        'currency_code' => $custodyCurrency,
                         'cartons_qty' => $cartonsQty,
                         'small_units_qty' => $smallUnitsQty,
                         'base_units_qty' => $baseUnitsQty,
-                        'carton_price_snapshot' => $product->carton_price,
-                        'small_unit_price_snapshot' => $product->small_unit_price,
+                        'carton_price_snapshot' => number_format($cartonPrice, 2, '.', ''),
+                        'small_unit_price_snapshot' => number_format($smallUnitPrice, 2, '.', ''),
                         'line_total' => number_format($lineTotal, 2, '.', ''),
                     ];
                 }
@@ -277,6 +308,7 @@ class CustodyService
                     'distributor_id' => $distributor->id,
                     'settlement_cycle_id' => $cycle->id,
                     'paper_invoice_number' => $normalizedInvoiceNumber,
+                    'currency_code' => $custodyCurrency,
                     'paper_invoice_total' => number_format($paperTotal, 2, '.', ''),
                     'calculated_total' => number_format($calculatedTotal, 2, '.', ''),
                     'is_matched' => $isMatched,
@@ -294,6 +326,7 @@ class CustodyService
                     CustodyItem::query()->create([
                         'custody_id' => $custody->id,
                         'product_id' => $product->id,
+                        'currency_code' => $line['currency_code'],
                         'cartons_qty' => $line['cartons_qty'],
                         'small_units_qty' => $line['small_units_qty'],
                         'base_units_qty' => $baseUnitsQty,
@@ -345,6 +378,7 @@ class CustodyService
                         'old_values' => null,
                         'new_values' => [
                             'paper_invoice_number' => $custody->paper_invoice_number,
+                            'currency_code' => $custodyCurrency,
                             'paper_invoice_total' => number_format($paperTotal, 2, '.', ''),
                             'calculated_total' => number_format($calculatedTotal, 2, '.', ''),
                             'variance' => number_format($calculatedTotal - $paperTotal, 2, '.', ''),

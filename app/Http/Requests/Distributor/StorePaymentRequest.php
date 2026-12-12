@@ -31,6 +31,11 @@ class StorePaymentRequest extends FormRequest
             $merged['currency_code'] = $trimmedCode !== '' ? $trimmedCode : 'SAR';
         }
 
+        if ($this->has('target_currency_code') && is_string($this->input('target_currency_code'))) {
+            $trimmedTarget = strtoupper(trim($this->input('target_currency_code')));
+            $merged['target_currency_code'] = $trimmedTarget !== '' ? $trimmedTarget : null;
+        }
+
         if (! $this->has('amount') && $this->has('paid_amount_original')) {
             $merged['amount'] = $this->input('paid_amount_original');
         }
@@ -56,6 +61,7 @@ class StorePaymentRequest extends FormRequest
             'paid_amount_original' => ['nullable', 'numeric', 'gt:0'],
             'currency_code' => ['nullable', 'string', 'size:3'],
             'payment_currency_code' => ['nullable', 'string', 'size:3'],
+            'target_currency_code' => ['nullable', 'string', 'in:SAR,YER'],
             'client_exchange_rate' => ['nullable', 'numeric', 'gt:0'],
             'exchange_rate_used' => ['nullable', 'numeric', 'gt:0'],
             'invoice_id' => ['nullable', 'integer'],

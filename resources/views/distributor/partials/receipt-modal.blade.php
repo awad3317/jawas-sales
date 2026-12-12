@@ -111,14 +111,14 @@
                             <div class="tr-section">
                                 <div class="tr-items-head">
                                     <span>الصنف والكمية</span>
-                                    <span>الإجمالي (ر.س)</span>
+                                    <span>الإجمالي (<span x-text="$store.ui.activeReceipt.currency_symbol || 'ر.س'">ر.س</span>)</span>
                                 </div>
 
                                 <template x-for="(item, idx) in ($store.ui.activeReceipt.items || [])" :key="idx">
                                     <div class="tr-item">
                                         <div class="tr-item-top">
                                             <span x-text="item.name"></span>
-                                            <span class="shrink-0"><span x-text="$store.ui.formatMoney(item.line_total)"></span> ر.س</span>
+                                            <span class="shrink-0"><span x-text="$store.ui.formatMoney(item.line_total)"></span> <span x-text="$store.ui.activeReceipt.currency_symbol || 'ر.س'">ر.س</span></span>
                                         </div>
                                         <div
                                             x-show="item.breakdown_text"
@@ -129,7 +129,7 @@
                                             x-show="Number(item.discount_amount) > 0"
                                             class="tr-item-discount"
                                         >
-                                            خصم تصفية: −<span x-text="$store.ui.formatMoney(item.discount_amount)"></span> ر.س
+                                            خصم تصفية: −<span x-text="$store.ui.formatMoney(item.discount_amount)"></span> <span x-text="$store.ui.activeReceipt.currency_symbol || 'ر.س'">ر.س</span>
                                         </div>
                                     </div>
                                 </template>
@@ -142,7 +142,7 @@
                                     class="tr-row"
                                 >
                                     <span>الإجمالي قبل الخصم:</span>
-                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.subtotal_base)"></span> ر.س</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.subtotal_base)"></span> <span x-text="$store.ui.activeReceipt.currency_symbol || 'ر.س'">ر.س</span></span>
                                 </div>
 
                                 <div
@@ -150,12 +150,12 @@
                                     class="tr-row"
                                 >
                                     <span>إجمالي خصم التصفية:</span>
-                                    <span class="tr-val">− <span x-text="$store.ui.formatMoney($store.ui.activeReceipt.discount_total_base)"></span> ر.س</span>
+                                    <span class="tr-val">− <span x-text="$store.ui.formatMoney($store.ui.activeReceipt.discount_total_base)"></span> <span x-text="$store.ui.activeReceipt.currency_symbol || 'ر.س'">ر.س</span></span>
                                 </div>
 
                                 <div class="tr-row">
                                     <span class="tr-label">صافي فاتورة المبيعات:</span>
-                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.grand_total_base)"></span> ر.س</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.grand_total_base)"></span> <span x-text="$store.ui.activeReceipt.currency_symbol || 'ر.س'">ر.س</span></span>
                                 </div>
 
                                 <div class="tr-row">
@@ -164,11 +164,11 @@
                                 </div>
 
                                 <div class="tr-row">
-                                    <span>المدفوع (بالسعودي):</span>
-                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.paid_amount_base)"></span> ر.س</span>
+                                    <span>المدفوع (<span x-text="$store.ui.activeReceipt.currency_code || 'SAR'">SAR</span>):</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.paid_amount_base)"></span> <span x-text="$store.ui.activeReceipt.currency_symbol || 'ر.س'">ر.س</span></span>
                                 </div>
 
-                                {{-- Conditional Non-SAR Payment Details (Strictly hidden on SAR cash & pure credit) --}}
+                                {{-- Conditional Cross-Currency Payment Details --}}
                                 <div
                                     x-show="$store.ui.activeReceipt.show_currency_box && Number($store.ui.activeReceipt.paid_amount_original) > 0"
                                     class="tr-sub-box"
@@ -195,15 +195,15 @@
 
                                 <div class="tr-row">
                                     <span class="tr-label">المتبقي آجل بهذه الفاتورة:</span>
-                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.remaining_credit_base)"></span> ر.س</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.remaining_credit_base)"></span> <span x-text="$store.ui.activeReceipt.currency_symbol || 'ر.س'">ر.س</span></span>
                                 </div>
 
                                 <div
                                     x-show="$store.ui.activeReceipt.customer_balance !== null && $store.ui.activeReceipt.customer_balance !== undefined"
                                     class="tr-grand-row"
                                 >
-                                    <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance).label"></span>
-                                    <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance).value"></span>
+                                    <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance, $store.ui.activeReceipt.balance_currency_code).label"></span>
+                                    <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance, $store.ui.activeReceipt.balance_currency_code).value"></span>
                                 </div>
                             </div>
                         </div>
@@ -233,8 +233,8 @@
                                     <span dir="ltr" class="tr-val" x-text="$store.ui.activeReceipt.rate_relation_label"></span>
                                 </div>
                                 <div class="tr-row">
-                                    <span class="tr-label">المعادل المقيد بالريال السعودي:</span>
-                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.amount_base)"></span> ر.س</span>
+                                    <span class="tr-label">المعادل المقيد (<span x-text="$store.ui.activeReceipt.target_currency_code || 'SAR'">SAR</span>):</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.target_amount != null ? $store.ui.activeReceipt.target_amount : $store.ui.activeReceipt.amount_base)"></span> <span x-text="$store.ui.activeReceipt.target_currency_symbol || 'ر.س'">ر.س</span></span>
                                 </div>
                             </div>
 
@@ -258,8 +258,8 @@
                                 x-show="$store.ui.activeReceipt.customer_balance !== null && $store.ui.activeReceipt.customer_balance !== undefined"
                                 class="tr-grand-row"
                             >
-                                <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance).label"></span>
-                                <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance).value"></span>
+                                <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance, $store.ui.activeReceipt.balance_currency_code).label"></span>
+                                <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance, $store.ui.activeReceipt.balance_currency_code).value"></span>
                             </div>
                         </div>
                     </template>

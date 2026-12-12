@@ -126,6 +126,10 @@ class AdminProductService
                     ? trim((string) $data['small_unit_name'])
                     : 'باكت');
             $largeUnitName = $majorUnitName;
+            $currencyCode = in_array(strtoupper(trim((string) ($data['currency_code'] ?? 'SAR'))), ['SAR', 'YER'], true)
+                ? strtoupper(trim((string) ($data['currency_code'] ?? 'SAR')))
+                : 'SAR';
+            $currencySymbol = $currencyCode === 'YER' ? 'ر.ي' : 'ر.س';
             $isActive = array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true;
 
             $product = Product::query()->create([
@@ -139,6 +143,7 @@ class AdminProductService
                 'is_carton_only' => $effectiveCartonOnly,
                 'carton_price' => number_format($cartonPrice, 2, '.', ''),
                 'small_unit_price' => number_format($smallUnitPrice, 2, '.', ''),
+                'currency_code' => $currencyCode,
                 'is_active' => $isActive,
             ]);
 
@@ -163,8 +168,9 @@ class AdminProductService
                     'is_carton_only' => $effectiveCartonOnly,
                     'carton_price' => $cartonPrice,
                     'small_unit_price' => $smallUnitPrice,
+                    'currency_code' => $currencyCode,
                     'is_active' => $isActive,
-                    'summary' => "إضافة منتج جديد: {$product->name} ({$majorUnitName}: {$cartonPrice} ر.س)",
+                    'summary' => "إضافة منتج جديد: {$product->name} ({$majorUnitName}: {$cartonPrice} {$currencySymbol})",
                 ],
                 'is_red_flag' => false,
                 'device_created_at' => $deviceCreatedAt,
@@ -207,6 +213,7 @@ class AdminProductService
                 'is_carton_only' => $locked->isCartonOnly(),
                 'carton_price' => (float) $locked->carton_price,
                 'small_unit_price' => (float) $locked->small_unit_price,
+                'currency_code' => (string) ($locked->currency_code ?: 'SAR'),
                 'is_active' => (bool) $locked->is_active,
             ];
 
@@ -316,6 +323,12 @@ class AdminProductService
                 ? (int) $data['category_id']
                 : (int) $locked->category_id;
 
+            $newCurrencyCode = array_key_exists('currency_code', $data)
+                && in_array(strtoupper(trim((string) $data['currency_code'])), ['SAR', 'YER'], true)
+                ? strtoupper(trim((string) $data['currency_code']))
+                : strtoupper((string) ($locked->currency_code ?: 'SAR'));
+            $newCurrencySymbol = $newCurrencyCode === 'YER' ? 'ر.ي' : 'ر.س';
+
             $locked->update([
                 'category_id' => $categoryId,
                 'sku' => $newSku,
@@ -327,6 +340,7 @@ class AdminProductService
                 'is_carton_only' => $effectiveCartonOnly,
                 'carton_price' => number_format($cartonPrice, 2, '.', ''),
                 'small_unit_price' => number_format($smallUnitPrice, 2, '.', ''),
+                'currency_code' => $newCurrencyCode,
                 'is_active' => array_key_exists('is_active', $data)
                     ? (bool) $data['is_active']
                     : (bool) $locked->is_active,
@@ -352,8 +366,9 @@ class AdminProductService
                     'is_carton_only' => (bool) $locked->is_carton_only,
                     'carton_price' => (float) $locked->carton_price,
                     'small_unit_price' => (float) $locked->small_unit_price,
+                    'currency_code' => (string) ($locked->currency_code ?: 'SAR'),
                     'is_active' => (bool) $locked->is_active,
-                    'summary' => "تعديل أسعار المنتج: {$locked->name} (كرتون: {$cartonPrice} ر.س | حبة: {$smallUnitPrice} ر.س)",
+                    'summary' => "تعديل أسعار المنتج: {$locked->name} (كرتون: {$cartonPrice} {$newCurrencySymbol} | حبة: {$smallUnitPrice} {$newCurrencySymbol})",
                 ],
                 'is_red_flag' => false,
                 'device_created_at' => $deviceCreatedAt,

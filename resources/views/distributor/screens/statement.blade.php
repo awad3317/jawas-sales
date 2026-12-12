@@ -103,16 +103,52 @@
     <main class="flex-1 px-4 pt-4 pb-28 space-y-3.5">
         {{-- Live Balance & Period Totals Summary Card --}}
         <section class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline shadow-sm overflow-hidden tabular-nums">
+            <div
+                x-cloak
+                x-show="showCurrencyTabs"
+                class="p-2 border-b border-light-outline-variant dark:border-dark-outline bg-light-surface-container-high/40 dark:bg-dark-surface-container-high/30 flex items-center justify-center gap-1.5"
+            >
+                <button
+                    type="button"
+                    @click="setCurrencyTab('SAR')"
+                    :class="selectedCurrency === 'SAR'
+                        ? 'bg-primary text-on-primary shadow-2xs'
+                        : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline'"
+                    class="flex-1 py-1.5 px-3 rounded-xl text-xs font-extrabold transition"
+                >
+                    كشف السعودي (ر.س)
+                </button>
+                <button
+                    type="button"
+                    @click="setCurrencyTab('YER')"
+                    :class="selectedCurrency === 'YER'
+                        ? 'bg-primary text-on-primary shadow-2xs'
+                        : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border border-light-outline-variant dark:border-dark-outline'"
+                    class="flex-1 py-1.5 px-3 rounded-xl text-xs font-extrabold transition"
+                >
+                    كشف اليمني (ر.ي)
+                </button>
+            </div>
+
             <div class="p-4 text-center border-b border-light-outline-variant dark:border-dark-outline">
                 <div class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    الرصيد الحالي
+                    <span x-text="showCurrencyTabs ? (selectedCurrency === 'YER' ? 'الرصيد الحالي (يمني)' : 'الرصيد الحالي (سعودي)') : 'الرصيد الحالي'">الرصيد الحالي</span>
                 </div>
                 <div
                     class="text-xl font-extrabold mt-1"
-                    :class="$store.ui.balance.textClass(balance)"
-                    x-text="$store.ui.balance.text(balance)"
+                    :class="$store.ui.balance.textClass(activeBalance)"
+                    x-text="$store.ui.balance.textForCurrency(activeBalance, selectedCurrency)"
                 >
                     خالص 0 ر.س
+                </div>
+                <div
+                    x-cloak
+                    x-show="showCurrencyTabs"
+                    class="mt-1.5 flex items-center justify-center gap-2 text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                >
+                    <span>سعودي: <strong x-text="$store.ui.balance.textForCurrency(balance, 'SAR')"></strong></span>
+                    <span>•</span>
+                    <span>يمني: <strong x-text="$store.ui.balance.textForCurrency(balanceYer, 'YER')"></strong></span>
                 </div>
             </div>
 
@@ -122,7 +158,7 @@
                         إجمالي عليه
                     </div>
                     <div class="text-sm font-extrabold text-light-danger-text dark:text-dark-danger-text mt-0.5">
-                        <span x-text="formatMoney(totalDebit)">0</span> ر.س
+                        <span x-text="formatMoney(totalDebit)">0</span> <span x-text="activeCurrencySymbol">ر.س</span>
                     </div>
                 </div>
 
@@ -131,7 +167,7 @@
                         إجمالي له
                     </div>
                     <div class="text-sm font-extrabold text-light-success-text dark:text-dark-success-text mt-0.5">
-                        <span x-text="formatMoney(totalCredit)">0</span> ر.س
+                        <span x-text="formatMoney(totalCredit)">0</span> <span x-text="activeCurrencySymbol">ر.س</span>
                     </div>
                 </div>
             </div>
@@ -198,13 +234,13 @@
                             x-show="Number(pendingEntry.debit) > 0"
                             class="text-sm font-extrabold text-light-danger-text dark:text-dark-danger-text"
                         >
-                            عليه <span x-text="formatMoney(pendingEntry.debit)"></span> ر.س
+                            عليه <span x-text="formatMoney(pendingEntry.debit)"></span> <span x-text="activeCurrencySymbol">ر.س</span>
                         </div>
                         <div
                             x-show="Number(pendingEntry.credit) > 0"
                             class="text-sm font-extrabold text-light-success-text dark:text-dark-success-text"
                         >
-                            له <span x-text="formatMoney(pendingEntry.credit)"></span> ر.س
+                            له <span x-text="formatMoney(pendingEntry.credit)"></span> <span x-text="activeCurrencySymbol">ر.س</span>
                         </div>
                         <div class="text-[10px] font-bold text-primary dark:text-dark-success-text underline">
                             طباعة الإيصال
@@ -293,7 +329,7 @@
 
                                 <div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
                                     <span x-text="formatDateLabel(entry.device_created_at || entry.created_at)"></span>
-                                    <span x-show="entry.currency_code && entry.currency_code !== 'SAR'" class="tabular-nums">
+                                    <span x-show="entry.currency_code && entry.currency_code !== selectedCurrency" class="tabular-nums">
                                         • (<span x-text="formatMoney(entry.amount_original)"></span> <span x-text="entry.currency_code"></span>)
                                     </span>
                                 </div>
@@ -312,11 +348,11 @@
                                         ? 'text-light-danger-text dark:text-dark-danger-text'
                                         : 'text-light-success-text dark:text-dark-success-text'"
                                 >
-                                    <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span> ر.س
+                                    <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span> <span x-text="activeCurrencySymbol">ر.س</span>
                                 </div>
                                 <div
                                     class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                                    x-text="'الرصيد: ' + $store.ui.balance.text(entry.running_balance)"
+                                    x-text="'الرصيد: ' + $store.ui.balance.textForCurrency(entry.running_balance, selectedCurrency)"
                                 ></div>
                                 <div class="text-[10px] font-bold text-primary dark:text-dark-success-text">
                                     <span x-show="loadingEntryId !== entry.id">معاينة / طباعة</span>
@@ -355,11 +391,11 @@
                                         ? 'text-light-danger-text dark:text-dark-danger-text'
                                         : 'text-light-success-text dark:text-dark-success-text'"
                                 >
-                                    <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span> ر.س
+                                    <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span> <span x-text="activeCurrencySymbol">ر.س</span>
                                 </div>
                                 <div
                                     class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                                    x-text="'الرصيد: ' + $store.ui.balance.text(entry.running_balance)"
+                                    x-text="'الرصيد: ' + $store.ui.balance.textForCurrency(entry.running_balance, selectedCurrency)"
                                 ></div>
                             </div>
                         </div>

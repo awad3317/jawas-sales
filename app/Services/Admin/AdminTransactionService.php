@@ -22,10 +22,10 @@ class AdminTransactionService
 
         $invoices = Invoice::query()
             ->with([
-                'customer:id,name,phone,region_id,address,current_balance',
+                'customer:id,name,phone,region_id,address,current_balance,balance_yer',
                 'customer.region:id,name',
                 'distributor:id,name',
-                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code',
             ])
             ->orderByDesc('id')
             ->limit($limit)
@@ -45,11 +45,11 @@ class AdminTransactionService
 
         $payments = Payment::query()
             ->with([
-                'customer:id,name,phone,region_id,address,current_balance',
+                'customer:id,name,phone,region_id,address,current_balance,balance_yer',
                 'customer.region:id,name',
                 'distributor:id,name',
                 'currency:code,name_ar,symbol',
-                'invoice:id,invoice_number',
+                'invoice:id,invoice_number,currency_code',
             ])
             ->orderByDesc('id')
             ->limit($limit)
@@ -68,10 +68,10 @@ class AdminTransactionService
     {
         $query = Invoice::query()
             ->with([
-                'customer:id,name,phone,region_id,address,current_balance',
+                'customer:id,name,phone,region_id,address,current_balance,balance_yer',
                 'customer.region:id,name',
                 'distributor:id,name',
-                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code',
             ]);
 
         if (isset($filters['distributor_id']) && is_numeric($filters['distributor_id']) && (int) $filters['distributor_id'] > 0) {
@@ -123,6 +123,22 @@ class AdminTransactionService
             ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(grand_total_base), 0) as total_sales, COALESCE(SUM(paid_amount_base), 0) as total_paid, COALESCE(SUM(remaining_credit_base), 0) as total_credit')
             ->first();
 
+        $currencyRows = (clone $query)
+            ->selectRaw('currency_code, COUNT(*) as cnt, COALESCE(SUM(grand_total_base), 0) as total_sales, COALESCE(SUM(paid_amount_base), 0) as total_paid, COALESCE(SUM(remaining_credit_base), 0) as total_credit')
+            ->groupBy('currency_code')
+            ->get();
+
+        $byCurrency = [];
+        foreach ($currencyRows as $row) {
+            $cCode = strtoupper(trim((string) ($row->currency_code ?: 'SAR'))) ?: 'SAR';
+            $byCurrency[$cCode] = [
+                'count' => (int) $row->cnt,
+                'total_sales' => round((float) $row->total_sales, 2),
+                'total_paid' => round((float) $row->total_paid, 2),
+                'total_credit' => round((float) $row->total_credit, 2),
+            ];
+        }
+
         $perPage = isset($filters['per_page']) && (int) $filters['per_page'] > 0
             ? min(200, (int) $filters['per_page'])
             : 40;
@@ -137,6 +153,7 @@ class AdminTransactionService
                 'total_sales_yer' => round((float) ($summaryRow?->total_sales ?? 0), 2),
                 'total_paid_yer' => round((float) ($summaryRow?->total_paid ?? 0), 2),
                 'total_credit_yer' => round((float) ($summaryRow?->total_credit ?? 0), 2),
+                'by_currency' => $byCurrency,
             ],
             'pagination' => [
                 'current_page' => $paginator->currentPage(),
@@ -155,10 +172,10 @@ class AdminTransactionService
     public function getInvoiceDetail(Invoice $invoice): array
     {
         $invoice->loadMissing([
-            'customer:id,name,phone,region_id,address,current_balance',
+            'customer:id,name,phone,region_id,address,current_balance,balance_yer',
             'customer.region:id,name',
             'distributor:id,name,phone',
-            'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+            'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code',
         ]);
 
         return $this->formatInvoiceItem($invoice, now('Asia/Aden'));
@@ -174,11 +191,11 @@ class AdminTransactionService
     {
         $query = Payment::query()
             ->with([
-                'customer:id,name,phone,region_id,address,current_balance',
+                'customer:id,name,phone,region_id,address,current_balance,balance_yer',
                 'customer.region:id,name',
                 'distributor:id,name',
                 'currency:code,name_ar,symbol',
-                'invoice:id,invoice_number',
+                'invoice:id,invoice_number,currency_code',
             ]);
 
         if (isset($filters['distributor_id']) && $filters['distributor_id'] !== '') {
@@ -270,11 +287,11 @@ class AdminTransactionService
     public function getPaymentDetail(Payment $payment): array
     {
         $payment->loadMissing([
-            'customer:id,name,phone,region_id,address,current_balance',
+            'customer:id,name,phone,region_id,address,current_balance,balance_yer',
             'customer.region:id,name',
             'distributor:id,name',
             'currency:code,name_ar,symbol',
-            'invoice:id,invoice_number',
+            'invoice:id,invoice_number,currency_code',
         ]);
 
         return $this->formatPaymentItem($payment, now('Asia/Aden'));
@@ -389,9 +406,11 @@ class AdminTransactionService
             'invoice_number' => $payment->invoice?->invoice_number,
             'amount' => round((float) $payment->amount_original, 2),
             'currency_code' => (string) ($payment->currency_code ?: 'SAR'),
+            'target_currency_code' => strtoupper((string) ($payment->target_currency_code ?: 'SAR')),
             'currency_symbol' => $payment->currency?->symbol ?? 'ر.س',
             'exchange_rate' => round((float) $payment->exchange_rate, 4),
             'amount_sar' => round((float) ($payment->amount_sar ?? $payment->amount_base), 2),
+            'target_amount' => round((float) ($payment->target_amount ?? $payment->amount_sar ?? $payment->amount_base), 2),
             'amount_yer' => round((float) $payment->amount_base, 2),
             'print_count' => (int) ($payment->print_count ?? 0),
             'notes' => $payment->note,

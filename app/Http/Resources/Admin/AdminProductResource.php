@@ -64,6 +64,7 @@ class AdminProductResource extends JsonResource
                 : 0,
             'carton_price' => number_format((float) $this->carton_price, 2, '.', ''),
             'small_unit_price' => number_format((float) $this->small_unit_price, 2, '.', ''),
+            'currency_code' => strtoupper((string) ($this->currency_code ?: 'SAR')),
             'is_active' => (bool) $this->is_active,
             'has_clearance' => $hasClearance,
             'clearance_carton_price' => $hasClearance ? number_format((float) $activeClearance->clearance_carton_price, 2, '.', '') : null,

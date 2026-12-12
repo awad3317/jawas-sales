@@ -41,6 +41,7 @@ class CustodyResource extends JsonResource
             'distributor_id' => $this->distributor_id,
             'settlement_cycle_id' => $this->settlement_cycle_id,
             'paper_invoice_number' => $this->paper_invoice_number,
+            'currency_code' => strtoupper((string) ($this->currency_code ?: 'SAR')),
             'paper_invoice_total' => $this->paper_invoice_total,
             'calculated_total' => $this->calculated_total,
             'variance_amount' => number_format(

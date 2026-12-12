@@ -535,14 +535,20 @@ class SyncService
         if (isset($normalized['payment_currency_code']) && is_string($normalized['payment_currency_code'])) {
             $trimmedPay = strtoupper(trim($normalized['payment_currency_code']));
             $normalized['payment_currency_code'] = $trimmedPay !== '' ? $trimmedPay : null;
-            if (! isset($normalized['currency_code']) && $trimmedPay !== '') {
-                $normalized['currency_code'] = $trimmedPay;
+        }
+
+        if (isset($normalized['invoice_currency_code']) && is_string($normalized['invoice_currency_code']) && ! isset($normalized['currency_code'])) {
+            $trimmedInv = strtoupper(trim($normalized['invoice_currency_code']));
+            if ($trimmedInv !== '') {
+                $normalized['currency_code'] = $trimmedInv;
             }
         }
 
         if (isset($normalized['currency_code']) && is_string($normalized['currency_code'])) {
             $trimmedCode = strtoupper(trim($normalized['currency_code']));
             $normalized['currency_code'] = $trimmedCode !== '' ? $trimmedCode : 'SAR';
+        } elseif (! isset($normalized['currency_code'])) {
+            $normalized['currency_code'] = 'SAR';
         }
 
         if (! isset($normalized['paid_amount']) && isset($normalized['paid_amount_original'])) {
@@ -634,6 +640,7 @@ class SyncService
             'server_id' => $invoice->id,
             'invoice_number' => $invoice->invoice_number,
             'payment_type' => $invoice->payment_type,
+            'currency_code' => $invoice->currency_code,
             'payment_currency_code' => $invoice->payment_currency_code,
             'rounding_diff_yer' => $invoice->rounding_diff_yer ?? '0.00',
             'grand_total_base' => $invoice->grand_total_base,
@@ -707,6 +714,11 @@ class SyncService
             $normalized['currency_code'] = $trimmedCode !== '' ? $trimmedCode : 'SAR';
         }
 
+        if (isset($normalized['target_currency_code']) && is_string($normalized['target_currency_code'])) {
+            $trimmedTarget = strtoupper(trim($normalized['target_currency_code']));
+            $normalized['target_currency_code'] = $trimmedTarget !== '' ? $trimmedTarget : null;
+        }
+
         if (! isset($normalized['amount']) && isset($normalized['paid_amount_original'])) {
             $normalized['amount'] = $normalized['paid_amount_original'];
         }
@@ -753,9 +765,11 @@ class SyncService
             'server_id' => $payment->id,
             'receipt_number' => $payment->receipt_number,
             'currency_code' => $payment->currency_code,
+            'target_currency_code' => $payment->target_currency_code ?: 'SAR',
             'amount_original' => $payment->amount_original,
             'amount_base' => $payment->amount_base,
             'amount_sar' => $payment->amount_sar ?? $payment->amount_base,
+            'target_amount' => $payment->target_amount ?? $payment->amount_sar ?? $payment->amount_base,
         ];
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\CurrencyMath;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,6 +23,7 @@ class Currency extends Model
         'symbol',
         'is_base',
         'exchange_rate',
+        'rate_mode',
         'is_active',
         'updated_by',
         'updated_at',
@@ -41,13 +43,43 @@ class Currency extends Model
     }
 
     /**
-     * Convert an amount in this currency into the base currency (YER).
+     * Convert an amount in this currency into the base currency (SAR).
      */
     public function convertToBase(float|int|string $amount): string
     {
-        $converted = (float) $amount * (float) $this->exchange_rate;
+        $converted = CurrencyMath::toSar(
+            (float) $amount,
+            (string) $this->code,
+            (float) $this->exchange_rate,
+            $this->rate_mode ? (string) $this->rate_mode : null,
+        );
 
         return number_format($converted, 2, '.', '');
+    }
+
+    /**
+     * Convert an amount from base currency (SAR) into this currency.
+     */
+    public function convertFromBase(float|int|string $amountSar, bool $roundYerTo100 = false): string
+    {
+        $converted = CurrencyMath::fromSar(
+            (float) $amountSar,
+            (string) $this->code,
+            (float) $this->exchange_rate,
+            $this->rate_mode ? (string) $this->rate_mode : null,
+            $roundYerTo100,
+        );
+
+        return number_format($converted, 2, '.', '');
+    }
+
+    public function resolvedRateMode(): string
+    {
+        return CurrencyMath::rateModeFor(
+            (string) $this->code,
+            $this->rate_mode ? (string) $this->rate_mode : null,
+            (bool) $this->is_base,
+        );
     }
 
     /**
@@ -77,6 +109,11 @@ class Currency extends Model
     public function exchangeRateLogs(): HasMany
     {
         return $this->hasMany(ExchangeRateLog::class, 'currency_code', 'code');
+    }
+
+    public function rateHistories(): HasMany
+    {
+        return $this->hasMany(CurrencyRateHistory::class, 'currency_code', 'code');
     }
 
     public function invoices(): HasMany

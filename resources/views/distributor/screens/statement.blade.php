@@ -112,7 +112,7 @@
                     :class="$store.ui.balance.textClass(balance)"
                     x-text="$store.ui.balance.text(balance)"
                 >
-                    خالص 0 ر.ي
+                    خالص 0 ر.س
                 </div>
             </div>
 
@@ -122,7 +122,7 @@
                         إجمالي عليه
                     </div>
                     <div class="text-sm font-extrabold text-light-danger-text dark:text-dark-danger-text mt-0.5">
-                        <span x-text="formatMoney(totalDebit)">0</span> ر.ي
+                        <span x-text="formatMoney(totalDebit)">0</span> ر.س
                     </div>
                 </div>
 
@@ -131,7 +131,7 @@
                         إجمالي له
                     </div>
                     <div class="text-sm font-extrabold text-light-success-text dark:text-dark-success-text mt-0.5">
-                        <span x-text="formatMoney(totalCredit)">0</span> ر.ي
+                        <span x-text="formatMoney(totalCredit)">0</span> ر.س
                     </div>
                 </div>
             </div>
@@ -198,13 +198,13 @@
                             x-show="Number(pendingEntry.debit) > 0"
                             class="text-sm font-extrabold text-light-danger-text dark:text-dark-danger-text"
                         >
-                            عليه <span x-text="formatMoney(pendingEntry.debit)"></span> ر.ي
+                            عليه <span x-text="formatMoney(pendingEntry.debit)"></span> ر.س
                         </div>
                         <div
                             x-show="Number(pendingEntry.credit) > 0"
                             class="text-sm font-extrabold text-light-success-text dark:text-dark-success-text"
                         >
-                            له <span x-text="formatMoney(pendingEntry.credit)"></span> ر.ي
+                            له <span x-text="formatMoney(pendingEntry.credit)"></span> ر.س
                         </div>
                         <div class="text-[10px] font-bold text-primary dark:text-dark-success-text underline">
                             طباعة الإيصال
@@ -293,7 +293,7 @@
 
                                 <div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
                                     <span x-text="formatDateLabel(entry.device_created_at || entry.created_at)"></span>
-                                    <span x-show="entry.currency_code && entry.currency_code !== 'YER'" class="tabular-nums">
+                                    <span x-show="entry.currency_code && entry.currency_code !== 'SAR'" class="tabular-nums">
                                         • (<span x-text="formatMoney(entry.amount_original)"></span> <span x-text="entry.currency_code"></span>)
                                     </span>
                                 </div>
@@ -312,7 +312,7 @@
                                         ? 'text-light-danger-text dark:text-dark-danger-text'
                                         : 'text-light-success-text dark:text-dark-success-text'"
                                 >
-                                    <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span> ر.ي
+                                    <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span> ر.س
                                 </div>
                                 <div
                                     class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
@@ -355,7 +355,7 @@
                                         ? 'text-light-danger-text dark:text-dark-danger-text'
                                         : 'text-light-success-text dark:text-dark-success-text'"
                                 >
-                                    <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span> ر.ي
+                                    <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span> ر.س
                                 </div>
                                 <div
                                     class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"

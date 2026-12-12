@@ -138,7 +138,7 @@
                 <span class="text-xs font-extrabold text-[#3C50E0] dark:text-indigo-300 tabular-nums">
                     بضاعة مرحّلة بانتظار الدورة القادمة (من الدورة #<span x-text="distributorProfileData.pending_carryover.from_cycle_id"></span>)
                 </span>
-                <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums" x-text="formatMoney(distributorProfileData.pending_carryover.value_yer) + ' ر.ي'"></span>
+                <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums" x-text="formatMoney(distributorProfileData.pending_carryover.value_yer) + ' ر.س'"></span>
             </div>
             <p class="text-[11.5px] text-[#64748B] dark:text-[#94A3B8]">
                 سيتم نقل هذه الأصناف تلقائياً إلى مخزون السيارة فور فتح الدورة الجديدة للموزع.
@@ -150,7 +150,7 @@
     <div x-show="distributorProfileData !== null" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 tabular-nums">
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">قيمة مخزون السيارة الحالي</div>
-            <div class="text-xl font-extrabold text-[#1C2434] dark:text-white mt-1.5" x-text="formatMoney(distributorProfileData ? distributorProfileData.total_van_stock_value_yer : 0) + ' ر.ي'"></div>
+            <div class="text-xl font-extrabold text-[#1C2434] dark:text-white mt-1.5" x-text="formatMoney(distributorProfileData ? distributorProfileData.total_van_stock_value_yer : 0) + ' ر.س'"></div>
             <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-1">
                 <span x-text="distributorProfileData && distributorProfileData.van_stocks ? distributorProfileData.van_stocks.length : 0">0</span> أصناف متوفرة في السيارة
             </div>
@@ -158,7 +158,7 @@
 
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">مبيعات الدورة الحالية</div>
-            <div class="text-xl font-extrabold text-[#1C2434] dark:text-white mt-1.5" x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.total_sales_yer : 0) + ' ر.ي'"></div>
+            <div class="text-xl font-extrabold text-[#1C2434] dark:text-white mt-1.5" x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.total_sales_yer : 0) + ' ر.س'"></div>
             <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-1">
                 <span x-text="distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.invoices_count : 0">0</span> فاتورة مبيعات مصدرة
             </div>
@@ -166,7 +166,7 @@
 
         <div class="rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-xs font-bold text-[#059669] dark:text-[#10B981]">الكاش المتوقع توريده</div>
-            <div class="text-xl font-extrabold text-[#059669] dark:text-[#10B981] mt-1.5" x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.expected_cash_yer : 0) + ' ر.ي'"></div>
+            <div class="text-xl font-extrabold text-[#059669] dark:text-[#10B981] mt-1.5" x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.expected_cash_yer : 0) + ' ر.س'"></div>
             <div class="text-[11px] font-semibold text-[#059669]/80 dark:text-emerald-300/80 mt-1">
                 <span x-text="distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.payments_count : 0">0</span> سند قبض مسجل
             </div>
@@ -174,9 +174,9 @@
 
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي المبيعات التراكمي</div>
-            <div class="text-xl font-extrabold text-[#3C50E0] dark:text-indigo-400 mt-1.5" x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.lifetime ? distributorProfileData.stats.lifetime.total_sales_yer : 0) + ' ر.ي'"></div>
+            <div class="text-xl font-extrabold text-[#3C50E0] dark:text-indigo-400 mt-1.5" x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.lifetime ? distributorProfileData.stats.lifetime.total_sales_yer : 0) + ' ر.س'"></div>
             <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-1">
-                التحصيل التراكمي: <span x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.lifetime ? distributorProfileData.stats.lifetime.total_collections_yer : 0)">0</span> ر.ي
+                التحصيل التراكمي: <span x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.lifetime ? distributorProfileData.stats.lifetime.total_collections_yer : 0)">0</span> ر.س
             </div>
         </div>
     </div>
@@ -240,7 +240,7 @@
                                         <span x-show="isCartonOnlyItem(st)" class="inline-flex px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#313D4A] text-[10px] font-bold text-[#64748B] dark:text-slate-300" x-text="(st.major_unit_name || st.large_unit_name || 'كرتون') + ' فقط'"></span>
                                         <template x-if="st.active_clearance">
                                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[10.5px] font-extrabold border border-amber-200/70 dark:border-amber-500/30">
-                                                <span x-text="'سعر تصفية: ' + formatMoney(st.active_clearance.clearance_price) + ' ر.ي'"></span>
+                                                <span x-text="'سعر تصفية: ' + formatMoney(st.active_clearance.clearance_price) + ' ر.س'"></span>
                                                 <span x-text="'• متبقي ' + st.active_clearance.remaining_cartons + ' / ' + st.active_clearance.max_cartons + ' ' + (st.major_unit_name || st.large_unit_name || 'كرتون')"></span>
                                             </span>
                                         </template>
@@ -249,7 +249,7 @@
                                 </td>
                                 <td class="py-3.5 px-4 text-center font-extrabold text-[#1C2434] dark:text-white" x-text="st.cartons_qty + ' ' + (st.major_unit_name || st.large_unit_name || 'كرتون')"></td>
                                 <td class="py-3.5 px-4 text-center font-bold text-[#64748B] dark:text-slate-300" x-text="formatSmallUnitsCell(st)"></td>
-                                <td class="py-3.5 px-4 text-center font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(st.estimated_value_yer || 0) + ' ر.ي'"></td>
+                                <td class="py-3.5 px-4 text-center font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(st.estimated_value_yer || 0) + ' ر.س'"></td>
                                 <td class="py-3.5 px-4 text-left whitespace-nowrap">
                                     <div class="flex items-center justify-end gap-1.5">
                                         <button
@@ -283,10 +283,10 @@
                                 <div class="text-sm font-extrabold text-[#1C2434] dark:text-white truncate" x-text="st.product_name"></div>
                                 <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8] mt-1" x-text="formatVanStockQty(st)"></div>
                             </div>
-                            <div class="text-left font-extrabold text-sm text-[#059669] dark:text-[#10B981] shrink-0" x-text="formatMoney(st.estimated_value_yer || 0) + ' ر.ي'"></div>
+                            <div class="text-left font-extrabold text-sm text-[#059669] dark:text-[#10B981] shrink-0" x-text="formatMoney(st.estimated_value_yer || 0) + ' ر.س'"></div>
                         </div>
                         <div x-show="st.active_clearance" class="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[11px] font-extrabold">
-                            <span x-text="st.active_clearance ? ('تصفية: ' + formatMoney(st.active_clearance.clearance_price) + ' ر.ي • متبقي ' + st.active_clearance.remaining_cartons + ' / ' + st.active_clearance.max_cartons + ' ' + (st.major_unit_name || st.large_unit_name || 'كرتون')) : ''"></span>
+                            <span x-text="st.active_clearance ? ('تصفية: ' + formatMoney(st.active_clearance.clearance_price) + ' ر.س • متبقي ' + st.active_clearance.remaining_cartons + ' / ' + st.active_clearance.max_cartons + ' ' + (st.major_unit_name || st.large_unit_name || 'كرتون')) : ''"></span>
                         </div>
                         <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
                             <button
@@ -326,7 +326,7 @@
                                 <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5" x-text="inv.customer_name + ' • ' + formatDateTime(inv.issued_at)"></div>
                             </div>
                             <div class="text-left shrink-0 tabular-nums">
-                                <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(inv.total_amount) + ' ر.ي'"></div>
+                                <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(inv.total_amount) + ' ر.س'"></div>
                                 <div class="text-[10.5px] font-bold" :class="inv.payment_type === 'cash' ? 'text-[#059669]' : (inv.payment_type === 'partial' ? 'text-[#D97706]' : 'text-[#E11D48]')" x-text="inv.payment_type === 'cash' ? 'نقدي' : (inv.payment_type === 'partial' ? 'جزئي' : 'آجل')"></div>
                             </div>
                         </div>
@@ -348,7 +348,7 @@
                                 <div class="font-extrabold text-[#1C2434] dark:text-white tabular-nums" dir="ltr" x-text="pay.receipt_number"></div>
                                 <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5" x-text="pay.customer_name + ' • ' + formatDateTime(pay.paid_at)"></div>
                             </div>
-                            <div class="text-left font-extrabold tabular-nums shrink-0 text-[#059669] dark:text-[#10B981]" x-text="formatMoney(pay.amount_yer) + ' ر.ي'"></div>
+                            <div class="text-left font-extrabold tabular-nums shrink-0 text-[#059669] dark:text-[#10B981]" x-text="formatMoney(pay.amount_sar != null ? pay.amount_sar : pay.amount_yer) + ' ر.س'"></div>
                         </div>
                     </template>
                 </div>
@@ -398,8 +398,8 @@
                                         ></span>
                                     </td>
                                     <td class="py-3 px-4">
-                                        <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cyc.total_sales_yer) + ' ر.ي'"></div>
-                                        <div class="text-[11px] text-[#059669] dark:text-[#10B981]" x-text="'متوقع: ' + formatMoney(cyc.expected_cash_yer) + ' ر.ي'"></div>
+                                        <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cyc.total_sales_yer) + ' ر.س'"></div>
+                                        <div class="text-[11px] text-[#059669] dark:text-[#10B981]" x-text="'متوقع: ' + formatMoney(cyc.expected_cash_yer) + ' ر.س'"></div>
                                     </td>
                                     <td class="py-3 px-4 text-left">
                                         <button
@@ -434,8 +434,8 @@
                             <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums" x-text="formatDateTime(cyc.opened_at) + (cyc.closed_at ? ' — ' + formatDateTime(cyc.closed_at) : '')"></div>
                             <div x-show="cyc.status === 'closed' && cyc.closed_by_name" class="text-[10.5px] font-semibold text-[#059669] dark:text-[#10B981]" x-text="'أُغلقت بواسطة: ' + cyc.closed_by_name"></div>
                             <div class="flex items-center justify-between tabular-nums">
-                                <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="'مبيعات: ' + formatMoney(cyc.total_sales_yer) + ' ر.ي'"></span>
-                                <span class="font-bold text-[#059669] dark:text-[#10B981]" x-text="'متوقع: ' + formatMoney(cyc.expected_cash_yer) + ' ر.ي'"></span>
+                                <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="'مبيعات: ' + formatMoney(cyc.total_sales_yer) + ' ر.س'"></span>
+                                <span class="font-bold text-[#059669] dark:text-[#10B981]" x-text="'متوقع: ' + formatMoney(cyc.expected_cash_yer) + ' ر.س'"></span>
                             </div>
                         </div>
                     </template>
@@ -460,7 +460,7 @@
                                 <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums mt-0.5" x-text="formatDateTime(cus.device_created_at)"></div>
                             </div>
                             <div class="flex items-center gap-2 shrink-0 tabular-nums">
-                                <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cus.calculated_total) + ' ر.ي'"></span>
+                                <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cus.calculated_total) + ' ر.س'"></span>
                                 <button type="button" x-show="cus.paper_photo_url" @click="openCustodyPhotoLightbox(cus)" class="admin-tap px-2.5 h-8 rounded-lg bg-[#1C2434] text-white text-[11px] font-bold">صورة</button>
                             </div>
                         </div>

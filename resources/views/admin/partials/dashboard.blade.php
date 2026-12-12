@@ -44,7 +44,7 @@
             <div class="mt-3.5">
                 <div class="flex items-baseline gap-1.5 tabular-nums">
                     <span class="text-xl sm:text-2xl font-extrabold text-[#1C2434] dark:text-white leading-none" x-text="formatMoney(kpis.today_sales_yer)">0</span>
-                    <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.ي</span>
+                    <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.س</span>
                 </div>
                 <div class="mt-1.5 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">إجمالي مبيعات اليوم</div>
             </div>
@@ -68,7 +68,7 @@
             <div class="mt-3.5">
                 <div class="flex items-baseline gap-1.5 tabular-nums">
                     <span class="text-xl sm:text-2xl font-extrabold text-[#1C2434] dark:text-white leading-none" x-text="formatMoney(kpis.today_collections_yer)">0</span>
-                    <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.ي</span>
+                    <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.س</span>
                 </div>
                 <div class="mt-1.5 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">تحصيلات اليوم النقدية</div>
             </div>
@@ -90,7 +90,7 @@
             <div class="mt-3.5">
                 <div class="flex items-baseline gap-1.5 tabular-nums">
                     <span class="text-xl sm:text-2xl font-extrabold text-[#E11D48] dark:text-rose-400 leading-none" x-text="formatMoney(kpis.total_customer_debt_yer)">0</span>
-                    <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.ي</span>
+                    <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.س</span>
                 </div>
                 <div class="mt-1.5 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">إجمالي مديونيات البقالات</div>
             </div>
@@ -152,10 +152,10 @@
                         <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="hoveredDayItem.day_label"></span>
                         <div class="flex flex-wrap items-center gap-4">
                             <span class="text-[#059669] dark:text-[#10B981] font-bold">
-                                المبيعات: <span x-text="formatMoney(hoveredDayItem.sales_yer)"></span> ر.ي
+                                المبيعات: <span x-text="formatMoney(hoveredDayItem.sales_yer)"></span> ر.س
                             </span>
                             <span class="text-[#3C50E0] dark:text-indigo-400 font-bold">
-                                التحصيلات: <span x-text="formatMoney(hoveredDayItem.collections_yer)"></span> ر.ي
+                                التحصيلات: <span x-text="formatMoney(hoveredDayItem.collections_yer)"></span> ر.س
                             </span>
                         </div>
                     </div>
@@ -330,14 +330,14 @@
                             <div class="space-y-0.5">
                                 <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8] truncate max-w-[92px]" x-text="hoveredDebtSegment.customer_name"></div>
                                 <div class="text-sm font-extrabold text-[#1C2434] dark:text-white tabular-nums leading-tight" x-text="formatMoney(hoveredDebtSegment.current_balance)"></div>
-                                <div class="text-[10px] font-bold tabular-nums" :style="'color:' + hoveredDebtSegment.color" x-text="hoveredDebtSegment.percentage + '% • ر.ي'"></div>
+                                <div class="text-[10px] font-bold tabular-nums" :style="'color:' + hoveredDebtSegment.color" x-text="hoveredDebtSegment.percentage + '% • ر.س'"></div>
                             </div>
                         </template>
                         <template x-if="hoveredDebtSegment === null">
                             <div class="space-y-0.5">
                                 <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي الديون</div>
                                 <div class="text-sm font-extrabold text-[#1C2434] dark:text-white tabular-nums leading-tight" x-text="formatMoney(kpis.total_customer_debt_yer)">0</div>
-                                <div class="text-[10px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.ي</div>
+                                <div class="text-[10px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.س</div>
                             </div>
                         </template>
                     </div>
@@ -379,7 +379,7 @@
                             <span
                                 class="font-extrabold"
                                 :class="seg.is_other ? 'text-[#64748B] dark:text-slate-300' : 'text-[#1C2434] dark:text-slate-100'"
-                                x-text="formatMoney(seg.current_balance) + ' ر.ي'"
+                                x-text="formatMoney(seg.current_balance) + ' ر.س'"
                             ></span>
                         </div>
                     </div>
@@ -466,8 +466,8 @@
                                 <span x-text="cycle.custodies_count">0</span> عهدة •
                                 <span x-text="cycle.invoices_count">0</span> فاتورة مبيعات
                             </td>
-                            <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_sales_yer) + ' ر.ي'"></td>
-                            <td class="py-3.5 px-4 font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_collections_yer) + ' ر.ي'"></td>
+                            <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_sales_yer) + ' ر.س'"></td>
+                            <td class="py-3.5 px-4 font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_collections_yer) + ' ر.س'"></td>
                             <td class="py-3.5 px-4 text-left whitespace-nowrap">
                                 <div class="flex items-center justify-end gap-1.5">
                                     <button
@@ -521,11 +521,11 @@
                     <div class="grid grid-cols-2 gap-2 rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] p-2.5 text-[11px] tabular-nums">
                         <div>
                             <div class="text-[#64748B] dark:text-[#94A3B8]">المبيعات</div>
-                            <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cycle.total_sales_yer) + ' ر.ي'"></div>
+                            <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cycle.total_sales_yer) + ' ر.س'"></div>
                         </div>
                         <div>
                             <div class="text-[#64748B] dark:text-[#94A3B8]">التحصيلات</div>
-                            <div class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(cycle.total_collections_yer) + ' ر.ي'"></div>
+                            <div class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(cycle.total_collections_yer) + ' ر.س'"></div>
                         </div>
                         <div>
                             <div class="text-[#64748B] dark:text-[#94A3B8]">النشاط</div>

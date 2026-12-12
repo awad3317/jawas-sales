@@ -88,7 +88,7 @@ class DistributorPhase4SyncApiTest extends TestCase
                     'customer_client_uuid' => $customerUuid,
                     'items' => [
                         [
-                            // 3 * 4000 (12,000) + 2 * 350 (700) = 12,700.00 YER (38 base units)
+                            // 3 * 7.50 (22.50) + 2 * 0.70 (1.40) = 23.90 SAR (38 base units)
                             'product_id' => $tiffany->id,
                             'cartons_qty' => 3,
                             'small_units_qty' => 2,
@@ -96,7 +96,7 @@ class DistributorPhase4SyncApiTest extends TestCase
                         ],
                     ],
                     'paid_amount' => 0,
-                    'currency_code' => 'YER',
+                    'currency_code' => 'SAR',
                     'device_created_at' => now()->subMinutes(15)->toIso8601String(),
                 ],
             ],
@@ -105,7 +105,7 @@ class DistributorPhase4SyncApiTest extends TestCase
                     'client_uuid' => $paymentUuid,
                     'customer_client_uuid' => $customerUuid,
                     'invoice_client_uuid' => $invoiceUuid,
-                    'amount' => 10, // 10 SAR * 530.0000 = 5,300.00 YER
+                    'amount' => 10, // 10 SAR base
                     'currency_code' => 'SAR',
                     'note' => 'دفعة لاحقة بالريال السعودي أثناء عدم الاتصال',
                     'device_created_at' => now()->subMinutes(10)->toIso8601String(),
@@ -136,9 +136,9 @@ class DistributorPhase4SyncApiTest extends TestCase
             ->assertJsonPath('data.results.custodies.0.status', 'synced')
             ->assertJsonPath('data.results.custodies.0.paper_invoice_number', 'SYNC-7001')
             ->assertJsonPath('data.results.invoices.0.status', 'synced')
-            ->assertJsonPath('data.results.invoices.0.grand_total_base', '12700.00')
+            ->assertJsonPath('data.results.invoices.0.grand_total_base', '23.90')
             ->assertJsonPath('data.results.payments.0.status', 'synced')
-            ->assertJsonPath('data.results.payments.0.amount_base', '5300.00')
+            ->assertJsonPath('data.results.payments.0.amount_base', '10.00')
             ->assertJsonPath('data.results.prints.0.status', 'synced')
             ->assertJsonPath('data.results.prints.0.print_count', 2)
             ->assertJsonStructure([
@@ -159,15 +159,15 @@ class DistributorPhase4SyncApiTest extends TestCase
             (int) VanStock::query()->where('distributor_id', $distributor->id)->where('product_id', $tiffany->id)->value('quantity_base_units')
         );
 
-        // Verify new customer balance: 12,700.00 - 5,300.00 = 7,400.00 YER
+        // Verify new customer balance: 23.90 - 10.00 = 13.90 SAR
         $syncedCustomer = Customer::query()->where('client_uuid', $customerUuid)->firstOrFail();
-        $this->assertSame('7400.00', $syncedCustomer->current_balance);
+        $this->assertSame('13.90', $syncedCustomer->current_balance);
 
         // Verify linked invoice updated by the standalone SAR payment & printed twice
         $syncedInvoice = Invoice::query()->where('client_uuid', $invoiceUuid)->firstOrFail();
         $this->assertSame('partial', $syncedInvoice->payment_type);
-        $this->assertSame('5300.00', $syncedInvoice->paid_amount_base);
-        $this->assertSame('7400.00', $syncedInvoice->remaining_credit_base);
+        $this->assertSame('10.00', $syncedInvoice->paid_amount_base);
+        $this->assertSame('13.90', $syncedInvoice->remaining_credit_base);
         $this->assertSame(2, (int) $syncedInvoice->print_count);
         $this->assertSame(1, (int) $syncedInvoice->reprint_count);
 
@@ -192,7 +192,7 @@ class DistributorPhase4SyncApiTest extends TestCase
         $bootstrapCustomers = collect($response->json('data.bootstrap.customers'));
         $bootstrapNewCustomer = $bootstrapCustomers->firstWhere('client_uuid', $customerUuid);
         $this->assertNotNull($bootstrapNewCustomer);
-        $this->assertSame('7400.00', $bootstrapNewCustomer['current_balance']);
+        $this->assertSame('13.90', $bootstrapNewCustomer['current_balance']);
 
         $bootstrapVanStocks = collect($response->json('data.bootstrap.van_stocks'));
         $bootstrapTiffanyStock = $bootstrapVanStocks->firstWhere('product_id', $tiffany->id);
@@ -239,7 +239,7 @@ class DistributorPhase4SyncApiTest extends TestCase
                 [
                     'client_uuid' => $validPaymentUuid,
                     'customer_id' => $amal->id,
-                    'amount' => 5000,
+                    'amount' => 2650,
                     'currency_code' => 'YER',
                 ],
             ],
@@ -272,8 +272,8 @@ class DistributorPhase4SyncApiTest extends TestCase
             (int) VanStock::query()->where('distributor_id', $distributor->id)->where('product_id', $tiffany->id)->value('quantity_base_units')
         );
 
-        // Amal balance: 15,000 + 5,800 (valid invoice) - 5,000 (valid payment) = 15,800.00
-        $this->assertSame('15800.00', $amal->fresh()->current_balance);
+        // Amal balance: 30.00 + 11.00 (valid invoice) - 5.00 (valid 2,650 YER payment) = 36.00 SAR
+        $this->assertSame('36.00', $amal->fresh()->current_balance);
     }
 
     public function test_full_batch_idempotency_replay_returns_duplicate_for_all_records_with_zero_side_effects(): void
@@ -478,7 +478,7 @@ class DistributorPhase4SyncApiTest extends TestCase
                     'items' => [
                         ['product_id' => $ulker->id, 'cartons_qty' => 1],
                     ],
-                    'paid_amount' => 5800,
+                    'paid_amount' => 11,
                 ],
             ],
         ]);

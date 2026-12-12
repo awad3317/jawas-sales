@@ -6,7 +6,7 @@
                 <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي مديونيات البقالات (عليه)</div>
                 <div class="text-lg font-extrabold text-[#E11D48] dark:text-rose-400 tabular-nums mt-0.5">
                     <span x-text="formatMoney(customerSummaryStats.total_debt_yer)">0</span>
-                    <span class="text-xs font-bold">ر.ي</span>
+                    <span class="text-xs font-bold">ر.س</span>
                 </div>
                 <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-0.5 tabular-nums">
                     <span x-text="customerSummaryStats.indebted_customers_count">0</span> بقالة مدينة
@@ -25,7 +25,7 @@
                 <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي الأرصدة الدائنة (له)</div>
                 <div class="text-lg font-extrabold text-[#3C50E0] dark:text-indigo-400 tabular-nums mt-0.5">
                     <span x-text="formatMoney(customerSummaryStats.total_credit_yer)">0</span>
-                    <span class="text-xs font-bold">ر.ي</span>
+                    <span class="text-xs font-bold">ر.س</span>
                 </div>
                 <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-0.5">مبالغ مدفوعة مقدماً</div>
             </div>

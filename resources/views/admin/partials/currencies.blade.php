@@ -2,9 +2,9 @@
     {{-- Info Header Card --}}
     <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3">
         <div>
-            <h2 class="text-sm font-extrabold text-[#1C2434] dark:text-white">إدارة العملات وأسعار الصرف مقابل الريال اليمني (YER)</h2>
+            <h2 class="text-sm font-extrabold text-[#1C2434] dark:text-white">إدارة العملات وأسعار الصرف مقابل الريال السعودي (SAR)</h2>
             <p class="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                أي تعديل على أسعار الصرف يُسجّل في سجل الأسعار والتدقيق ويُحدّث تلقائياً لدى الموزعين عند المزامنة.
+                التسعير والمديونيات في النظام مقوّمة بالريال السعودي (ر.س) — وأي تعديل على الصرف يُحفظ تاريخياً لحماية الفواتير الأوفلاين.
             </p>
         </div>
 
@@ -56,11 +56,8 @@
                 <div class="rounded-xl bg-[#F7F9FC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3.5 space-y-1.5">
                     <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">سعر الصرف المعتمد</div>
                     <div class="flex items-baseline justify-between gap-2 tabular-nums">
-                        <span class="text-lg font-extrabold text-[#1C2434] dark:text-white" dir="ltr">
-                            1 <span x-text="curr.code"></span> =
-                            <span class="text-[#059669] dark:text-[#10B981]" x-text="formatExchangeRate(curr.exchange_rate)"></span>
-                        </span>
-                        <span class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">ر.ي</span>
+                        <span class="text-base font-extrabold text-[#1C2434] dark:text-white" dir="ltr" x-text="formatCurrencyRateRelation(curr)"></span>
+                        <span class="text-xs font-bold text-[#059669] dark:text-[#10B981]" x-text="curr.is_base ? 'أساس' : 'مفعّل'"></span>
                     </div>
                     <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8] tabular-nums flex items-center justify-between gap-2 pt-1 border-t border-[#E2E8F0]/70 dark:border-[#2E3A47]">
                         <span>آخر تحديث: <span x-text="curr.updated_at ? formatDateTime(curr.updated_at) : '—'"></span></span>
@@ -76,7 +73,7 @@
                                 <rect x="3" y="11" width="18" height="11" rx="2" />
                                 <path stroke-linecap="round" d="M7 11V7a5 5 0 0110 0v4" />
                             </svg>
-                            <span>ثابتة كعملة أساس للنظام (1.00 ر.ي)</span>
+                            <span>ثابتة كعملة أساس للنظام (1.00 ر.س)</span>
                         </div>
                     </template>
 

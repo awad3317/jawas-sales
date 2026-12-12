@@ -103,7 +103,7 @@ class StatementService
                 'settlement_cycle_id' => $cycleId,
                 'entry_type' => 'opening_balance',
                 'reference_id' => null,
-                'currency_code' => 'YER',
+                'currency_code' => 'SAR',
                 'exchange_rate' => '1.0000',
                 'amount_original' => number_format(abs($diff), 2, '.', ''),
                 'debit' => $debit,

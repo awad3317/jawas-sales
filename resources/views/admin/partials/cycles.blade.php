@@ -141,10 +141,10 @@
                                 </div>
                             </td>
 
-                            <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_sales_yer) + ' ر.ي'"></td>
+                            <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_sales_yer) + ' ر.س'"></td>
 
                             <td class="py-3.5 px-4 tabular-nums whitespace-nowrap">
-                                <div class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(cycle.expected_cash_yer) + ' ر.ي'"></div>
+                                <div class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(cycle.expected_cash_yer) + ' ر.س'"></div>
                                 <template x-if="cycle.status === 'closed'">
                                     <div class="text-[10.5px] font-bold mt-0.5"
                                         :class="Number(cycle.cash_variance_yer || 0) < 0
@@ -220,11 +220,11 @@
                 <div class="grid grid-cols-2 gap-2 rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] p-2.5 text-[11px] tabular-nums">
                     <div>
                         <div class="text-[#64748B] dark:text-[#94A3B8]">إجمالي المبيعات</div>
-                        <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cycle.total_sales_yer) + ' ر.ي'"></div>
+                        <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cycle.total_sales_yer) + ' ر.س'"></div>
                     </div>
                     <div>
                         <div class="text-[#64748B] dark:text-[#94A3B8]">الكاش المتوقع</div>
-                        <div class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(cycle.expected_cash_yer) + ' ر.ي'"></div>
+                        <div class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(cycle.expected_cash_yer) + ' ر.س'"></div>
                     </div>
                     <div>
                         <div class="text-[#64748B] dark:text-[#94A3B8]">العُهد وفواتير المبيعات</div>
@@ -234,7 +234,7 @@
                     </div>
                     <div x-show="cycle.status === 'closed'">
                         <div class="text-[#64748B] dark:text-[#94A3B8]">المُسلّم / الفارق</div>
-                        <div class="font-bold text-[#1C2434] dark:text-slate-200" x-text="formatMoney(cycle.actual_cash_yer) + ' ر.ي'"></div>
+                        <div class="font-bold text-[#1C2434] dark:text-slate-200" x-text="formatMoney(cycle.actual_cash_yer) + ' ر.س'"></div>
                         <div x-show="cycle.closed_by_name" class="text-[10px] text-[#64748B] dark:text-[#94A3B8] mt-0.5" x-text="'أُغلقت بواسطة: ' + cycle.closed_by_name"></div>
                     </div>
                 </div>

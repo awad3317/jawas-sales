@@ -396,9 +396,9 @@ class DistributorFieldFeedbackFixesTest extends TestCase
         $distributor = User::query()->where('phone', '967770000002')->firstOrFail();
         $token = $distributor->createToken('invoice-item-breakdown')->plainTextToken;
 
-        $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail(); // 5800 carton / 500 small / 12 upc
-        $rani = Product::query()->where('sku', 'JWS-JUC-001')->firstOrFail();  // 4200 carton / 400 small / 12 upc
-        $galaxy = Product::query()->where('sku', 'JWS-CHC-001')->firstOrFail(); // 6000 carton / 550 small / 12 upc
+        $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail(); // 11.00 SAR carton / 1.00 small / 12 upc
+        $rani = Product::query()->where('sku', 'JWS-JUC-001')->firstOrFail();  // 8.00 SAR carton / 0.75 small / 12 upc
+        $galaxy = Product::query()->where('sku', 'JWS-CHC-001')->firstOrFail(); // 12.00 SAR carton / 1.10 small / 12 upc
 
         VanStock::query()->updateOrCreate(
             ['distributor_id' => $distributor->id, 'product_id' => $ulker->id],
@@ -421,11 +421,11 @@ class DistributorFieldFeedbackFixesTest extends TestCase
         $seededRes->assertOk()
             ->assertJsonPath('data.items.0.cartons_qty', 2)
             ->assertJsonPath('data.items.0.small_units_qty', 0)
-            ->assertJsonPath('data.items.0.carton_price', 5800)
+            ->assertJsonPath('data.items.0.carton_price', 11)
             ->assertJsonPath('data.items.0.small_unit_name', 'باكت')
             ->assertJsonPath('data.items.1.cartons_qty', 0)
             ->assertJsonPath('data.items.1.small_units_qty', 8)
-            ->assertJsonPath('data.items.1.small_unit_price', 425)
+            ->assertJsonPath('data.items.1.small_unit_price', 0.75)
             ->assertJsonPath('data.items.1.small_unit_name', 'باكت');
 
         // 2. Live mixed-unit, carton-only, and small-unit-only invoice via POS API
@@ -433,7 +433,7 @@ class DistributorFieldFeedbackFixesTest extends TestCase
             'client_uuid' => (string) Str::uuid(),
             'customer_id' => $customer->id,
             'paid_amount' => 0,
-            'currency_code' => 'YER',
+            'currency_code' => 'SAR',
             'items' => [
                 ['product_id' => $galaxy->id, 'cartons_qty' => 5, 'small_units_qty' => 4],
                 ['product_id' => $ulker->id, 'cartons_qty' => 2, 'small_units_qty' => 0],
@@ -449,8 +449,8 @@ class DistributorFieldFeedbackFixesTest extends TestCase
 
         $this->assertSame(5, $liveItems[$galaxy->id]['cartons_qty']);
         $this->assertSame(4, $liveItems[$galaxy->id]['small_units_qty']);
-        $this->assertSame(6000, $liveItems[$galaxy->id]['carton_price']);
-        $this->assertSame(550, $liveItems[$galaxy->id]['small_unit_price']);
+        $this->assertSame(12, $liveItems[$galaxy->id]['carton_price']);
+        $this->assertEquals(1.1, $liveItems[$galaxy->id]['small_unit_price']);
         $this->assertSame('باكت', $liveItems[$galaxy->id]['small_unit_name']);
 
         $this->assertSame(2, $liveItems[$ulker->id]['cartons_qty']);
@@ -468,15 +468,15 @@ class DistributorFieldFeedbackFixesTest extends TestCase
             'customer_id' => $customer->id,
             'settlement_cycle_id' => $cycle->id,
             'payment_type' => 'credit',
-            'currency_code' => 'YER',
+            'currency_code' => 'SAR',
             'exchange_rate' => '1.0000',
-            'subtotal_base' => '23200.00',
+            'subtotal_base' => '43.00',
             'discount_total_base' => '0.00',
-            'grand_total_original' => '23200.00',
-            'grand_total_base' => '23200.00',
+            'grand_total_original' => '43.00',
+            'grand_total_base' => '43.00',
             'paid_amount_original' => '0.00',
             'paid_amount_base' => '0.00',
-            'remaining_credit_base' => '23200.00',
+            'remaining_credit_base' => '43.00',
             'print_count' => 0,
             'reprint_count' => 0,
             'device_created_at' => now(),
@@ -497,10 +497,10 @@ class DistributorFieldFeedbackFixesTest extends TestCase
             'small_unit_price_snapshot' => '0.00',
             'is_clearance' => false,
             'discount_amount_base' => '0.00',
-            'line_total_base' => '14100.00',
+            'line_total_base' => '27.00',
         ]);
 
-        // Legacy row B: quantity=0, base_units=0, snapshot prices 0, ONLY line_total_base = 8,400.00 (2 cartons * 4,200)
+        // Legacy row B: quantity=0, base_units=0, snapshot prices 0, ONLY line_total_base = 16.00 (2 cartons * 8.00 SAR)
         InvoiceItem::query()->create([
             'invoice_id' => $legacyInv->id,
             'product_id' => $rani->id,
@@ -514,7 +514,7 @@ class DistributorFieldFeedbackFixesTest extends TestCase
             'small_unit_price_snapshot' => '0.00',
             'is_clearance' => false,
             'discount_amount_base' => '0.00',
-            'line_total_base' => '8400.00',
+            'line_total_base' => '16.00',
         ]);
 
         $legacyShow = $this->withToken($token)->getJson("/api/v1/distributor/invoices/{$legacyInv->id}");
@@ -523,14 +523,14 @@ class DistributorFieldFeedbackFixesTest extends TestCase
 
         $this->assertSame(2, $legacyItems[$ulker->id]['cartons_qty']);
         $this->assertSame(5, $legacyItems[$ulker->id]['small_units_qty']);
-        $this->assertSame(5800, $legacyItems[$ulker->id]['carton_price']);
-        $this->assertSame(500, $legacyItems[$ulker->id]['small_unit_price']);
+        $this->assertSame(11, $legacyItems[$ulker->id]['carton_price']);
+        $this->assertSame(1, $legacyItems[$ulker->id]['small_unit_price']);
         $this->assertSame('باكت', $legacyItems[$ulker->id]['small_unit_name']);
 
         $this->assertSame(2, $legacyItems[$rani->id]['cartons_qty']);
         $this->assertSame(0, $legacyItems[$rani->id]['small_units_qty']);
-        $this->assertSame(4200, $legacyItems[$rani->id]['carton_price']);
-        $this->assertSame(400, $legacyItems[$rani->id]['small_unit_price']);
+        $this->assertSame(8, $legacyItems[$rani->id]['carton_price']);
+        $this->assertEquals(0.75, $legacyItems[$rani->id]['small_unit_price']);
     }
 
     public function test_statement_reconciles_opening_balance_and_seeded_store_ledger_totals(): void
@@ -541,46 +541,46 @@ class DistributorFieldFeedbackFixesTest extends TestCase
         $token = $distributor->createToken('reconcile-statement-test')->plainTextToken;
         $mukalla = Region::query()->where('name', 'المكلا')->firstOrFail();
 
-        // 1. Seeded store بقالة الريان (current_balance = 54,500) MUST have matching opening_balance entry & totals
+        // 1. Seeded store بقالة الريان (current_balance = 103.00 SAR) MUST have matching opening_balance entry & totals
         $rayan = Customer::query()->where('name', 'بقالة الريان')->firstOrFail();
 
         $this->withToken($token)
             ->getJson("/api/v1/distributor/customers/{$rayan->id}/statement")
             ->assertOk()
-            ->assertJsonPath('data.summary.total_debit', '54500.00')
+            ->assertJsonPath('data.summary.total_debit', '103.00')
             ->assertJsonPath('data.summary.total_credit', '0.00')
-            ->assertJsonPath('data.summary.current_balance', '54500.00')
+            ->assertJsonPath('data.summary.current_balance', '103.00')
             ->assertJsonCount(1, 'data.entries')
             ->assertJsonPath('data.entries.0.entry_type', 'opening_balance')
             ->assertJsonPath('data.entries.0.type_label', 'رصيد افتتاحي')
             ->assertJsonPath('data.entries.0.is_printable', false)
-            ->assertJsonPath('data.entries.0.debit', '54500.00')
-            ->assertJsonPath('data.entries.0.running_balance', '54500.00');
+            ->assertJsonPath('data.entries.0.debit', '103.00')
+            ->assertJsonPath('data.entries.0.running_balance', '103.00');
 
-        // 2. Seeded store بقالة الأمل must reconcile total_debit (20,000) - total_credit (5,000) === 15,000
+        // 2. Seeded store بقالة الأمل must reconcile total_debit (38.00) - total_credit (8.00) === 30.00 SAR
         $amal = Customer::query()->where('name', 'بقالة الأمل')->firstOrFail();
 
         $this->withToken($token)
             ->getJson("/api/v1/distributor/customers/{$amal->id}/statement")
             ->assertOk()
-            ->assertJsonPath('data.summary.total_debit', '20000.00')
-            ->assertJsonPath('data.summary.total_credit', '5000.00')
-            ->assertJsonPath('data.summary.current_balance', '15000.00')
+            ->assertJsonPath('data.summary.total_debit', '38.00')
+            ->assertJsonPath('data.summary.total_credit', '8.00')
+            ->assertJsonPath('data.summary.current_balance', '30.00')
             ->assertJsonCount(3, 'data.entries')
             ->assertJsonPath('data.entries.0.entry_type', 'opening_balance')
-            ->assertJsonPath('data.entries.0.running_balance', '5000.00')
+            ->assertJsonPath('data.entries.0.running_balance', '10.00')
             ->assertJsonPath('data.entries.1.entry_type', 'invoice')
             ->assertJsonPath('data.entries.1.is_printable', true)
             ->assertJsonPath('data.entries.2.entry_type', 'payment')
             ->assertJsonPath('data.entries.2.is_printable', true);
 
-        // 3. Unreconciled customer created directly with balance 54,500 and zero ledger entries auto-reconciles idempotently
+        // 3. Unreconciled customer created directly with balance 103.00 SAR and zero ledger entries auto-reconciles idempotently
         $unreconciled = Customer::factory()->create([
             'name' => 'بقالة برصيد غير مرحل',
             'phone' => '967778889900',
             'region_id' => $mukalla->id,
             'created_by' => $distributor->id,
-            'current_balance' => '54500.00',
+            'current_balance' => '103.00',
         ]);
 
         $this->assertSame(0, CustomerLedgerEntry::query()->where('customer_id', $unreconciled->id)->count());
@@ -588,9 +588,9 @@ class DistributorFieldFeedbackFixesTest extends TestCase
         $this->withToken($token)
             ->getJson("/api/v1/distributor/customers/{$unreconciled->id}/statement")
             ->assertOk()
-            ->assertJsonPath('data.summary.total_debit', '54500.00')
+            ->assertJsonPath('data.summary.total_debit', '103.00')
             ->assertJsonPath('data.summary.total_credit', '0.00')
-            ->assertJsonPath('data.summary.current_balance', '54500.00')
+            ->assertJsonPath('data.summary.current_balance', '103.00')
             ->assertJsonCount(1, 'data.entries')
             ->assertJsonPath('data.entries.0.entry_type', 'opening_balance')
             ->assertJsonPath('data.entries.0.type_label', 'رصيد افتتاحي')
@@ -626,9 +626,9 @@ class DistributorFieldFeedbackFixesTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data.entries')
             ->assertJsonPath('data.entries.0.entry_type', 'payment')
-            ->assertJsonPath('data.summary.total_debit', '20000.00')
-            ->assertJsonPath('data.summary.total_credit', '5000.00')
-            ->assertJsonPath('data.summary.current_balance', '15000.00');
+            ->assertJsonPath('data.summary.total_debit', '38.00')
+            ->assertJsonPath('data.summary.total_credit', '8.00')
+            ->assertJsonPath('data.summary.current_balance', '30.00');
     }
 
     public function test_bootstrap_preloads_customer_ledger_totals_and_embedded_receipts_and_statement_embeds_full_items(): void
@@ -644,8 +644,8 @@ class DistributorFieldFeedbackFixesTest extends TestCase
         // بقالة الأمل has opening_balance + invoice (#104 with 2 items) + payment (#52)
         $amalBoot = $customersByName->get('بقالة الأمل');
         $this->assertNotNull($amalBoot);
-        $this->assertEquals(20000.0, (float) $amalBoot['total_debit']);
-        $this->assertEquals(5000.0, (float) $amalBoot['total_credit']);
+        $this->assertEquals(38.0, (float) $amalBoot['total_debit']);
+        $this->assertEquals(8.0, (float) $amalBoot['total_credit']);
         $this->assertCount(3, $amalBoot['recent_ledger_entries']);
 
         // Ordered newest first in bootstrap.recent_ledger_entries
@@ -662,10 +662,10 @@ class DistributorFieldFeedbackFixesTest extends TestCase
         $this->assertSame(2, $invoiceEntry['invoice']['items'][0]['cartons_qty']);
         $this->assertSame(8, $invoiceEntry['invoice']['items'][1]['small_units_qty']);
 
-        // بقالة الريان must carry preloaded 54,500 total_debit + opening_balance entry for offline view
+        // بقالة الريان must carry preloaded 103.00 SAR total_debit + opening_balance entry for offline view
         $rayanBoot = $customersByName->get('بقالة الريان');
         $this->assertNotNull($rayanBoot);
-        $this->assertEquals(54500.0, (float) $rayanBoot['total_debit']);
+        $this->assertEquals(103.0, (float) $rayanBoot['total_debit']);
         $this->assertEquals(0.0, (float) $rayanBoot['total_credit']);
         $this->assertCount(1, $rayanBoot['recent_ledger_entries']);
         $this->assertSame('opening_balance', $rayanBoot['recent_ledger_entries'][0]['entry_type']);
@@ -690,7 +690,7 @@ class DistributorFieldFeedbackFixesTest extends TestCase
 
         $this->assertSame('payment', $stmtEntries[2]['entry_type']);
         $this->assertTrue($stmtEntries[2]['has_receipt']);
-        $this->assertSame('5000.00', $stmtEntries[2]['payment']['amount_base']);
+        $this->assertSame('8.00', $stmtEntries[2]['payment']['amount_base']);
     }
 
     public function test_distributor_route_isolation_and_relief_distributor_handoff(): void
@@ -811,8 +811,8 @@ class DistributorFieldFeedbackFixesTest extends TestCase
         $this->withToken($tokenB)
             ->getJson("/api/v1/distributor/customers/{$rayan->id}/statement")
             ->assertOk()
-            ->assertJsonPath('data.customer.current_balance', '54500.00')
-            ->assertJsonPath('data.summary.total_debit', '54500.00');
+            ->assertJsonPath('data.customer.current_balance', '103.00')
+            ->assertJsonPath('data.summary.total_debit', '103.00');
 
         $invBRes = $this->withToken($tokenB)->postJson('/api/v1/distributor/invoices', [
             'client_uuid' => (string) Str::uuid(),
@@ -838,7 +838,7 @@ class DistributorFieldFeedbackFixesTest extends TestCase
         $this->assertStringNotContainsString('border-left-width: 4px', $overrideCss);
         $this->assertStringContainsString('.jawas-custody-toolbar', $overrideCss);
         $this->assertStringContainsString('.jawas-custody-row-active', $overrideCss);
-        $this->assertStringContainsString('jawas-distributor-pwa-v19', (string) file_get_contents(public_path('sw.js')));
+        $this->assertStringContainsString('jawas-distributor-pwa-v20', (string) file_get_contents(public_path('sw.js')));
         $this->assertStringContainsString('NO_OPEN_SETTLEMENT_CYCLE', (string) file_get_contents(public_path('js/jawas-offline.js')));
     }
 }

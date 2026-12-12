@@ -98,7 +98,7 @@ class AdminUxPolishV3Test extends TestCase
                 'customer_id' => $customer->id,
                 'settlement_cycle_id' => $cycle->id,
                 'payment_type' => 'credit',
-                'currency_code' => 'YER',
+                'currency_code' => 'SAR',
                 'exchange_rate' => 1.0,
                 'subtotal_base' => $amount,
                 'discount_total_base' => 0,
@@ -117,7 +117,7 @@ class AdminUxPolishV3Test extends TestCase
                 'settlement_cycle_id' => $cycle->id,
                 'entry_type' => 'invoice',
                 'reference_id' => $invoice->id,
-                'currency_code' => 'YER',
+                'currency_code' => 'SAR',
                 'exchange_rate' => 1.0,
                 'amount_original' => $amount,
                 'debit' => $amount,
@@ -134,7 +134,7 @@ class AdminUxPolishV3Test extends TestCase
 
         $this->postJson("/api/v1/admin/customers/{$customer->id}/office-payment", [
             'amount' => 5000,
-            'currency_code' => 'YER',
+            'currency_code' => 'SAR',
             'notes' => 'سداد مكتبي لاختبار الصلاحية الكاملة',
         ])->assertStatus(201);
 
@@ -220,17 +220,17 @@ class AdminUxPolishV3Test extends TestCase
 
         $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=15', false);
+            ->assertSee('assets/css/admin-overrides.css?v=16', false);
         $this->assertStringContainsString(
-            'jawas-admin-pwa-v15',
+            'jawas-admin-pwa-v16',
             (string) $this->get('/admin/sw.js')->assertOk()->getContent()
         );
 
         $this->get('/app')
             ->assertOk()
-            ->assertSee('assets/css/distributor-overrides.css?v=19', false);
+            ->assertSee('assets/css/distributor-overrides.css?v=20', false);
         $this->assertStringContainsString(
-            'jawas-distributor-pwa-v19',
+            'jawas-distributor-pwa-v20',
             (string) File::get(public_path('sw.js'))
         );
 

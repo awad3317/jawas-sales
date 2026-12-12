@@ -532,9 +532,25 @@ class SyncService
             $normalized['customer_id'] = $resolvedCustomerId;
         }
 
+        if (isset($normalized['payment_currency_code']) && is_string($normalized['payment_currency_code'])) {
+            $trimmedPay = strtoupper(trim($normalized['payment_currency_code']));
+            $normalized['payment_currency_code'] = $trimmedPay !== '' ? $trimmedPay : null;
+            if (! isset($normalized['currency_code']) && $trimmedPay !== '') {
+                $normalized['currency_code'] = $trimmedPay;
+            }
+        }
+
         if (isset($normalized['currency_code']) && is_string($normalized['currency_code'])) {
             $trimmedCode = strtoupper(trim($normalized['currency_code']));
-            $normalized['currency_code'] = $trimmedCode !== '' ? $trimmedCode : 'YER';
+            $normalized['currency_code'] = $trimmedCode !== '' ? $trimmedCode : 'SAR';
+        }
+
+        if (! isset($normalized['paid_amount']) && isset($normalized['paid_amount_original'])) {
+            $normalized['paid_amount'] = $normalized['paid_amount_original'];
+        }
+
+        if (! isset($normalized['client_exchange_rate']) && isset($normalized['exchange_rate_used'])) {
+            $normalized['client_exchange_rate'] = $normalized['exchange_rate_used'];
         }
 
         if (isset($normalized['items']) && is_array($normalized['items'])) {
@@ -585,7 +601,9 @@ class SyncService
         }
 
         try {
-            $result = $this->invoiceService->createOrGet($distributor, $validator->validated());
+            $result = $this->invoiceService->createOrGet($distributor, $validator->validated(), [
+                'allow_historical_rate' => true,
+            ]);
         } catch (DomainValidationException $e) {
             return $this->failedItem($clientUuid, $e->domainMessage, $e->errors());
         } catch (HttpExceptionInterface $e) {
@@ -616,6 +634,8 @@ class SyncService
             'server_id' => $invoice->id,
             'invoice_number' => $invoice->invoice_number,
             'payment_type' => $invoice->payment_type,
+            'payment_currency_code' => $invoice->payment_currency_code,
+            'rounding_diff_yer' => $invoice->rounding_diff_yer ?? '0.00',
             'grand_total_base' => $invoice->grand_total_base,
             'paid_amount_base' => $invoice->paid_amount_base,
             'remaining_credit_base' => $invoice->remaining_credit_base,
@@ -674,9 +694,25 @@ class SyncService
             $normalized['invoice_id'] = $resolvedInvoiceId;
         }
 
+        if (isset($normalized['payment_currency_code']) && is_string($normalized['payment_currency_code'])) {
+            $trimmedPay = strtoupper(trim($normalized['payment_currency_code']));
+            $normalized['payment_currency_code'] = $trimmedPay !== '' ? $trimmedPay : null;
+            if (! isset($normalized['currency_code']) && $trimmedPay !== '') {
+                $normalized['currency_code'] = $trimmedPay;
+            }
+        }
+
         if (isset($normalized['currency_code']) && is_string($normalized['currency_code'])) {
             $trimmedCode = strtoupper(trim($normalized['currency_code']));
-            $normalized['currency_code'] = $trimmedCode !== '' ? $trimmedCode : 'YER';
+            $normalized['currency_code'] = $trimmedCode !== '' ? $trimmedCode : 'SAR';
+        }
+
+        if (! isset($normalized['amount']) && isset($normalized['paid_amount_original'])) {
+            $normalized['amount'] = $normalized['paid_amount_original'];
+        }
+
+        if (! isset($normalized['client_exchange_rate']) && isset($normalized['exchange_rate_used'])) {
+            $normalized['client_exchange_rate'] = $normalized['exchange_rate_used'];
         }
 
         $formRequest = new StorePaymentRequest;
@@ -691,7 +727,9 @@ class SyncService
         }
 
         try {
-            $result = $this->paymentService->createOrGet($distributor, $validator->validated());
+            $result = $this->paymentService->createOrGet($distributor, $validator->validated(), [
+                'allow_historical_rate' => true,
+            ]);
         } catch (DomainValidationException $e) {
             return $this->failedItem($clientUuid, $e->domainMessage, $e->errors());
         } catch (HttpExceptionInterface $e) {
@@ -717,6 +755,7 @@ class SyncService
             'currency_code' => $payment->currency_code,
             'amount_original' => $payment->amount_original,
             'amount_base' => $payment->amount_base,
+            'amount_sar' => $payment->amount_sar ?? $payment->amount_base,
         ];
     }
 

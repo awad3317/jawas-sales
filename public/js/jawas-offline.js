@@ -714,10 +714,13 @@
                         customer_client_uuid: p.customer_client_uuid || meta.customer_client_uuid,
                         customer_name: meta.customer_name || '',
                         payment_type: meta.payment_type || 'credit',
-                        currency_code: p.currency_code || 'YER',
-                        exchange_rate: p.client_exchange_rate || 1,
+                        currency_code: p.currency_code || 'SAR',
+                        payment_currency_code: p.payment_currency_code !== undefined ? p.payment_currency_code : (paid > 0 ? (p.currency_code || 'SAR') : null),
+                        exchange_rate: p.exchange_rate_used || p.client_exchange_rate || 1,
+                        exchange_rate_used: p.exchange_rate_used || p.client_exchange_rate || null,
+                        rounding_diff_yer: Number(meta.rounding_diff_yer) || 0,
                         grand_total_base: grand,
-                        paid_amount_original: p.paid_amount || paid,
+                        paid_amount_original: p.paid_amount_original != null ? p.paid_amount_original : (p.paid_amount != null ? p.paid_amount : paid),
                         paid_amount_base: paid,
                         remaining_credit_base: Math.max(0, grand - paid),
                         device_created_at: p.device_created_at || meta.device_created_at || item.created_at,
@@ -730,7 +733,7 @@
                         id: 'offline-' + item.client_uuid,
                         client_uuid: item.client_uuid,
                         entry_type: 'invoice',
-                        type_label: 'فاتورة بيع (محلية)',
+                        type_label: 'فاتورة مبيعات (محلية)',
                         reference_id: null,
                         reference_number: p.offline_number || meta.offline_number || receiptObj.invoice_number || 'مسودة أوفلاين',
                         debit: grand,
@@ -740,7 +743,7 @@
                         pending_sync: item.status === 'pending',
                         sync_failed: item.status === 'failed',
                         sync_error: item.error_message || null,
-                        note: paid > 0 ? ('مدفوع فوري: ' + paid.toLocaleString('en-US') + ' ر.ي') : 'فاتورة آجلة',
+                        note: paid > 0 ? ('مدفوع فوري: ' + paid.toLocaleString('en-US') + ' ر.س') : 'فاتورة آجلة',
                         device_created_at: p.device_created_at || meta.device_created_at || item.created_at,
                         created_at: p.device_created_at || meta.device_created_at || item.created_at,
                         is_printable: true,
@@ -749,7 +752,13 @@
                         offline_receipt: receiptObj
                     });
                 } else if (item.entity_type === 'payment') {
-                    var amtBase = Number(meta.amount_base != null ? meta.amount_base : (p.amount_yer != null ? p.amount_yer : (Number(p.amount) || 0) * (Number(p.client_exchange_rate) || 1))) || 0;
+                    var payCurr = String(p.currency_code || p.payment_currency_code || 'SAR').toUpperCase();
+                    var payRate = Number(p.exchange_rate_used || p.client_exchange_rate) || 1;
+                    var amtOrig = Number(p.paid_amount_original != null ? p.paid_amount_original : p.amount) || 0;
+                    var fallbackSar = window.JawasCurrencyMath
+                        ? window.JawasCurrencyMath.toSar(amtOrig, payCurr, payRate)
+                        : amtOrig;
+                    var amtBase = Number(meta.amount_base != null ? meta.amount_base : fallbackSar) || 0;
                     var payReceipt = meta.receipt ? Object.assign({}, meta.receipt) : {
                         id: 'offline_' + item.client_uuid,
                         client_uuid: item.client_uuid,
@@ -757,9 +766,9 @@
                         receipt_number: p.offline_number || meta.offline_number || buildShortOfflineRef('OFF-PAY', item.client_uuid),
                         customer_id: p.customer_id || meta.customer_id,
                         customer_client_uuid: p.customer_client_uuid || meta.customer_client_uuid,
-                        currency_code: p.currency_code || 'YER',
-                        exchange_rate: p.client_exchange_rate || 1,
-                        amount_original: Number(p.amount) || amtBase,
+                        currency_code: payCurr,
+                        exchange_rate: payRate,
+                        amount_original: amtOrig || amtBase,
                         amount_base: amtBase,
                         note: p.note || meta.note || '',
                         device_created_at: p.device_created_at || meta.device_created_at || item.created_at

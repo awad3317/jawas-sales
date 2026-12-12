@@ -19,9 +19,25 @@ class StoreInvoiceRequest extends FormRequest
     {
         $merged = [];
 
+        if ($this->has('payment_currency_code') && is_string($this->input('payment_currency_code'))) {
+            $trimmedPay = strtoupper(trim($this->input('payment_currency_code')));
+            $merged['payment_currency_code'] = $trimmedPay !== '' ? $trimmedPay : null;
+            if (! $this->has('currency_code') && $trimmedPay !== '') {
+                $merged['currency_code'] = $trimmedPay;
+            }
+        }
+
         if ($this->has('currency_code') && is_string($this->input('currency_code'))) {
             $trimmedCode = strtoupper(trim($this->input('currency_code')));
-            $merged['currency_code'] = $trimmedCode !== '' ? $trimmedCode : 'YER';
+            $merged['currency_code'] = $trimmedCode !== '' ? $trimmedCode : 'SAR';
+        }
+
+        if (! $this->has('paid_amount') && $this->has('paid_amount_original')) {
+            $merged['paid_amount'] = $this->input('paid_amount_original');
+        }
+
+        if (! $this->has('client_exchange_rate') && $this->has('exchange_rate_used')) {
+            $merged['client_exchange_rate'] = $this->input('exchange_rate_used');
         }
 
         if (is_array($this->input('items'))) {
@@ -74,8 +90,12 @@ class StoreInvoiceRequest extends FormRequest
             'items.*.use_clearance_price' => ['nullable', 'boolean'],
             'items.*.is_clearance' => ['nullable', 'boolean'],
             'paid_amount' => ['nullable', 'numeric', 'min:0'],
+            'paid_amount_original' => ['nullable', 'numeric', 'min:0'],
+            'payment_type' => ['nullable', 'string', 'in:cash,partial,credit'],
             'currency_code' => ['nullable', 'string', 'size:3'],
+            'payment_currency_code' => ['nullable', 'string', 'size:3'],
             'client_exchange_rate' => ['nullable', 'numeric', 'gt:0'],
+            'exchange_rate_used' => ['nullable', 'numeric', 'gt:0'],
             'payment_client_uuid' => ['nullable', 'uuid'],
             'gps_lat' => ['nullable', 'numeric', 'between:-90,90'],
             'gps_lng' => ['nullable', 'numeric', 'between:-180,180'],

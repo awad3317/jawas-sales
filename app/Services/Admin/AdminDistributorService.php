@@ -520,15 +520,23 @@ class AdminDistributorService
 
             $cycleInvoices = Invoice::query()
                 ->where('settlement_cycle_id', $activeCycleModel->id)
-                ->get(['id', 'currency_code', 'grand_total_base', 'paid_amount_base', 'paid_amount_original', 'remaining_credit_base']);
+                ->get(['id', 'currency_code', 'payment_currency_code', 'grand_total_base', 'paid_amount_base', 'paid_amount_original', 'remaining_credit_base']);
             $cyclePayments = Payment::query()
                 ->where('settlement_cycle_id', $activeCycleModel->id)
-                ->get(['id', 'invoice_id', 'currency_code', 'amount_original', 'amount_base']);
+                ->get(['id', 'invoice_id', 'currency_code', 'amount_original', 'amount_base', 'amount_sar']);
 
             $paidSales = (float) $cycleInvoices->sum('paid_amount_base');
             $linkedPayments = (float) $cyclePayments->whereNotNull('invoice_id')->sum('amount_base');
             $standalonePayments = (float) $cyclePayments->whereNull('invoice_id')->sum('amount_base');
             $expectedCash = round(max($paidSales, $linkedPayments) + $standalonePayments, 2);
+
+            $expectedByCurrency = ['YER' => 0.0, 'SAR' => 0.0, 'USD' => 0.0];
+            foreach ($cyclePayments as $cyclePay) {
+                $pCode = strtoupper(trim((string) ($cyclePay->currency_code ?: 'SAR')));
+                if ($pCode !== '') {
+                    $expectedByCurrency[$pCode] = round(($expectedByCurrency[$pCode] ?? 0.0) + (float) $cyclePay->amount_original, 2);
+                }
+            }
 
             $currentStats = [
                 'total_custodies_yer' => round($cycleCustodiesYer, 2),
@@ -538,6 +546,7 @@ class AdminDistributorService
                 'credit_sales_yer' => round((float) $cycleInvoices->sum('remaining_credit_base'), 2),
                 'payments_collected_yer' => $expectedCash,
                 'expected_cash_yer' => $expectedCash,
+                'expected_cash_by_currency' => $expectedByCurrency,
                 'invoices_count' => $cycleInvoices->count(),
                 'payments_count' => $cyclePayments->count(),
                 'currency_breakdown' => $this->cycleService->buildCurrencyBreakdown($cycleInvoices, $cyclePayments),
@@ -723,7 +732,7 @@ class AdminDistributorService
             if ($clearancePrice <= 0.0 || $clearancePrice >= $regularPrice) {
                 throw DomainValidationException::withMessage(
                     'clearance_price',
-                    "سعر التصفية يجب أن يكون أكبر من صفر وأقل من سعر الـ {$majorUnit} الأساسي (".number_format($regularPrice, 2).' ر.ي).'
+                    "سعر التصفية يجب أن يكون أكبر من صفر وأقل من سعر الـ {$majorUnit} الأساسي (".number_format($regularPrice, 2).' ر.س).'
                 );
             }
 
@@ -794,7 +803,7 @@ class AdminDistributorService
                     'clearance_price' => $clearancePrice,
                     'max_cartons' => $maxCartons,
                     'reason' => $reason,
-                    'summary' => "تخصيص سعر تصفية للموزع {$distributor->name} — {$product->name}: ".number_format($clearancePrice, 2)." ر.ي / {$majorUnit} (سقف {$maxCartons} {$majorUnit})",
+                    'summary' => "تخصيص سعر تصفية للموزع {$distributor->name} — {$product->name}: ".number_format($clearancePrice, 2)." ر.س / {$majorUnit} (سقف {$maxCartons} {$majorUnit})",
                 ],
                 'is_red_flag' => false,
                 'device_created_at' => $now,

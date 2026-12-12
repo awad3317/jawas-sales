@@ -138,17 +138,17 @@ class DistributorPhase2ApiTest extends TestCase
         $distributor = User::query()->where('phone', '967770000002')->firstOrFail();
         $token = $distributor->createToken('phase2-custody-file')->plainTextToken;
 
-        $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail(); // 5,800 / carton (12 units), initial stock = 105
-        $rani = Product::query()->where('sku', 'JWS-JUC-001')->firstOrFail();  // 4,200 / carton (12 units), initial stock = 134
+        $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail(); // 11.00 SAR / carton (12 units), initial stock = 105
+        $rani = Product::query()->where('sku', 'JWS-JUC-001')->firstOrFail();  // 8.00 SAR / carton (12 units), initial stock = 134
 
         $custodyUuid = (string) Str::uuid();
         $photo = UploadedFile::fake()->image('paper-invoice-5001.jpg', 700, 900);
 
-        // 5 * 5800 (29,000) + 5 * 4200 (21,000) = 50,000.00 YER (exact match)
+        // 5 * 11.00 (55.00) + 5 * 8.00 (40.00) = 95.00 SAR (exact match)
         $payload = [
             'client_uuid' => $custodyUuid,
             'paper_invoice_number' => '5001',
-            'paper_invoice_total' => '50000.00',
+            'paper_invoice_total' => '95.00',
             'device_created_at' => now()->subMinutes(5)->toIso8601String(),
             'paper_photo' => $photo,
             'items' => [
@@ -165,8 +165,8 @@ class DistributorPhase2ApiTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.client_uuid', $custodyUuid)
             ->assertJsonPath('data.paper_invoice_number', '5001')
-            ->assertJsonPath('data.paper_invoice_total', '50000.00')
-            ->assertJsonPath('data.calculated_total', '50000.00')
+            ->assertJsonPath('data.paper_invoice_total', '95.00')
+            ->assertJsonPath('data.calculated_total', '95.00')
             ->assertJsonPath('data.is_matched', true)
             ->assertJsonPath('data.is_locked', true)
             ->assertJsonCount(2, 'data.items')
@@ -257,11 +257,11 @@ class DistributorPhase2ApiTest extends TestCase
 
         $custodyUuid = (string) Str::uuid();
 
-        // Calculated: 3 * 4,000 = 12,000.00 YER vs Paper: 16,000.00 YER -> mismatch!
+        // Calculated: 3 * 7.50 = 22.50 SAR vs Paper: 30.00 SAR -> mismatch!
         $response = $this->withToken($token)->postJson('/api/v1/distributor/custodies', [
             'client_uuid' => $custodyUuid,
             'paper_invoice_number' => '5002',
-            'paper_invoice_total' => 16000,
+            'paper_invoice_total' => 30,
             'device_created_at' => now()->toIso8601String(),
             'paper_photo_base64' => $base64Png,
             'items' => [
@@ -271,8 +271,8 @@ class DistributorPhase2ApiTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.paper_invoice_total', '16000.00')
-            ->assertJsonPath('data.calculated_total', '12000.00')
+            ->assertJsonPath('data.paper_invoice_total', '30.00')
+            ->assertJsonPath('data.calculated_total', '22.50')
             ->assertJsonPath('data.is_matched', false)
             ->assertJsonPath('data.is_locked', true);
 
@@ -298,8 +298,8 @@ class DistributorPhase2ApiTest extends TestCase
         $this->assertNotNull($auditLog);
         $this->assertTrue($auditLog->is_red_flag);
         $this->assertSame($distributor->id, $auditLog->user_id);
-        $this->assertSame('16000.00', $auditLog->new_values['paper_invoice_total']);
-        $this->assertSame('12000.00', $auditLog->new_values['calculated_total']);
+        $this->assertSame('30.00', $auditLog->new_values['paper_invoice_total']);
+        $this->assertSame('22.50', $auditLog->new_values['calculated_total']);
 
         // GET /custodies lists distributor's custodies latest first with items & product details
         $listResponse = $this->withToken($token)->getJson('/api/v1/distributor/custodies');
@@ -367,13 +367,13 @@ class DistributorPhase2ApiTest extends TestCase
         $pngTemp = UploadedFile::fake()->image('mixed-invoice.png', 500, 700);
         $base64Png = 'data:image/png;base64,'.base64_encode((string) file_get_contents($pngTemp->getRealPath()));
 
-        // Mixed units (1 carton + 4 small = 16 base units; 5800 + 2000 = 7800.00)
-        // + Small-units-only (0 cartons + 5 small = 5 base units; 0 + 2000 = 2000.00)
-        // Total = 9800.00
+        // Mixed units (1 carton + 4 small = 16 base units; 11.00 + 4.00 = 15.00 SAR)
+        // + Small-units-only (0 cartons + 5 small = 5 base units; 0 + 3.75 = 3.75 SAR)
+        // Total = 18.75 SAR
         $mixedResponse = $this->withToken($token)->postJson('/api/v1/distributor/custodies', [
             'client_uuid' => (string) Str::uuid(),
             'paper_invoice_number' => 'MIX-6001',
-            'paper_invoice_total' => '9800.00',
+            'paper_invoice_total' => '18.75',
             'device_created_at' => now()->toIso8601String(),
             'paper_photo_base64' => $base64Png,
             'items' => [
@@ -392,21 +392,21 @@ class DistributorPhase2ApiTest extends TestCase
 
         $mixedResponse->assertStatus(201)
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.calculated_total', '9800.00')
-            ->assertJsonPath('data.paper_invoice_total', '9800.00')
+            ->assertJsonPath('data.calculated_total', '18.75')
+            ->assertJsonPath('data.paper_invoice_total', '18.75')
             ->assertJsonPath('data.is_matched', true)
             ->assertJsonPath('data.items.0.cartons_qty', 1)
             ->assertJsonPath('data.items.0.small_units_qty', 4)
             ->assertJsonPath('data.items.0.base_units_qty', 16)
-            ->assertJsonPath('data.items.0.carton_price_snapshot', '5800.00')
-            ->assertJsonPath('data.items.0.small_unit_price_snapshot', '500.00')
-            ->assertJsonPath('data.items.0.line_total', '7800.00')
+            ->assertJsonPath('data.items.0.carton_price_snapshot', '11.00')
+            ->assertJsonPath('data.items.0.small_unit_price_snapshot', '1.00')
+            ->assertJsonPath('data.items.0.line_total', '15.00')
             ->assertJsonPath('data.items.1.cartons_qty', 0)
             ->assertJsonPath('data.items.1.small_units_qty', 5)
             ->assertJsonPath('data.items.1.base_units_qty', 5)
-            ->assertJsonPath('data.items.1.carton_price_snapshot', '4200.00')
-            ->assertJsonPath('data.items.1.small_unit_price_snapshot', '400.00')
-            ->assertJsonPath('data.items.1.line_total', '2000.00');
+            ->assertJsonPath('data.items.1.carton_price_snapshot', '8.00')
+            ->assertJsonPath('data.items.1.small_unit_price_snapshot', '0.75')
+            ->assertJsonPath('data.items.1.line_total', '3.75');
 
         $mixedCustodyId = (int) $mixedResponse->json('data.id');
 
@@ -439,7 +439,7 @@ class DistributorPhase2ApiTest extends TestCase
         $smallOnlyResponse = $this->withToken($token)->postJson('/api/v1/distributor/custodies', [
             'client_uuid' => (string) Str::uuid(),
             'paper_invoice_number' => 'SML-6002',
-            'paper_invoice_total' => '2000.00',
+            'paper_invoice_total' => '3.75',
             'device_created_at' => now()->toIso8601String(),
             'paper_photo_base64' => $base64Png,
             'items' => [
@@ -452,7 +452,7 @@ class DistributorPhase2ApiTest extends TestCase
 
         $smallOnlyResponse->assertStatus(201)
             ->assertJsonPath('data.is_matched', true)
-            ->assertJsonPath('data.calculated_total', '2000.00')
+            ->assertJsonPath('data.calculated_total', '3.75')
             ->assertJsonPath('data.items.0.cartons_qty', 0)
             ->assertJsonPath('data.items.0.small_units_qty', 5)
             ->assertJsonPath('data.items.0.base_units_qty', 5);

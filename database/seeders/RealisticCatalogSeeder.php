@@ -63,10 +63,14 @@ class RealisticCatalogSeeder extends Seeder
                     $unitsPerCarton = $isCartonOnly ? 1 : (int) $item[2];
                     $majorUnitName = $this->inferMajorUnitName((string) $item[0], $categoryName, $isCartonOnly);
                     $smallUnitName = $isCartonOnly ? $majorUnitName : (string) $item[3];
-                    $cartonPrice = (float) $item[4];
+                    // Convert legacy catalog tuple estimates (1 SAR = 530 YER) into clean SAR wholesale prices
+                    $cartonPrice = max(1.0, round((((float) $item[4]) / 530.0) * 4.0) / 4.0);
                     $smallUnitPrice = $isCartonOnly
                         ? $cartonPrice
-                        : (float) $item[5];
+                        : max(0.10, round(((float) $item[5]) / 530.0, 2));
+                    if (! $isCartonOnly && ($smallUnitPrice * $unitsPerCarton) < $cartonPrice) {
+                        $smallUnitPrice = round(($cartonPrice / $unitsPerCarton) * 1.05, 2);
+                    }
                     $isActive = ($seq % 20 !== 0); // Exactly 10 inactive products (5%)
                     $hasClearance = $isActive && (($seq % 6 === 1) && count($clearanceTargets) < 30); // Exactly 30 active clearance products (15%)
 
@@ -104,9 +108,9 @@ class RealisticCatalogSeeder extends Seeder
                     $product = $target['product'];
                     $cartonPrice = (float) $target['carton_price'];
                     $unitsPerCarton = max(1, (int) $target['units_per_carton']);
-                    $discountedCarton = max(500.0, round(($cartonPrice * 0.88) / 50) * 50);
+                    $discountedCarton = max(0.50, round(($cartonPrice * 0.88) * 2.0) / 2.0);
                     if ($discountedCarton >= $cartonPrice) {
-                        $discountedCarton = round($cartonPrice - 100.0, 2);
+                        $discountedCarton = round(max(0.25, $cartonPrice * 0.85), 2);
                     }
 
                     ClearanceDiscount::query()->updateOrCreate(

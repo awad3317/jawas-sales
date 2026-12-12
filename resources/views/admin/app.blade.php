@@ -39,7 +39,7 @@
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=15">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=16">
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
@@ -542,7 +542,7 @@
                                                         x-text="inv.payment_type === 'cash' ? 'نقدي' : (inv.payment_type === 'partial' ? 'دفع جزئي' : 'آجل')"
                                                     ></span>
                                                 </div>
-                                                <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums shrink-0" x-text="formatMoney(inv.total_amount) + ' ر.ي'"></span>
+                                                <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums shrink-0" x-text="formatMoney(inv.total_amount) + ' ر.س'"></span>
                                             </div>
 
                                             {{-- Middle line: Store + Region --}}
@@ -1045,7 +1045,7 @@
                                 <tr>
                                     <td class="py-2.5 px-3 font-bold text-[#1C2434] dark:text-white" x-text="item.product_name"></td>
                                     <td class="py-2.5 px-3 text-[#64748B] dark:text-slate-300 font-semibold tabular-nums" x-text="formatNotificationItemQty(item)"></td>
-                                    <td class="py-2.5 px-3 font-extrabold text-[#1C2434] dark:text-white tabular-nums text-left whitespace-nowrap" x-text="formatMoney(item.line_total) + ' ر.ي'"></td>
+                                    <td class="py-2.5 px-3 font-extrabold text-[#1C2434] dark:text-white tabular-nums text-left whitespace-nowrap" x-text="formatMoney(item.line_total) + ' ر.س'"></td>
                                 </tr>
                             </template>
                         </tbody>
@@ -1067,11 +1067,11 @@
                 <div class="grid grid-cols-3 gap-2 text-center tabular-nums">
                     <div class="rounded-lg bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-2">
                         <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">الإجمالي</div>
-                        <div class="text-xs sm:text-sm font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="formatMoney(selectedNotificationInvoice ? selectedNotificationInvoice.total_amount : 0) + ' ر.ي'"></div>
+                        <div class="text-xs sm:text-sm font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="formatMoney(selectedNotificationInvoice ? selectedNotificationInvoice.total_amount : 0) + ' ر.س'"></div>
                     </div>
                     <div class="rounded-lg bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-2">
                         <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">المدفوع</div>
-                        <div class="text-xs sm:text-sm font-extrabold text-[#059669] dark:text-[#10B981] mt-0.5" x-text="formatMoney(selectedNotificationInvoice ? selectedNotificationInvoice.paid_amount : 0) + ' ر.ي'"></div>
+                        <div class="text-xs sm:text-sm font-extrabold text-[#059669] dark:text-[#10B981] mt-0.5" x-text="formatMoney(selectedNotificationInvoice ? selectedNotificationInvoice.paid_amount : 0) + ' ر.س'"></div>
                     </div>
                     <div class="rounded-lg bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-2">
                         <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">المتبقي (عليه)</div>
@@ -1080,7 +1080,7 @@
                             :class="selectedNotificationInvoice && Number(selectedNotificationInvoice.remaining_amount) > 0
                                 ? 'text-[#E11D48] dark:text-rose-400'
                                 : 'text-[#059669] dark:text-[#10B981]'"
-                            x-text="formatMoney(selectedNotificationInvoice ? selectedNotificationInvoice.remaining_amount : 0) + ' ر.ي'"
+                            x-text="formatMoney(selectedNotificationInvoice ? selectedNotificationInvoice.remaining_amount : 0) + ' ر.س'"
                         ></div>
                     </div>
                 </div>
@@ -1238,10 +1238,10 @@
                     </div>
 
                     <div class="space-y-1" :class="productForm.is_carton_only && !productForm.units_per_carton_locked ? 'sm:col-span-2' : ''">
-                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]" x-text="'سعر ' + productMajorUnit + ' (ر.ي)'"></label>
+                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]" x-text="'سعر ' + productMajorUnit + ' (ر.س)'"></label>
                         <input
                             type="number"
-                            min="1"
+                            min="0.01"
                             step="any"
                             inputmode="decimal"
                             x-model="productForm.carton_price"
@@ -1252,10 +1252,10 @@
                     </div>
 
                     <div x-show="!productForm.is_carton_only" class="space-y-1">
-                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">سعر الوحدة الصغرى (ر.ي)</label>
+                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">سعر الوحدة الصغرى (ر.س)</label>
                         <input
                             type="number"
-                            min="1"
+                            min="0.01"
                             step="any"
                             inputmode="decimal"
                             x-model="productForm.small_unit_price"
@@ -1277,14 +1277,14 @@
 
                     <div x-show="productForm.has_clearance" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
                         <div class="space-y-1">
-                            <label class="block text-[11px] font-bold text-[#1C2434] dark:text-slate-200" x-text="'سعر التصفية للـ' + productMajorUnit + ' (ر.ي)'"></label>
+                            <label class="block text-[11px] font-bold text-[#1C2434] dark:text-slate-200" x-text="'سعر التصفية للـ' + productMajorUnit + ' (ر.س)'"></label>
                             <input
                                 type="number"
-                                min="1"
+                                min="0.01"
                                 step="any"
                                 inputmode="decimal"
                                 x-model="productForm.clearance_carton_price"
-                                placeholder="مثال: 3500"
+                                placeholder="مثال: 7.50"
                                 class="w-full h-9 rounded-lg border border-[#E2E8F0] dark:border-[#2E3A47] bg-white dark:bg-[#24303F] px-3 text-xs font-extrabold tabular-nums"
                             >
                         </div>
@@ -1348,7 +1348,8 @@
             <form @submit.prevent="submitSaveCurrency()" class="space-y-4">
                 <div class="space-y-1.5">
                     <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">
-                        القيمة بالريال اليمني مقابل 1 <span dir="ltr" x-text="currencyForm.code"></span>
+                        <span x-show="currencyForm.rate_mode === 'units_per_sar'">كم <span x-text="currencyForm.name_ar"></span> يساوي 1 ريال سعودي (ر.س)؟</span>
+                        <span x-show="currencyForm.rate_mode !== 'units_per_sar'">كم ريالاً سعودياً (ر.س) يساوي 1 <span x-text="currencyForm.name_ar"></span> (<span dir="ltr" x-text="currencyForm.code"></span>)؟</span>
                     </label>
                     <input
                         type="number"
@@ -1359,6 +1360,7 @@
                         required
                         class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-base font-extrabold tabular-nums text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
                     >
+                    <div class="text-[11px] font-bold text-[#059669] dark:text-[#10B981] tabular-nums" dir="ltr" x-text="formatCurrencyRateRelation({ code: currencyForm.code, rate_mode: currencyForm.rate_mode, exchange_rate: currencyForm.exchange_rate })"></div>
                 </div>
 
                 <label class="flex items-center gap-2.5 cursor-pointer select-none">
@@ -1473,7 +1475,7 @@
             <div x-show="distributorClearanceTargetStock" class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3 grid grid-cols-2 gap-2 text-xs tabular-nums">
                 <div>
                     <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">السعر الأساسي</div>
-                    <div class="font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="formatMoney(distributorClearanceTargetStock ? distributorClearanceTargetStock.standard_carton_price : 0) + ' ر.ي / ' + (distributorClearanceTargetStock ? distributorClearanceTargetStock.major_unit_name : 'كرتون')"></div>
+                    <div class="font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="formatMoney(distributorClearanceTargetStock ? distributorClearanceTargetStock.standard_carton_price : 0) + ' ر.س / ' + (distributorClearanceTargetStock ? distributorClearanceTargetStock.major_unit_name : 'كرتون')"></div>
                 </div>
                 <div>
                     <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">المتوفر في السيارة</div>
@@ -1484,10 +1486,10 @@
             <form @submit.prevent="submitDistributorClearance()" class="space-y-3.5">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div class="space-y-1">
-                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]" x-text="'سعر التصفية (ر.ي / ' + (distributorClearanceTargetStock ? distributorClearanceTargetStock.major_unit_name : 'كرتون') + ')'"></label>
+                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]" x-text="'سعر التصفية (ر.س / ' + (distributorClearanceTargetStock ? distributorClearanceTargetStock.major_unit_name : 'كرتون') + ')'"></label>
                         <input
                             type="number"
-                            min="1"
+                            min="0.01"
                             step="0.01"
                             inputmode="decimal"
                             x-model="distributorClearanceForm.clearance_price"
@@ -1626,7 +1628,7 @@
                 </div>
 
                 <div x-show="!customerForm.id" class="space-y-1.5">
-                    <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">رصيد افتتاحي مدين سابق (ر.ي — اختياري)</label>
+                    <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">رصيد افتتاحي مدين سابق (ر.س — اختياري)</label>
                     <input
                         type="number"
                         step="0.01"
@@ -1701,7 +1703,7 @@
                             class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] pe-8 ps-3 text-xs font-bold text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
                         >
                             <template x-for="cur in currencies.filter(function(c){ return c.is_active; })" :key="cur.code">
-                                <option :value="cur.code" x-text="cur.name_ar + ' (' + cur.code + ') — صرف: ' + formatExchangeRate(cur.exchange_rate)"></option>
+                                <option :value="cur.code" x-text="cur.name_ar + ' (' + cur.code + ') — ' + formatCurrencyRateRelation(cur)"></option>
                             </template>
                         </select>
                     </div>
@@ -1723,9 +1725,9 @@
 
                 <div class="rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 p-3 space-y-1.5 text-xs">
                     <div class="flex items-center justify-between">
-                        <span class="font-bold text-[#64748B] dark:text-slate-300">المعادل بالريال اليمني:</span>
+                        <span class="font-bold text-[#64748B] dark:text-slate-300">المعادل المخصوم بالريال السعودي:</span>
                         <span class="font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums">
-                            <span x-text="formatMoney(computedOfficePaymentYer)">0</span> ر.ي
+                            <span x-text="formatMoney(computedOfficePaymentYer)">0</span> ر.س
                         </span>
                     </div>
                     <div x-show="officePaymentTarget" class="flex items-center justify-between">
@@ -1842,11 +1844,11 @@
                                             <td class="py-2.5 px-3 font-bold text-[#1C2434] dark:text-white">
                                                 <div x-text="item.product_name"></div>
                                                 <div x-show="item.is_clearance || Number(item.discount_amount) > 0" class="text-[10px] font-bold text-[#059669]">
-                                                    تصفية — خصم <span x-text="formatMoney(item.discount_amount)"></span> ر.ي
+                                                    تصفية — خصم <span x-text="formatMoney(item.discount_amount)"></span> ر.س
                                                 </div>
                                             </td>
                                             <td class="py-2.5 px-3 text-center font-semibold tabular-nums text-[#64748B] dark:text-slate-300" x-text="formatNotificationItemQty(item)"></td>
-                                            <td class="py-2.5 px-3 text-left font-extrabold tabular-nums text-[#1C2434] dark:text-white" x-text="formatMoney(item.line_total) + ' ر.ي'"></td>
+                                            <td class="py-2.5 px-3 text-left font-extrabold tabular-nums text-[#1C2434] dark:text-white" x-text="formatMoney(item.line_total) + ' ر.س'"></td>
                                         </tr>
                                     </template>
                                 </tbody>
@@ -1856,15 +1858,29 @@
                         <div class="grid grid-cols-3 gap-2.5 text-center tabular-nums">
                             <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3">
                                 <div class="text-[11px] font-bold text-[#64748B]">الإجمالي</div>
-                                <div class="text-sm font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="formatMoney(archiveDetailItem.total_amount) + ' ر.ي'"></div>
+                                <div class="text-sm font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="formatMoney(archiveDetailItem.total_amount) + ' ر.س'"></div>
                             </div>
                             <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3">
                                 <div class="text-[11px] font-bold text-[#64748B]">المدفوع</div>
-                                <div class="text-sm font-extrabold text-[#059669] dark:text-[#10B981] mt-0.5" x-text="formatMoney(archiveDetailItem.paid_amount) + ' ر.ي'"></div>
+                                <div class="text-sm font-extrabold text-[#059669] dark:text-[#10B981] mt-0.5" x-text="formatMoney(archiveDetailItem.paid_amount) + ' ر.س'"></div>
                             </div>
                             <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3">
                                 <div class="text-[11px] font-bold text-[#64748B]">المتبقي الآجل</div>
-                                <div class="text-sm font-extrabold mt-0.5" :class="Number(archiveDetailItem.remaining_amount) > 0 ? 'text-[#E11D48]' : 'text-[#059669]'" x-text="formatMoney(archiveDetailItem.remaining_amount) + ' ر.ي'"></div>
+                                <div class="text-sm font-extrabold mt-0.5" :class="Number(archiveDetailItem.remaining_amount) > 0 ? 'text-[#E11D48]' : 'text-[#059669]'" x-text="formatMoney(archiveDetailItem.remaining_amount) + ' ر.س'"></div>
+                            </div>
+                        </div>
+
+                        <div
+                            x-show="archiveDetailItem.payment_currency_code && archiveDetailItem.payment_currency_code !== 'SAR' && Number(archiveDetailItem.paid_amount_original || 0) > 0"
+                            class="rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 p-3 text-xs space-y-1 tabular-nums"
+                        >
+                            <div class="flex items-center justify-between">
+                                <span class="font-bold text-[#64748B] dark:text-slate-300">المدفوع فعلياً بالعملة:</span>
+                                <span class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(archiveDetailItem.paid_amount_original) + ' ' + currencySymbolFor(archiveDetailItem.payment_currency_code)"></span>
+                            </div>
+                            <div class="flex items-center justify-between" x-show="Number(archiveDetailItem.rounding_diff_yer || 0) !== 0">
+                                <span class="font-bold text-[#64748B] dark:text-slate-300">تسوية تقريب 100 ر.ي:</span>
+                                <span dir="ltr" class="font-bold" x-text="(Number(archiveDetailItem.rounding_diff_yer) > 0 ? '+' : '') + formatMoney(archiveDetailItem.rounding_diff_yer) + ' ر.ي'"></span>
                             </div>
                         </div>
 
@@ -1897,13 +1913,13 @@
                                     <span x-text="formatMoney(archiveDetailItem.amount)"></span> <span dir="ltr" x-text="archiveDetailItem.currency_code"></span>
                                 </span>
                             </div>
-                            <div x-show="archiveDetailItem.currency_code !== 'YER'" class="flex items-center justify-between">
+                            <div x-show="archiveDetailItem.currency_code !== 'SAR'" class="flex items-center justify-between">
                                 <span class="font-bold text-[#64748B]">سعر الصرف المعتمد:</span>
-                                <span class="font-bold text-[#1C2434] dark:text-slate-200" x-text="formatExchangeRate(archiveDetailItem.exchange_rate)"></span>
+                                <span dir="ltr" class="font-bold text-[#1C2434] dark:text-slate-200" x-text="formatCurrencyRateRelation({ code: archiveDetailItem.currency_code, exchange_rate: archiveDetailItem.exchange_rate })"></span>
                             </div>
-                            <div class="flex items-center justify-between pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
-                                <span class="font-extrabold text-[#1C2434] dark:text-white">المبلغ المعتمد بالريال اليمني:</span>
-                                <span class="text-base font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(archiveDetailItem.amount_yer) + ' ر.ي'"></span>
+                            <div x-show="archiveDetailItem.currency_code !== 'SAR'" class="flex items-center justify-between pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
+                                <span class="font-extrabold text-[#1C2434] dark:text-white">المبلغ المعتمد بالريال السعودي:</span>
+                                <span class="text-base font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(archiveDetailItem.amount_sar != null ? archiveDetailItem.amount_sar : archiveDetailItem.amount_yer) + ' ر.س'"></span>
                             </div>
                         </div>
 
@@ -1970,7 +1986,7 @@
                                 <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">الوحدة الكبرى</th>
                                 <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">الوحدات الصغرى</th>
                                 <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">السعر</th>
-                                <th class="py-2 px-3 text-left">الإجمالي (ر.ي)</th>
+                                <th class="py-2 px-3 text-left">الإجمالي (ر.س)</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-[#CBD5E1] tabular-nums">
@@ -1993,16 +2009,24 @@
                     <div class="grid grid-cols-3 gap-3 text-xs tabular-nums a4-avoid-break">
                         <div class="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3">
                             <div class="text-[#64748B] font-bold">إجمالي الفاتورة</div>
-                            <div class="text-sm font-extrabold mt-1" x-text="formatMoney(printDocument.data.total_amount) + ' ر.ي'"></div>
+                            <div class="text-sm font-extrabold mt-1" x-text="formatMoney(printDocument.data.total_amount) + ' ر.س'"></div>
                         </div>
                         <div class="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3">
                             <div class="text-[#64748B] font-bold">المدفوع</div>
-                            <div class="text-sm font-extrabold text-[#059669] mt-1" x-text="formatMoney(printDocument.data.paid_amount) + ' ر.ي'"></div>
+                            <div class="text-sm font-extrabold text-[#059669] mt-1" x-text="formatMoney(printDocument.data.paid_amount) + ' ر.س'"></div>
                         </div>
                         <div class="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3">
                             <div class="text-[#64748B] font-bold">المتبقي</div>
-                            <div class="text-sm font-extrabold mt-1" x-text="Number(printDocument.data.remaining_amount || 0) > 0.009 ? ('عليه ' + formatMoney(printDocument.data.remaining_amount) + ' ر.ي') : 'خالص'"></div>
+                            <div class="text-sm font-extrabold mt-1" x-text="Number(printDocument.data.remaining_amount || 0) > 0.009 ? ('عليه ' + formatMoney(printDocument.data.remaining_amount) + ' ر.س') : 'خالص'"></div>
                         </div>
+                    </div>
+
+                    <div
+                        x-show="printDocument.data.payment_currency_code && printDocument.data.payment_currency_code !== 'SAR' && Number(printDocument.data.paid_amount_original || 0) > 0"
+                        class="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-2.5 text-xs flex items-center justify-between tabular-nums a4-avoid-break"
+                    >
+                        <span><strong>تفصيل السداد الفعلي:</strong> <span x-text="formatMoney(printDocument.data.paid_amount_original) + ' ' + currencySymbolFor(printDocument.data.payment_currency_code)"></span></span>
+                        <span x-show="Number(printDocument.data.rounding_diff_yer || 0) !== 0" dir="ltr" x-text="'فارق تقريب 100 ر.ي: ' + (Number(printDocument.data.rounding_diff_yer) > 0 ? '+' : '') + formatMoney(printDocument.data.rounding_diff_yer) + ' ر.ي'"></span>
                     </div>
 
                     <div x-show="printDocument.data.notes" class="rounded-lg border border-[#CBD5E1] p-2.5 text-xs">
@@ -2035,13 +2059,13 @@
                                     <span x-text="formatMoney(printDocument.data.amount)"></span> <span dir="ltr" x-text="printDocument.data.currency_code"></span>
                                 </td>
                             </tr>
-                            <tr x-show="printDocument.data.currency_code !== 'YER'" class="border-b border-[#CBD5E1]">
+                            <tr x-show="printDocument.data.currency_code !== 'SAR'" class="border-b border-[#CBD5E1]">
                                 <th class="py-2.5 px-4 font-bold border-l border-[#CBD5E1]">سعر الصرف المعتمد</th>
-                                <td class="py-2.5 px-4 font-bold" x-text="formatExchangeRate(printDocument.data.exchange_rate)"></td>
+                                <td dir="ltr" class="py-2.5 px-4 font-bold text-right" x-text="formatCurrencyRateRelation({ code: printDocument.data.currency_code, exchange_rate: printDocument.data.exchange_rate })"></td>
                             </tr>
-                            <tr class="bg-[#F1F5F9]">
-                                <th class="py-3 px-4 font-extrabold border-l border-[#CBD5E1]">المعادل المعتمد بالريال اليمني</th>
-                                <td class="py-3 px-4 font-extrabold text-base text-[#059669]" x-text="formatMoney(printDocument.data.amount_yer) + ' ر.ي'"></td>
+                            <tr x-show="printDocument.data.currency_code !== 'SAR'" class="bg-[#F1F5F9]">
+                                <th class="py-3 px-4 font-extrabold border-l border-[#CBD5E1]">المعادل المعتمد بالريال السعودي</th>
+                                <td class="py-3 px-4 font-extrabold text-base text-[#059669]" x-text="formatMoney(printDocument.data.amount_sar != null ? printDocument.data.amount_sar : printDocument.data.amount_yer) + ' ر.س'"></td>
                             </tr>
                         </tbody>
                     </table>
@@ -2064,8 +2088,8 @@
                         </div>
                         <div>
                             <div class="text-[#64748B] font-bold">إجمالي عليه / له</div>
-                            <div class="font-extrabold text-[#E11D48] mt-0.5" x-text="'عليه: ' + formatMoney(printDocument.data.summary ? printDocument.data.summary.total_debit : 0) + ' ر.ي'"></div>
-                            <div class="font-extrabold text-[#059669]" x-text="'له: ' + formatMoney(printDocument.data.summary ? printDocument.data.summary.total_credit : 0) + ' ر.ي'"></div>
+                            <div class="font-extrabold text-[#E11D48] mt-0.5" x-text="'عليه: ' + formatMoney(printDocument.data.summary ? printDocument.data.summary.total_debit : 0) + ' ر.س'"></div>
+                            <div class="font-extrabold text-[#059669]" x-text="'له: ' + formatMoney(printDocument.data.summary ? printDocument.data.summary.total_credit : 0) + ' ر.س'"></div>
                         </div>
                         <div>
                             <div class="text-[#64748B] font-bold">الرصيد النهائي</div>
@@ -2078,8 +2102,8 @@
                             <tr class="bg-[#F1F5F9] border-b border-[#CBD5E1] font-extrabold text-[#0F172A]">
                                 <th class="py-2 px-2.5 border-l border-[#CBD5E1]">التاريخ والوقت</th>
                                 <th class="py-2 px-3 border-l border-[#CBD5E1]">البيان / المرجع</th>
-                                <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">عليه (ر.ي)</th>
-                                <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">له (ر.ي)</th>
+                                <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">عليه (ر.س)</th>
+                                <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">له (ر.س)</th>
                                 <th class="py-2 px-3 text-left">الرصيد</th>
                             </tr>
                         </thead>
@@ -2130,30 +2154,47 @@
                     <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs tabular-nums a4-avoid-break">
                         <div class="rounded-lg border border-[#CBD5E1] p-2.5">
                             <div class="text-[#64748B] font-bold">العُهد + المرحّل</div>
-                            <div class="font-extrabold mt-1" x-text="formatMoney(printDocument.data.inventory_reconciliation ? printDocument.data.inventory_reconciliation.total_stock_charged_yer : 0) + ' ر.ي'"></div>
+                            <div class="font-extrabold mt-1" x-text="formatMoney(printDocument.data.inventory_reconciliation ? printDocument.data.inventory_reconciliation.total_stock_charged_yer : 0) + ' ر.س'"></div>
                         </div>
                         <div class="rounded-lg border border-[#CBD5E1] p-2.5">
                             <div class="text-[#64748B] font-bold">إجمالي المبيعات</div>
-                            <div class="font-extrabold mt-1" x-text="formatMoney(printDocument.data.financial_summary ? printDocument.data.financial_summary.total_sales_yer : 0) + ' ر.ي'"></div>
+                            <div class="font-extrabold mt-1" x-text="formatMoney(printDocument.data.financial_summary ? printDocument.data.financial_summary.total_sales_yer : 0) + ' ر.س'"></div>
                         </div>
                         <div class="rounded-lg border border-[#CBD5E1] p-2.5">
                             <div class="text-[#64748B] font-bold">الكاش المتوقع</div>
-                            <div class="font-extrabold mt-1" x-text="formatMoney(printDocument.data.financial_summary ? printDocument.data.financial_summary.expected_cash_yer : 0) + ' ر.ي'"></div>
+                            <div class="font-extrabold mt-1" x-text="formatMoney(printDocument.data.financial_summary ? printDocument.data.financial_summary.expected_cash_yer : 0) + ' ر.س'"></div>
                         </div>
                         <div class="rounded-lg border border-[#CBD5E1] p-2.5">
                             <div class="text-[#64748B] font-bold">النقد المُسلّم</div>
-                            <div class="font-extrabold mt-1 text-[#059669]" x-text="printDocument.data.cycle && printDocument.data.cycle.actual_cash_yer !== null ? (formatMoney(printDocument.data.cycle.actual_cash_yer) + ' ر.ي') : 'قيد التصفية'"></div>
+                            <div class="font-extrabold mt-1 text-[#059669]" x-text="printDocument.data.cycle && printDocument.data.cycle.actual_cash_yer !== null ? (formatMoney(printDocument.data.cycle.actual_cash_yer) + ' ر.س') : 'قيد التصفية'"></div>
                         </div>
                         <div class="rounded-lg border border-[#CBD5E1] p-2.5">
                             <div class="text-[#64748B] font-bold">الفارق النقدي</div>
-                            <div class="font-extrabold mt-1" x-text="printDocument.data.cycle && printDocument.data.cycle.cash_variance_yer !== null ? ((Number(printDocument.data.cycle.cash_variance_yer) < 0 ? 'عجز ' : (Number(printDocument.data.cycle.cash_variance_yer) > 0 ? 'زيادة ' : 'مطابق ')) + formatMoney(Math.abs(Number(printDocument.data.cycle.cash_variance_yer))) + ' ر.ي') : '—'"></div>
+                            <div class="font-extrabold mt-1" x-text="printDocument.data.cycle && printDocument.data.cycle.cash_variance_yer !== null ? ((Number(printDocument.data.cycle.cash_variance_yer) < 0 ? 'عجز ' : (Number(printDocument.data.cycle.cash_variance_yer) > 0 ? 'زيادة ' : 'مطابق ')) + formatMoney(Math.abs(Number(printDocument.data.cycle.cash_variance_yer))) + ' ر.س') : '—'"></div>
+                        </div>
+                    </div>
+
+                    <div
+                        x-show="printDocument.data.financial_summary && printDocument.data.financial_summary.expected_cash_by_currency"
+                        class="rounded-lg border border-[#CBD5E1] p-3 text-xs tabular-nums a4-avoid-break space-y-1.5"
+                    >
+                        <div class="font-extrabold text-[#0F172A]">تفصيل الصناديق النقدية حسب العملة</div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                صندوق اليمني (ر.ي): متوقع <strong x-text="formatMoney(printDocument.data.financial_summary.expected_cash_by_currency.YER || 0)"></strong> ر.ي
+                                <span x-show="printDocument.data.cycle && printDocument.data.cycle.delivered_cash_yer !== null"> • مُسلّم <strong x-text="formatMoney(printDocument.data.cycle.delivered_cash_yer)"></strong> ر.ي</span>
+                            </div>
+                            <div>
+                                صندوق السعودي (ر.س): متوقع <strong x-text="formatMoney(printDocument.data.financial_summary.expected_cash_by_currency.SAR || 0)"></strong> ر.س
+                                <span x-show="printDocument.data.cycle && printDocument.data.cycle.delivered_cash_sar !== null"> • مُسلّم <strong x-text="formatMoney(printDocument.data.cycle.delivered_cash_sar)"></strong> ر.س</span>
+                            </div>
                         </div>
                     </div>
 
                     <div x-show="printDocument.data.van_stocks && printDocument.data.van_stocks.length > 0" class="space-y-2">
                         <div class="flex items-center justify-between text-xs font-extrabold">
                             <span>جدول البضاعة المتبقية في السيارة</span>
-                            <span class="tabular-nums" x-text="'إجمالي القيمة: ' + formatMoney(printDocument.data.inventory_reconciliation ? printDocument.data.inventory_reconciliation.remaining_van_stock_value_yer : (printDocument.data.remaining_stock_value_yer || 0)) + ' ر.ي'"></span>
+                            <span class="tabular-nums" x-text="'إجمالي القيمة: ' + formatMoney(printDocument.data.inventory_reconciliation ? printDocument.data.inventory_reconciliation.remaining_van_stock_value_yer : (printDocument.data.remaining_stock_value_yer || 0)) + ' ر.س'"></span>
                         </div>
                         <table class="w-full text-right text-xs border border-[#CBD5E1] tabular-nums">
                             <thead>
@@ -2161,7 +2202,7 @@
                                     <th class="py-2 px-3 border-l border-[#CBD5E1]">الصنف</th>
                                     <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">الوحدة الكبرى</th>
                                     <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">الوحدات الصغرى</th>
-                                    <th class="py-2 px-3 text-left">القيمة التقديرية (ر.ي)</th>
+                                    <th class="py-2 px-3 text-left">القيمة التقديرية (ر.س)</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-[#CBD5E1]">
@@ -2352,7 +2393,7 @@
                 currencyModalOpen: false,
                 currencySubmitting: false,
                 currencyFormError: '',
-                currencyForm: { code: '', name_ar: '', exchange_rate: '', is_active: true },
+                currencyForm: { code: '', name_ar: '', rate_mode: '', exchange_rate: '', is_active: true },
 
                 cycleSearch: '',
                 cycleFilter: 'open',
@@ -2366,7 +2407,15 @@
                 cycleDetailOfflineMode: false,
                 selectedCycleDetail: null,
                 cycleDetailsTab: 'overview',
-                closeCycleForm: { actual_cash_yer: '', remaining_stock_action: '', open_next_cycle_immediately: false, notes: '' },
+                closeCycleForm: {
+                    delivered_cash_yer: '',
+                    delivered_cash_sar: '',
+                    delivered_cash_usd: '',
+                    actual_cash_yer: '',
+                    remaining_stock_action: '',
+                    open_next_cycle_immediately: false,
+                    notes: ''
+                },
                 closingCycle: false,
                 closeCycleError: '',
 
@@ -3153,15 +3202,98 @@
                     });
                 },
 
-                get liveCycleVariance() {
-                    var raw = this.closeCycleForm ? this.closeCycleForm.actual_cash_yer : '';
+                currencySymbolFor: function (code) {
+                    var c = String(code || 'SAR').trim().toUpperCase();
+                    if (c === 'SAR') {
+                        return 'ر.س';
+                    }
+                    if (c === 'YER') {
+                        return 'ر.ي';
+                    }
+                    if (c === 'USD') {
+                        return '$';
+                    }
+                    return c;
+                },
+
+                rateModeForCurrency: function (code, storedMode, isBase) {
+                    var c = String(code || 'SAR').trim().toUpperCase();
+                    if (isBase || c === 'SAR') {
+                        return 'base';
+                    }
+                    if (storedMode === 'units_per_sar' || storedMode === 'sar_per_unit') {
+                        return storedMode;
+                    }
+                    return c === 'YER' ? 'units_per_sar' : 'sar_per_unit';
+                },
+
+                formatCurrencyRateRelation: function (curr) {
+                    if (!curr) {
+                        return '1 ر.س = 1.00 ر.س';
+                    }
+                    var code = String(curr.code || 'SAR').trim().toUpperCase();
+                    var rate = Number(curr.exchange_rate) || 1;
+                    var mode = this.rateModeForCurrency(code, curr.rate_mode, Boolean(curr.is_base));
+                    var formatted = this.formatExchangeRate(rate);
+                    if (mode === 'base') {
+                        return '1 ر.س = 1.00 ر.س';
+                    }
+                    if (mode === 'units_per_sar') {
+                        return '1 ر.س = ' + formatted + ' ' + this.currencySymbolFor(code);
+                    }
+                    return '1 ' + this.currencySymbolFor(code) + ' = ' + formatted + ' ر.س';
+                },
+
+                convertAmountToSar: function (amount, code, rate, storedMode) {
+                    var amt = Math.max(0, Number(amount) || 0);
+                    if (amt <= 0) {
+                        return 0;
+                    }
+                    var mode = this.rateModeForCurrency(code, storedMode, false);
+                    if (mode === 'base') {
+                        return Math.round(amt * 100) / 100;
+                    }
+                    var r = Math.max(0.0001, Number(rate) || 1);
+                    if (mode === 'units_per_sar') {
+                        return Math.round((amt / r) * 100) / 100;
+                    }
+                    return Math.round((amt * r) * 100) / 100;
+                },
+
+                cycleExpectedBox: function (code) {
+                    var c = String(code || 'SAR').trim().toUpperCase();
+                    var boxes = (this.selectedCycleDetail && this.selectedCycleDetail.financial_summary && this.selectedCycleDetail.financial_summary.expected_cash_by_currency) || null;
+                    if (boxes && boxes[c] !== undefined) {
+                        return Number(boxes[c]) || 0;
+                    }
+                    if (c === 'SAR' && this.selectedCycleDetail && this.selectedCycleDetail.financial_summary) {
+                        return Number(this.selectedCycleDetail.financial_summary.expected_cash_yer || 0);
+                    }
+                    return 0;
+                },
+
+                fillExpectedCashBoxes: function () {
+                    this.closeCycleForm.delivered_cash_yer = String(this.cycleExpectedBox('YER'));
+                    this.closeCycleForm.delivered_cash_sar = String(this.cycleExpectedBox('SAR'));
+                    this.closeCycleForm.delivered_cash_usd = this.cycleExpectedBox('USD') > 0 ? String(this.cycleExpectedBox('USD')) : '';
+                },
+
+                liveCashBoxVariance: function (code) {
+                    var c = String(code || 'YER').trim().toUpperCase();
+                    var field = c === 'YER' ? 'delivered_cash_yer' : (c === 'SAR' ? 'delivered_cash_sar' : 'delivered_cash_usd');
+                    var raw = this.closeCycleForm ? this.closeCycleForm[field] : '';
                     if (raw === '' || raw === null || raw === undefined || isNaN(Number(raw))) {
                         return null;
                     }
-                    var expected = (this.selectedCycleDetail && this.selectedCycleDetail.financial_summary)
-                        ? Number(this.selectedCycleDetail.financial_summary.expected_cash_yer || 0)
-                        : 0;
-                    return Math.round((Number(raw) - expected) * 100) / 100;
+                    return Math.round((Number(raw) - this.cycleExpectedBox(c)) * 100) / 100;
+                },
+
+                get liveCycleVariance() {
+                    var raw = this.closeCycleForm ? this.closeCycleForm.delivered_cash_sar : '';
+                    if (raw === '' || raw === null || raw === undefined || isNaN(Number(raw))) {
+                        return null;
+                    }
+                    return this.liveCashBoxVariance('SAR');
                 },
 
                 /* ---------------- Products CRUD (Online + Offline) ---------------- */
@@ -3460,6 +3592,7 @@
                     this.currencyForm = {
                         code: curr.code,
                         name_ar: curr.name_ar || curr.name,
+                        rate_mode: this.rateModeForCurrency(curr.code, curr.rate_mode, Boolean(curr.is_base)),
                         exchange_rate: curr.exchange_rate,
                         is_active: Boolean(curr.is_active)
                     };
@@ -3681,6 +3814,9 @@
 
                     this.cycleDetailsTab = 'overview';
                     this.closeCycleForm = {
+                        delivered_cash_yer: '',
+                        delivered_cash_sar: '',
+                        delivered_cash_usd: '',
                         actual_cash_yer: '',
                         remaining_stock_action: '',
                         open_next_cycle_immediately: false,
@@ -3756,9 +3892,14 @@
                     if (!this.selectedCycleDetail || !this.selectedCycleDetail.cycle) {
                         return;
                     }
-                    var actualRaw = this.closeCycleForm.actual_cash_yer;
-                    if (actualRaw === '' || isNaN(Number(actualRaw)) || Number(actualRaw) < 0) {
-                        this.closeCycleError = 'يرجى إدخال مبلغ النقد الفعلي المُسلّم (0 أو أكثر).';
+                    var yerRaw = this.closeCycleForm.delivered_cash_yer;
+                    var sarRaw = this.closeCycleForm.delivered_cash_sar;
+                    var usdRaw = this.closeCycleForm.delivered_cash_usd;
+                    if (
+                        yerRaw === '' || isNaN(Number(yerRaw)) || Number(yerRaw) < 0
+                        || sarRaw === '' || isNaN(Number(sarRaw)) || Number(sarRaw) < 0
+                    ) {
+                        this.closeCycleError = 'يرجى إدخال مبالغ النقد المُسلّم بالريال اليمني والسعودي (0 أو أكثر).';
                         return;
                     }
 
@@ -3773,7 +3914,9 @@
                     var cycleId = this.selectedCycleDetail.cycle.id;
 
                     var payload = {
-                        actual_cash_yer: Number(actualRaw),
+                        delivered_cash_yer: Number(yerRaw),
+                        delivered_cash_sar: Number(sarRaw),
+                        delivered_cash_usd: usdRaw !== '' && !isNaN(Number(usdRaw)) ? Number(usdRaw) : 0,
                         notes: String(this.closeCycleForm.notes || '').trim() || null
                     };
                     if (hasRemainingStock) {
@@ -4525,10 +4668,10 @@
                 formatBalanceLabel: function (val) {
                     var n = Math.round((Number(val) || 0) * 100) / 100;
                     if (n > 0.009) {
-                        return 'عليه ' + this.formatMoney(n) + ' ر.ي';
+                        return 'عليه ' + this.formatMoney(n) + ' ر.س';
                     }
                     if (n < -0.009) {
-                        return 'له ' + this.formatMoney(Math.abs(n)) + ' ر.ي';
+                        return 'له ' + this.formatMoney(Math.abs(n)) + ' ر.س';
                     }
                     return 'خالص';
                 },
@@ -4880,10 +5023,10 @@
 
                 get computedOfficePaymentYer() {
                     var amount = Number(this.officePaymentForm.amount) || 0;
-                    var code = String(this.officePaymentForm.currency_code || 'YER').toUpperCase();
+                    var code = String(this.officePaymentForm.currency_code || 'SAR').toUpperCase();
                     var cur = (this.currencies || []).find(function (c) { return String(c.code).toUpperCase() === code; });
                     var rate = cur ? (Number(cur.exchange_rate) || 1) : 1;
-                    return Math.round(amount * rate * 100) / 100;
+                    return this.convertAmountToSar(amount, code, rate, cur ? cur.rate_mode : null);
                 },
 
                 submitOfficePayment: function () {
@@ -5522,7 +5665,7 @@
                     });
                     window.JawasAdminApi.exportCsv(
                         'jawas-statement-' + this.statementCustomer.id + '.csv',
-                        ['التاريخ', 'النوع', 'المرجع', 'عليه (ر.ي)', 'له (ر.ي)', 'الرصيد بعد الحركة', 'ملاحظات'],
+                        ['التاريخ', 'النوع', 'المرجع', 'عليه (ر.س)', 'له (ر.س)', 'الرصيد بعد الحركة', 'ملاحظات'],
                         rows
                     );
                 },
@@ -5546,7 +5689,7 @@
                         });
                         window.JawasAdminApi.exportCsv(
                             'jawas-invoices.csv',
-                            ['رقم الفاتورة', 'البقالة', 'المنطقة', 'الموزع', 'طريقة الدفع', 'الإجمالي (ر.ي)', 'المدفوع (ر.ي)', 'المتبقي (ر.ي)', 'عدد الطباعات', 'التاريخ'],
+                            ['رقم الفاتورة', 'البقالة', 'المنطقة', 'الموزع', 'طريقة الدفع', 'الإجمالي (ر.س)', 'المدفوع (ر.س)', 'المتبقي (ر.س)', 'عدد الطباعات', 'التاريخ'],
                             invRows
                         );
                     } else {
@@ -5556,17 +5699,17 @@
                                 pay.customer_name || '',
                                 pay.region_name || '',
                                 pay.distributor_name || '',
-                                pay.currency_code || 'YER',
+                                pay.currency_code || 'SAR',
                                 Number(pay.amount || 0),
                                 self.formatExchangeRate(pay.exchange_rate || 1),
-                                Number(pay.amount_yer || 0),
+                                Number(pay.amount_sar != null ? pay.amount_sar : (pay.amount_yer || 0)),
                                 pay.notes || '',
                                 self.formatDateTime(pay.paid_at)
                             ];
                         });
                         window.JawasAdminApi.exportCsv(
                             'jawas-payments.csv',
-                            ['رقم السند', 'البقالة', 'المنطقة', 'جهة التحصيل', 'العملة', 'المبلغ', 'سعر الصرف', 'المعادل (ر.ي)', 'ملاحظات', 'التاريخ'],
+                            ['رقم السند', 'البقالة', 'المنطقة', 'جهة التحصيل', 'العملة', 'المبلغ', 'سعر الصرف', 'المعادل (ر.س)', 'ملاحظات', 'التاريخ'],
                             payRows
                         );
                     }
@@ -5895,7 +6038,7 @@
                         return;
                     }
                     if (target.standard_carton_price > 0 && price >= target.standard_carton_price) {
-                        this.distributorClearanceError = 'سعر التصفية يجب أن يكون أقل من السعر الأساسي (' + this.formatMoney(target.standard_carton_price) + ' ر.ي).';
+                        this.distributorClearanceError = 'سعر التصفية يجب أن يكون أقل من السعر الأساسي (' + this.formatMoney(target.standard_carton_price) + ' ر.س).';
                         return;
                     }
                     if (maxCartons < 1 || maxCartons > Number(target.whole_cartons || 0)) {
@@ -5983,7 +6126,7 @@
                         title: 'إلغاء سعر التصفية للموزع',
                         message: 'سيعود بيع الصنف بالسعر الرسمي المعتاد عند إتمام الإلغاء.',
                         targetLabel: stock.product_name || 'الصنف المحدد',
-                        targetMeta: 'السعر المخصوم الحالي: ' + this.formatMoney(clearance.clearance_price || 0) + ' ر.ي',
+                        targetMeta: 'السعر المخصوم الحالي: ' + this.formatMoney(clearance.clearance_price || 0) + ' ر.س',
                         confirmText: 'إلغاء التصفية',
                         variant: 'danger',
                         onConfirm: function () {

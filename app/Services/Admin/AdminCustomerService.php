@@ -15,6 +15,7 @@ use App\Models\Payment;
 use App\Models\Region;
 use App\Models\User;
 use App\Services\StatementService;
+use App\Support\CurrencyMath;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -201,7 +202,7 @@ class AdminCustomerService
                     'region_name' => $region->name,
                     'opening_balance' => $openingBalance,
                     'summary' => "إضافة بقالة جديدة من الإدارة: {$customer->name} ({$region->name})"
-                        .($openingBalance > 0 ? ' — رصيد افتتاحي: '.number_format($openingBalance, 2).' ر.ي' : ''),
+                        .($openingBalance > 0 ? ' — رصيد افتتاحي: '.number_format($openingBalance, 2).' ر.س' : ''),
                 ],
                 'is_red_flag' => false,
                 'device_created_at' => $deviceCreatedAt,
@@ -609,7 +610,15 @@ class AdminCustomerService
             }
 
             $exchangeRate = (float) $currency->exchange_rate;
-            $amountBase = round($amountOriginal * $exchangeRate, 2);
+            $amountBase = CurrencyMath::toSar(
+                $amountOriginal,
+                (string) $currency->code,
+                $exchangeRate,
+                $currency->resolvedRateMode(),
+            );
+            if ($amountBase <= 0.0) {
+                throw DomainValidationException::withMessage('amount', 'القيمة المحوّلة بالريال السعودي يجب أن تكون أكبر من صفر.');
+            }
 
             $now = now('Asia/Aden');
             $receiptNumber = $this->generateNextOfficeReceiptNumber($now);
@@ -631,6 +640,7 @@ class AdminCustomerService
                 'exchange_rate' => number_format($exchangeRate, 4, '.', ''),
                 'amount_original' => number_format($amountOriginal, 2, '.', ''),
                 'amount_base' => number_format($amountBase, 2, '.', ''),
+                'amount_sar' => number_format($amountBase, 2, '.', ''),
                 'note' => $noteText,
                 'print_count' => 0,
                 'device_created_at' => $now,
@@ -677,11 +687,12 @@ class AdminCustomerService
                     'currency_code' => $currency->code,
                     'exchange_rate' => $exchangeRate,
                     'amount_original' => $amountOriginal,
+                    'amount_sar' => $amountBase,
                     'amount_yer' => $amountBase,
                     'customer_balance' => $newBalance,
                     'summary' => "تسديد مباشر في الإدارة ({$lockedCustomer->name}): "
                         .number_format($amountOriginal, 2)." {$currency->code}"
-                        .' (= '.number_format($amountBase, 2)." ر.ي) — سند #{$receiptNumber}",
+                        .' (= '.number_format($amountBase, 2)." ر.س) — سند #{$receiptNumber}",
                 ],
                 'is_red_flag' => false,
                 'device_created_at' => $now,

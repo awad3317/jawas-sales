@@ -52,11 +52,11 @@
                             </span>
                             <span x-show="$store.ui.isOnline && $store.ui.pendingSyncCount === 0 && !$store.ui.syncingOutbox">متصل</span>
                         </span>
-                        <span class="sr-only">ريال يمني</span>
+                        <span class="sr-only">ريال سعودي</span>
                     </div>
                     <p class="text-[11px] text-emerald-100/85 truncate mt-0.5">
                         <span x-show="$store.ui.distributorRegionName" x-text="'خط ' + $store.ui.distributorRegionName + ' • '"></span>
-                        <span>العملة الأساسية: ريال يمني</span>
+                        <span>العملة الأساسية: ريال سعودي</span>
                     </p>
                 </div>
             </div>
@@ -173,10 +173,8 @@
             <template x-for="curr in $store.ui.currencies" :key="curr.code">
                 <div class="px-2.5 py-1 rounded-lg bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap shrink-0 tabular-nums">
                     <span class="font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="curr.code"></span>:
-                    <span x-show="curr.is_base">العملة الأساسية (1.00)</span>
-                    <span x-show="!curr.is_base">
-                        <span x-text="formatExchangeRate(curr.exchange_rate)"></span> ر.ي
-                    </span>
+                    <span x-show="curr.is_base">العملة الأساسية (1.00 ر.س)</span>
+                    <span x-show="!curr.is_base" x-text="$store.ui.formatRateRelation(curr)"></span>
                 </div>
             </template>
         </div>
@@ -427,11 +425,17 @@
     <footer class="jawas-safe-footer fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-brand-header text-on-brand-header px-3 py-2.5 border-t border-white/15 shadow-2xl">
         <div class="grid grid-cols-3 divide-x divide-x-reverse divide-white/15 text-center tabular-nums">
             <div class="px-1">
-                <div class="text-[11px] text-emerald-100/85 font-medium">الكاش المتوقع</div>
+                <div class="text-[11px] text-emerald-100/85 font-medium">النقد المحصل</div>
                 <div
                     class="text-sm font-extrabold text-dark-success-text mt-0.5"
-                    x-text="formatMoney($store.ui.expectedCash) + ' ر.ي'"
-                >0 ر.ي</div>
+                    x-text="formatMoney($store.ui.expectedCash) + ' ر.س'"
+                >0 ر.س</div>
+                <div
+                    x-cloak
+                    x-show="$store.ui.expectedCashByCurrency.YER > 0 || $store.ui.expectedCashByCurrency.SAR > 0"
+                    class="text-[10px] text-emerald-100/90 font-bold leading-tight mt-0.5"
+                    x-text="formatMoney($store.ui.expectedCashByCurrency.YER) + ' ي | ' + formatMoney($store.ui.expectedCashByCurrency.SAR) + ' س'"
+                ></div>
             </div>
 
             <div class="px-1">
@@ -446,8 +450,8 @@
                 <div class="text-[11px] text-emerald-100/85 font-medium">الآجل بالسوق</div>
                 <div
                     class="text-sm font-extrabold text-dark-warning-text mt-0.5"
-                    x-text="formatMoney($store.ui.totalMarketCredit) + ' ر.ي'"
-                >0 ر.ي</div>
+                    x-text="formatMoney($store.ui.totalMarketCredit) + ' ر.س'"
+                >0 ر.س</div>
             </div>
         </div>
     </footer>

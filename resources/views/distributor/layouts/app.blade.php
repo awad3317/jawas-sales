@@ -46,7 +46,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=19">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=20">
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
@@ -409,6 +409,103 @@
                 return packets + ' ' + sName;
             }
 
+            window.JawasCurrencyMath = {
+                rateModeFor: function (code, storedMode, isBase) {
+                    var c = String(code || 'SAR').trim().toUpperCase();
+                    if (isBase || c === 'SAR') {
+                        return 'base';
+                    }
+                    if (storedMode === 'units_per_sar' || storedMode === 'sar_per_unit') {
+                        return storedMode;
+                    }
+                    return c === 'YER' ? 'units_per_sar' : 'sar_per_unit';
+                },
+                roundYerHalfDownTo100: function (exactYer) {
+                    var val = Number(exactYer) || 0;
+                    if (val <= 0) {
+                        return 0;
+                    }
+                    var exactRounded = Math.round(val * 100) / 100;
+                    if (exactRounded < 100) {
+                        return Math.round(exactRounded);
+                    }
+                    var base = Math.floor((exactRounded + 0.0001) / 100) * 100;
+                    var rem = Math.round((exactRounded - base) * 100) / 100;
+                    return rem > 50 ? (base + 100) : base;
+                },
+                toSar: function (amount, code, rate, rateMode) {
+                    var amt = Math.max(0, Number(amount) || 0);
+                    if (amt <= 0) {
+                        return 0;
+                    }
+                    var mode = this.rateModeFor(code, rateMode, false);
+                    if (mode === 'base') {
+                        return Math.round(amt * 100) / 100;
+                    }
+                    var r = Math.max(0.0001, Number(rate) || 1);
+                    if (mode === 'units_per_sar') {
+                        return Math.round((amt / r) * 100) / 100;
+                    }
+                    return Math.round((amt * r) * 100) / 100;
+                },
+                fromSar: function (amountSar, code, rate, rateMode, roundYerTo100) {
+                    var sar = Math.max(0, Number(amountSar) || 0);
+                    if (sar <= 0) {
+                        return 0;
+                    }
+                    var c = String(code || 'SAR').trim().toUpperCase();
+                    var mode = this.rateModeFor(c, rateMode, false);
+                    if (mode === 'base') {
+                        return Math.round(sar * 100) / 100;
+                    }
+                    var r = Math.max(0.0001, Number(rate) || 1);
+                    var conv = mode === 'units_per_sar'
+                        ? (Math.round(sar * r * 100) / 100)
+                        : (Math.round((sar / r) * 100) / 100);
+                    if (roundYerTo100 && c === 'YER') {
+                        return this.roundYerHalfDownTo100(conv);
+                    }
+                    return conv;
+                },
+                yerSettlement: function (amountSar, yerRate) {
+                    var r = Math.max(0.0001, Number(yerRate) || 530);
+                    var exactYer = Math.round(Math.max(0, Number(amountSar) || 0) * r * 100) / 100;
+                    var payableYer = this.roundYerHalfDownTo100(exactYer);
+                    var roundingDiffYer = Math.round((payableYer - exactYer) * 100) / 100;
+                    return {
+                        exact_yer: exactYer,
+                        payable_yer: payableYer,
+                        rounding_diff_yer: roundingDiffYer
+                    };
+                },
+                symbolFor: function (code) {
+                    var c = String(code || 'SAR').trim().toUpperCase();
+                    if (c === 'SAR') {
+                        return 'ر.س';
+                    }
+                    if (c === 'YER') {
+                        return 'ر.ي';
+                    }
+                    if (c === 'USD') {
+                        return '$';
+                    }
+                    return c;
+                },
+                formatRateRelation: function (code, rate, rateMode) {
+                    var c = String(code || 'SAR').trim().toUpperCase();
+                    var mode = this.rateModeFor(c, rateMode, c === 'SAR');
+                    var r = Number(rate) || 1;
+                    var formatted = formatExchangeRate(r);
+                    if (mode === 'base') {
+                        return '1 ر.س = 1.00 ر.س';
+                    }
+                    if (mode === 'units_per_sar') {
+                        return '1 ر.س = ' + formatted + ' ' + this.symbolFor(c);
+                    }
+                    return '1 ' + this.symbolFor(c) + ' = ' + formatted + ' ر.س';
+                }
+            };
+
             window.JawasBalance = {
                 state: function (rawBalance) {
                     var val = Number(rawBalance || 0);
@@ -441,23 +538,23 @@
                     var st = this.state(rawBalance);
                     var amt = this.absFormatted(rawBalance);
                     if (st === 'debit') {
-                        return 'عليه ' + amt + ' ر.ي';
+                        return 'عليه ' + amt + ' ر.س';
                     }
                     if (st === 'credit') {
-                        return 'له ' + amt + ' ر.ي';
+                        return 'له ' + amt + ' ر.س';
                     }
-                    return 'خالص 0 ر.ي';
+                    return 'خالص 0 ر.س';
                 },
                 receiptLine: function (rawBalance) {
                     var st = this.state(rawBalance);
                     var amt = this.absFormatted(rawBalance);
                     if (st === 'debit') {
-                        return { label: 'الرصيد المتبقي على العميل:', value: 'عليه ' + amt + ' ر.ي' };
+                        return { label: 'الرصيد المتبقي على العميل:', value: 'عليه ' + amt + ' ر.س' };
                     }
                     if (st === 'credit') {
-                        return { label: 'الرصيد لصالح العميل:', value: 'له ' + amt + ' ر.ي' };
+                        return { label: 'الرصيد لصالح العميل:', value: 'له ' + amt + ' ر.س' };
                     }
-                    return { label: 'رصيد العميل الحالي:', value: 'خالص (0 ر.ي)' };
+                    return { label: 'رصيد العميل الحالي:', value: 'خالص (0 ر.س)' };
                 },
                 badgeClass: function (rawBalance) {
                     var st = this.state(rawBalance);
@@ -886,12 +983,13 @@
                             return this.currencies;
                         }
                         return [
-                            { code: 'YER', name_ar: 'ريال يمني', symbol: 'ر.ي', is_base: true, exchange_rate: '1.0000' }
+                            { code: 'SAR', name_ar: 'ريال سعودي', symbol: 'ر.س', is_base: true, rate_mode: 'base', exchange_rate: '1.0000' },
+                            { code: 'YER', name_ar: 'ريال يمني', symbol: 'ر.ي', is_base: false, rate_mode: 'units_per_sar', exchange_rate: '530.0000' }
                         ];
                     },
 
                     currencyByCode: function (code) {
-                        var target = String(code || 'YER').toUpperCase();
+                        var target = String(code || 'SAR').toUpperCase();
                         return this.activeCurrencies.find(function (c) {
                             return String(c.code).toUpperCase() === target;
                         }) || this.activeCurrencies[0];
@@ -900,6 +998,26 @@
                     rateForCurrency: function (code) {
                         var curr = this.currencyByCode(code);
                         return Math.max(0.0001, Number(curr ? curr.exchange_rate : 1) || 1);
+                    },
+
+                    rateModeForCurrency: function (code) {
+                        var curr = this.currencyByCode(code);
+                        return window.JawasCurrencyMath.rateModeFor(
+                            curr ? curr.code : code,
+                            curr ? curr.rate_mode : null,
+                            Boolean(curr && curr.is_base)
+                        );
+                    },
+
+                    formatRateRelation: function (curr) {
+                        if (!curr) {
+                            return '1 ر.س = 1.00 ر.س';
+                        }
+                        return window.JawasCurrencyMath.formatRateRelation(
+                            curr.code,
+                            curr.exchange_rate,
+                            curr.rate_mode
+                        );
                     },
 
                     get offlineCustomers() {
@@ -1292,12 +1410,17 @@
                             });
                         }
 
-                        // Increment open settlement cycle expected_cash
+                        // Increment open settlement cycle expected_cash & dual currency cash box
                         var paidBase = Number(effect.paid_amount_base) || 0;
                         if (paidBase > 0 && this.settlementCycle) {
                             var nextCash = Math.round(((Number(this.settlementCycle.expected_cash) || 0) + paidBase) * 100) / 100;
+                            var nextBoxes = Object.assign({ YER: 0, SAR: 0, USD: 0 }, this.settlementCycle.expected_cash_by_currency || {});
+                            var pCode = String(effect.payment_currency_code || 'SAR').toUpperCase();
+                            var pOrig = Number(effect.paid_amount_original) || paidBase;
+                            nextBoxes[pCode] = Math.round(((Number(nextBoxes[pCode]) || 0) + pOrig) * 100) / 100;
                             this.settlementCycle = Object.assign({}, this.settlementCycle, {
-                                expected_cash: nextCash.toFixed(2)
+                                expected_cash: nextCash.toFixed(2),
+                                expected_cash_by_currency: nextBoxes
                             });
                         }
 
@@ -1328,8 +1451,13 @@
 
                         if (amountBase > 0 && this.settlementCycle) {
                             var nextCash = Math.round(((Number(this.settlementCycle.expected_cash) || 0) + amountBase) * 100) / 100;
+                            var nextBoxes = Object.assign({ YER: 0, SAR: 0, USD: 0 }, this.settlementCycle.expected_cash_by_currency || {});
+                            var pCode = String(effect.currency_code || 'SAR').toUpperCase();
+                            var pOrig = Number(effect.amount_original) || amountBase;
+                            nextBoxes[pCode] = Math.round(((Number(nextBoxes[pCode]) || 0) + pOrig) * 100) / 100;
                             this.settlementCycle = Object.assign({}, this.settlementCycle, {
-                                expected_cash: nextCash.toFixed(2)
+                                expected_cash: nextCash.toFixed(2),
+                                expected_cash_by_currency: nextBoxes
                             });
                         }
 
@@ -1370,10 +1498,10 @@
                         var upc = Math.max(1, Number(unitsPerCarton) || 12);
                         var parts = [];
                         if (cartons > 0) {
-                            parts.push(cartons + ' ' + largeName + ' × ' + formatMoney(cPrice) + ' ر.ي');
+                            parts.push(cartons + ' ' + largeName + ' × ' + formatMoney(cPrice) + ' ر.س');
                         }
                         if (smalls > 0 && upc !== 1) {
-                            parts.push(smalls + ' ' + smallName + ' × ' + formatMoney(sPrice) + ' ر.ي');
+                            parts.push(smalls + ' ' + smallName + ' × ' + formatMoney(sPrice) + ' ر.س');
                         }
                         return parts.join(' + ');
                     },
@@ -1385,7 +1513,16 @@
                         }
                         var cust = this.customerByAnyId(invoiceData.customer_id || invoiceData.customer_client_uuid) || customerFallback || null;
                         var isOffline = Boolean(invoiceData.is_offline || invoiceData.pending_sync || !invoiceData.id || window.JawasOffline.isOfflineId(invoiceData.id));
-                        var currCode = String(invoiceData.currency_code || 'YER').toUpperCase();
+                        var payTypeRaw = String(invoiceData.payment_type || invoiceData.payment_status || 'credit').toLowerCase();
+                        var paidBaseVal = Number(invoiceData.paid_amount_base != null ? invoiceData.paid_amount_base : invoiceData.paid_amount) || 0;
+                        var paidOrigVal = Number(invoiceData.paid_amount_original != null ? invoiceData.paid_amount_original : invoiceData.paid_amount) || 0;
+                        var resolvedPayCurr = invoiceData.payment_currency_code !== undefined
+                            ? invoiceData.payment_currency_code
+                            : ((payTypeRaw === 'credit' || paidBaseVal <= 0) ? null : (invoiceData.currency_code || 'SAR'));
+                        var currCode = String(resolvedPayCurr || 'SAR').toUpperCase();
+                        var effRate = Number(invoiceData.exchange_rate_used != null ? invoiceData.exchange_rate_used : invoiceData.exchange_rate) || 1;
+                        var showCurrBox = Boolean(resolvedPayCurr && currCode !== 'SAR' && paidOrigVal > 0 && paidBaseVal > 0);
+                        var rateMode = window.JawasCurrencyMath.rateModeFor(currCode, null, currCode === 'SAR');
 
                         var mappedItems = (invoiceData.items || []).map(function (item) {
                             var prod = self.productById(item.product_id);
@@ -1454,13 +1591,18 @@
                             customer_meta: invoiceData.customer_meta || this.customerMetaString(cust, invoiceData),
                             payment_type_label: paymentTypeArabicLabel(invoiceData.payment_type || invoiceData.payment_status),
                             currency_code: currCode,
-                            exchange_rate: Number(invoiceData.exchange_rate) || 1,
-                            is_foreign_currency: currCode !== 'YER',
+                            payment_currency_code: resolvedPayCurr,
+                            payment_currency_symbol: window.JawasCurrencyMath.symbolFor(currCode),
+                            exchange_rate: effRate,
+                            show_currency_box: showCurrBox,
+                            is_foreign_currency: showCurrBox,
+                            rate_relation_label: window.JawasCurrencyMath.formatRateRelation(currCode, effRate, rateMode),
+                            rounding_diff_yer: Number(invoiceData.rounding_diff_yer) || 0,
                             subtotal_base: Number(invoiceData.subtotal_base != null ? invoiceData.subtotal_base : invoiceData.subtotal) || 0,
                             discount_total_base: Number(invoiceData.discount_total_base != null ? invoiceData.discount_total_base : invoiceData.discount_total) || 0,
                             grand_total_base: Number(invoiceData.grand_total_base != null ? invoiceData.grand_total_base : invoiceData.grand_total) || 0,
-                            paid_amount_original: Number(invoiceData.paid_amount_original != null ? invoiceData.paid_amount_original : invoiceData.paid_amount) || 0,
-                            paid_amount_base: Number(invoiceData.paid_amount_base != null ? invoiceData.paid_amount_base : invoiceData.paid_amount) || 0,
+                            paid_amount_original: paidOrigVal,
+                            paid_amount_base: paidBaseVal,
                             remaining_credit_base: Number(invoiceData.remaining_credit_base != null ? invoiceData.remaining_credit_base : invoiceData.remaining_amount) || 0,
                             customer_balance: resolvedBalance,
                             print_count: Number(invoiceData.print_count) || 0,
@@ -1476,7 +1618,9 @@
                         }
                         var cust = this.customerByAnyId(paymentData.customer_id || paymentData.customer_client_uuid) || customerFallback || null;
                         var isOffline = Boolean(paymentData.is_offline || paymentData.pending_sync || !paymentData.id || window.JawasOffline.isOfflineId(paymentData.id));
-                        var currCode = String(paymentData.currency_code || 'YER').toUpperCase();
+                        var currCode = String(paymentData.currency_code || 'SAR').toUpperCase();
+                        var effRate = Number(paymentData.exchange_rate || paymentData.exchange_rate_snapshot) || 1;
+                        var rateMode = window.JawasCurrencyMath.rateModeFor(currCode, null, currCode === 'SAR');
 
                         var resolvedBalance = paymentData.customer_balance !== undefined && paymentData.customer_balance !== null
                             ? Number(paymentData.customer_balance)
@@ -1493,8 +1637,11 @@
                             customer_name: paymentData.customer_name || (cust ? cust.name : 'عميل'),
                             customer_meta: paymentData.customer_meta || this.customerMetaString(cust, paymentData),
                             currency_code: currCode,
-                            exchange_rate: Number(paymentData.exchange_rate || paymentData.exchange_rate_snapshot) || 1,
-                            is_foreign_currency: currCode !== 'YER',
+                            currency_symbol: window.JawasCurrencyMath.symbolFor(currCode),
+                            exchange_rate: effRate,
+                            show_currency_box: currCode !== 'SAR',
+                            is_foreign_currency: currCode !== 'SAR',
+                            rate_relation_label: window.JawasCurrencyMath.formatRateRelation(currCode, effRate, rateMode),
                             amount_original: Number(paymentData.amount_original != null ? paymentData.amount_original : paymentData.amount) || 0,
                             amount_base: Number(paymentData.amount_base != null ? paymentData.amount_base : paymentData.base_amount) || 0,
                             invoice_number: paymentData.invoice_number || null,
@@ -1590,7 +1737,35 @@
                         if (amt <= 0) {
                             return 0;
                         }
-                        return Math.round(amt * this.paymentFormExchangeRate * 100) / 100;
+                        var currCode = String(this.paymentForm.currency_code || 'SAR').toUpperCase();
+                        return window.JawasCurrencyMath.toSar(
+                            amt,
+                            currCode,
+                            this.paymentFormExchangeRate,
+                            this.rateModeForCurrency(currCode)
+                        );
+                    },
+
+                    fillFullPaymentBalance: function () {
+                        var cust = this.selectedPaymentCustomer;
+                        if (!cust) {
+                            return;
+                        }
+                        var balSar = Math.max(0, Number(cust.current_balance) || 0);
+                        if (balSar <= 0) {
+                            this.paymentForm.amount = '';
+                            return;
+                        }
+                        var currCode = String(this.paymentForm.currency_code || 'SAR').toUpperCase();
+                        var rate = this.rateForCurrency(currCode);
+                        var mode = this.rateModeForCurrency(currCode);
+                        this.paymentForm.amount = window.JawasCurrencyMath.fromSar(
+                            balSar,
+                            currCode,
+                            rate,
+                            mode,
+                            currCode === 'YER'
+                        );
                     },
 
                     openPaymentModal: function (preselectedCustomerId) {
@@ -1640,7 +1815,8 @@
 
                         var currCode = String(this.paymentForm.currency_code || 'YER').toUpperCase();
                         var rate = this.rateForCurrency(currCode);
-                        var baseAmount = Math.round(amountNum * rate * 100) / 100;
+                        var mode = this.rateModeForCurrency(currCode);
+                        var baseAmount = window.JawasCurrencyMath.toSar(amountNum, currCode, rate, mode);
                         var cleanNote = String(this.paymentForm.notes || '').trim() || null;
                         var deviceCreatedAt = window.JawasApi.nowTimestamp();
                         var custRef = window.JawasOffline.buildCustomerReference(targetCustomer);
@@ -1649,8 +1825,11 @@
                         var syncPayload = {
                             client_uuid: this.paymentForm.client_uuid,
                             amount: amountNum,
+                            paid_amount_original: amountNum,
                             currency_code: currCode,
+                            payment_currency_code: currCode,
                             client_exchange_rate: rate,
+                            exchange_rate_used: rate,
                             note: cleanNote,
                             device_created_at: deviceCreatedAt
                         };
@@ -1698,7 +1877,7 @@
                             };
 
                             return window.JawasOffline.enqueue('payment', syncPayload.client_uuid, syncPayload, {
-                                title: 'سند قبض — ' + targetCustomer.name + ' (' + formatMoney(baseAmount) + ' ر.ي)',
+                                title: 'سند قبض — ' + targetCustomer.name + ' (' + formatMoney(baseAmount) + ' ر.س)',
                                 customer_id: custRef.customer_id,
                                 customer_client_uuid: custRef.customer_client_uuid,
                                 amount_original: amountNum,
@@ -1711,6 +1890,8 @@
                             }).then(function () {
                                 self.applyLocalPaymentEffects({
                                     customer_id: custRef.customer_id,
+                                    currency_code: currCode,
+                                    amount_original: amountNum,
                                     amount_base: baseAmount
                                 });
                                 self.reloadOutbox();
@@ -1739,8 +1920,11 @@
                             client_uuid: syncPayload.client_uuid,
                             customer_id: custRef.customer_id,
                             amount: amountNum,
+                            paid_amount_original: amountNum,
                             currency_code: currCode,
+                            payment_currency_code: currCode,
                             client_exchange_rate: rate,
+                            exchange_rate_used: rate,
                             note: cleanNote,
                             device_created_at: deviceCreatedAt
                         }).then(function (res) {
@@ -1763,6 +1947,8 @@
 
                             self.applyLocalPaymentEffects({
                                 customer_id: custRef.customer_id,
+                                currency_code: res.data.currency_code || currCode,
+                                amount_original: Number(res.data.amount_original) || amountNum,
                                 amount_base: Number(res.data.amount_base) || baseAmount,
                                 server_customer_balance: res.data.customer_balance
                             });
@@ -1814,6 +2000,15 @@
 
                     get expectedCash() {
                         return this.settlementCycle ? (Number(this.settlementCycle.expected_cash) || 0) : 0;
+                    },
+
+                    get expectedCashByCurrency() {
+                        var raw = (this.settlementCycle && this.settlementCycle.expected_cash_by_currency) || {};
+                        return {
+                            YER: Number(raw.YER) || 0,
+                            SAR: Number(raw.SAR) || 0,
+                            USD: Number(raw.USD) || 0
+                        };
                     },
 
                     regionNameById: function (regionId) {
@@ -3370,7 +3565,7 @@
                                         debit: grand,
                                         credit: paid,
                                         running_balance: null,
-                                        note: paid > 0 ? ('مدفوع فوري: ' + formatMoney(paid) + ' ر.ي') : 'فاتورة آجلة',
+                                        note: paid > 0 ? ('مدفوع فوري: ' + formatMoney(paid) + ' ر.س') : 'فاتورة آجلة',
                                         created_at: meta.device_created_at || item.created_at,
                                         pending_sync: item.status === 'pending',
                                         sync_failed: item.status === 'failed',
@@ -3540,7 +3735,8 @@
                                         customer_id: this.resolvedServerCustomerId,
                                         customer_name: this.customerName,
                                         payment_type: 'credit',
-                                        currency_code: entry.currency_code || 'YER',
+                                        currency_code: entry.currency_code || 'SAR',
+                                        payment_currency_code: null,
                                         exchange_rate: entry.exchange_rate || 1,
                                         grand_total_base: entry.debit || entry.amount_original || 0,
                                         paid_amount_original: 0,
@@ -3591,7 +3787,7 @@
                                             receipt_number: entry.reference_number || ('#' + entry.reference_id),
                                             customer_id: self.resolvedServerCustomerId,
                                             customer_name: self.customerName,
-                                            currency_code: entry.currency_code || 'YER',
+                                            currency_code: entry.currency_code || 'SAR',
                                             exchange_rate: entry.exchange_rate || 1,
                                             amount_original: entry.amount_original || entry.credit,
                                             amount_base: entry.credit,
@@ -3609,7 +3805,7 @@
                                     receipt_number: entry.reference_number || ('#' + entry.reference_id),
                                     customer_id: this.resolvedServerCustomerId,
                                     customer_name: this.customerName,
-                                    currency_code: entry.currency_code || 'YER',
+                                    currency_code: entry.currency_code || 'SAR',
                                     exchange_rate: entry.exchange_rate || 1,
                                     amount_original: entry.amount_original || entry.credit,
                                     amount_base: entry.credit,
@@ -3955,7 +4151,7 @@
                                 clearance_reason: hasEffectiveClearance ? (p.clearance_reason || '') : '',
                                 clearance_remaining_base_units: clearanceRemCartons !== null ? (clearanceRemCartons * upc) : 0,
                                 clearance_label: hasClearance
-                                    ? ('تطبيق سعر التصفية (' + formatMoney(clearancePriceVal) + ' ر.ي / ' + largeName + (clearanceRemCartons !== null ? (' • متبقي ' + clearanceRemCartons) : '') + ')')
+                                    ? ('تطبيق سعر التصفية (' + formatMoney(clearancePriceVal) + ' ر.س / ' + largeName + (clearanceRemCartons !== null ? (' • متبقي ' + clearanceRemCartons) : '') + ')')
                                     : '',
                                 is_top_seller: Boolean(topSet[Number(p.id)]),
                                 cartons_qty: prevCartons,
@@ -4097,25 +4293,51 @@
                             return store.name + locSuffix + suffix + syncTag;
                         },
 
+                        get currencyBySelectedCode() {
+                            return this.$store.ui.currencyByCode(this.currencyCode);
+                        },
+
                         get selectedCurrencyRate() {
                             return this.$store.ui.rateForCurrency(this.currencyCode);
                         },
 
+                        get selectedCurrencyRateMode() {
+                            return this.$store.ui.rateModeForCurrency(this.currencyCode);
+                        },
+
+                        get isNonSarCurrency() {
+                            return String(this.currencyCode || 'SAR').toUpperCase() !== 'SAR';
+                        },
+
                         get isForeignCurrency() {
-                            return String(this.currencyCode || 'YER').toUpperCase() !== 'YER';
+                            return this.isNonSarCurrency;
+                        },
+
+                        get yerSettlementInfo() {
+                            var yerCurr = this.$store.ui.currencyByCode('YER');
+                            var yerRate = yerCurr ? Math.max(0.0001, Number(yerCurr.exchange_rate) || 530) : 530;
+                            return window.JawasCurrencyMath.yerSettlement(this.cartTotal, yerRate);
                         },
 
                         get fullCartInSelectedCurrency() {
-                            if (!this.isForeignCurrency) {
+                            var code = String(this.currencyCode || 'SAR').toUpperCase();
+                            if (code === 'SAR') {
                                 return this.cartTotal;
                             }
-                            var rate = this.selectedCurrencyRate;
-                            // Floor to 2 decimals so paid_amount * server_rate never overshoots grand_total_base
-                            return Math.floor(((this.cartTotal / rate) + 0.000001) * 100) / 100;
+                            if (code === 'YER') {
+                                return this.yerSettlementInfo.payable_yer;
+                            }
+                            return window.JawasCurrencyMath.fromSar(
+                                this.cartTotal,
+                                code,
+                                this.selectedCurrencyRate,
+                                this.selectedCurrencyRateMode,
+                                false
+                            );
                         },
 
                         setCurrency: function (code) {
-                            this.currencyCode = String(code || 'YER').toUpperCase();
+                            this.currencyCode = String(code || 'SAR').toUpperCase();
                             this.syncPaidWithMode();
                         },
 
@@ -4429,7 +4651,19 @@
 
                         get paidBaseAmount() {
                             var rawPaid = Math.max(0, Number(this.paidAmount) || 0);
-                            return Math.round(rawPaid * this.selectedCurrencyRate * 100) / 100;
+                            if (rawPaid <= 0) {
+                                return 0;
+                            }
+                            var code = String(this.currencyCode || 'SAR').toUpperCase();
+                            if (code === 'YER' && this.cartTotal > 0 && Math.abs(rawPaid - this.yerSettlementInfo.payable_yer) <= 0.01) {
+                                return this.cartTotal;
+                            }
+                            return window.JawasCurrencyMath.toSar(
+                                rawPaid,
+                                code,
+                                this.selectedCurrencyRate,
+                                this.selectedCurrencyRateMode
+                            );
                         },
 
                         get exceedsGrandTotal() {
@@ -4454,10 +4688,15 @@
                         },
 
                         onPaidInput: function () {
+                            var rawPaid = Math.max(0, Number(this.paidAmount) || 0);
+                            var code = String(this.currencyCode || 'SAR').toUpperCase();
                             var paidBase = this.paidBaseAmount;
                             if (paidBase <= 0 && this.cartTotal > 0) {
                                 this.paymentMode = 'credit';
-                            } else if (Math.abs(paidBase - this.cartTotal) < 0.01 && this.cartTotal > 0) {
+                            } else if (
+                                this.cartTotal > 0
+                                && ((code === 'YER' && Math.abs(rawPaid - this.yerSettlementInfo.payable_yer) <= 0.01) || Math.abs(paidBase - this.cartTotal) < 0.01)
+                            ) {
                                 this.paymentMode = 'cash';
                             } else {
                                 this.paymentMode = 'partial';
@@ -4513,7 +4752,7 @@
                             var currentUuid = this.checkoutUuid;
                             var deviceCreatedAt = window.JawasApi.nowTimestamp();
                             var custRef = window.JawasOffline.buildCustomerReference(targetStore);
-                            var currCode = String(this.currencyCode || 'YER').toUpperCase();
+                            var currCode = String(this.currencyCode || 'SAR').toUpperCase();
                             var rate = this.selectedCurrencyRate;
                             var paidOrig = Math.max(0, Math.round((Number(this.paidAmount) || 0) * 100) / 100);
                             var paidBase = this.paidBaseAmount;
@@ -4522,6 +4761,11 @@
                             var discountBase = this.cartDiscountTotal;
                             var remainingBase = this.remainingCredit;
                             var resolvedPaymentType = paidBase <= 0 ? 'credit' : (remainingBase < 0.01 ? 'cash' : 'partial');
+                            var effectivePayCurr = resolvedPaymentType === 'credit' ? null : currCode;
+                            var effectiveRateUsed = resolvedPaymentType === 'credit' ? null : rate;
+                            var roundingDiffYer = (resolvedPaymentType === 'cash' && effectivePayCurr === 'YER')
+                                ? this.yerSettlementInfo.rounding_diff_yer
+                                : 0;
 
                             var apiItems = this.selectedProducts.map(function (p) {
                                 return {
@@ -4555,9 +4799,12 @@
                             var syncPayload = {
                                 client_uuid: currentUuid,
                                 items: apiItems,
-                                paid_amount: paidOrig,
-                                currency_code: currCode,
-                                client_exchange_rate: rate,
+                                paid_amount: resolvedPaymentType === 'credit' ? 0 : paidOrig,
+                                paid_amount_original: resolvedPaymentType === 'credit' ? 0 : paidOrig,
+                                currency_code: effectivePayCurr || 'SAR',
+                                payment_currency_code: effectivePayCurr,
+                                client_exchange_rate: effectiveRateUsed || 1,
+                                exchange_rate_used: effectiveRateUsed,
                                 device_created_at: deviceCreatedAt
                             };
                             if (custRef.customer_id) {
@@ -4585,12 +4832,15 @@
                                     customer_name: targetStore.name,
                                     customer_meta: self.$store.ui.customerMetaString(targetStore),
                                     payment_type: resolvedPaymentType,
-                                    currency_code: currCode,
-                                    exchange_rate: rate,
+                                    currency_code: effectivePayCurr || 'SAR',
+                                    payment_currency_code: effectivePayCurr,
+                                    exchange_rate: effectiveRateUsed || 1,
+                                    exchange_rate_used: effectiveRateUsed,
+                                    rounding_diff_yer: roundingDiffYer,
                                     subtotal_base: subtotalBase,
                                     discount_total_base: discountBase,
                                     grand_total_base: grandBase,
-                                    paid_amount_original: paidOrig,
+                                    paid_amount_original: resolvedPaymentType === 'credit' ? 0 : paidOrig,
                                     paid_amount_base: paidBase,
                                     remaining_credit_base: remainingBase,
                                     customer_balance: projectedBalance,
@@ -4600,11 +4850,14 @@
                                 };
 
                                 return window.JawasOffline.enqueue('invoice', currentUuid, syncPayload, {
-                                    title: 'فاتورة مبيعات — ' + targetStore.name + ' (' + formatMoney(grandBase) + ' ر.ي)',
+                                    title: 'فاتورة مبيعات — ' + targetStore.name + ' (' + formatMoney(grandBase) + ' ر.س)',
                                     customer_id: custRef.customer_id,
                                     customer_client_uuid: custRef.customer_client_uuid,
                                     customer_name: targetStore.name,
                                     payment_type: resolvedPaymentType,
+                                    payment_currency_code: effectivePayCurr,
+                                    paid_amount_original: resolvedPaymentType === 'credit' ? 0 : paidOrig,
+                                    rounding_diff_yer: roundingDiffYer,
                                     grand_total_base: grandBase,
                                     paid_amount_base: paidBase,
                                     remaining_credit_base: remainingBase,
@@ -4614,6 +4867,8 @@
                                     self.submitting = false;
                                     self.$store.ui.applyLocalInvoiceEffects({
                                         customer_id: custRef.customer_id,
+                                        payment_currency_code: effectivePayCurr,
+                                        paid_amount_original: resolvedPaymentType === 'credit' ? 0 : paidOrig,
                                         paid_amount_base: paidBase,
                                         remaining_credit_base: remainingBase,
                                         lines: effectLines
@@ -4643,9 +4898,12 @@
                                 client_uuid: currentUuid,
                                 customer_id: custRef.customer_id,
                                 items: apiItems,
-                                paid_amount: paidOrig,
-                                currency_code: currCode,
-                                client_exchange_rate: rate,
+                                paid_amount: resolvedPaymentType === 'credit' ? 0 : paidOrig,
+                                paid_amount_original: resolvedPaymentType === 'credit' ? 0 : paidOrig,
+                                currency_code: effectivePayCurr || 'SAR',
+                                payment_currency_code: effectivePayCurr,
+                                client_exchange_rate: effectiveRateUsed || 1,
+                                exchange_rate_used: effectiveRateUsed,
                                 device_created_at: deviceCreatedAt
                             }).then(function (res) {
                                 if (!res.ok && res.isNetworkError) {
@@ -4667,6 +4925,8 @@
 
                                 self.$store.ui.applyLocalInvoiceEffects({
                                     customer_id: custRef.customer_id,
+                                    payment_currency_code: res.data.payment_currency_code || effectivePayCurr,
+                                    paid_amount_original: Number(res.data.paid_amount_original) || (resolvedPaymentType === 'credit' ? 0 : paidOrig),
                                     paid_amount_base: Number(res.data.paid_amount_base) || paidBase,
                                     remaining_credit_base: Number(res.data.remaining_credit_base) || remainingBase,
                                     server_customer_balance: res.data.customer_balance,

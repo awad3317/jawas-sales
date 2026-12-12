@@ -200,16 +200,16 @@ class AdminPhase3ApiAndPwaTest extends TestCase
         ])->assertStatus(201);
         $customerId = (int) $custRes->json('data.id');
 
-        /** @var Currency $sar */
-        $sar = Currency::query()->where('code', 'SAR')->firstOrFail();
-        $sarRate = (float) $sar->exchange_rate;
-        $expectedSarBase = round(100 * $sarRate, 2);
-        $expectedAfterFirst = round(100000 - $expectedSarBase, 2);
+        /** @var Currency $yer */
+        $yer = Currency::query()->where('code', 'YER')->firstOrFail();
+        $yerRate = (float) $yer->exchange_rate; // 530.0000 units per SAR
+        $expectedYerInSar = round(53000 / $yerRate, 2); // 100.00 SAR
+        $expectedAfterFirst = round(100000 - $expectedYerInSar, 2);
 
-        // Pay 100 SAR directly at admin office
+        // Pay 53,000 YER directly at admin office (= 100.00 SAR)
         $payRes = $this->postJson("/api/v1/admin/customers/{$customerId}/office-payment", [
-            'amount' => 100,
-            'currency_code' => 'SAR',
+            'amount' => 53000,
+            'currency_code' => 'YER',
             'notes' => 'سداد نقدي في المقر الرئيسي',
         ])
             ->assertStatus(201)
@@ -218,7 +218,7 @@ class AdminPhase3ApiAndPwaTest extends TestCase
             ->assertJsonPath('data.payment.distributor_id', null)
             ->assertJsonPath('data.payment.settlement_cycle_id', null)
             ->assertJsonPath('data.payment.distributor_name', 'الإدارة (مباشر)')
-            ->assertJsonPath('data.payment.currency_code', 'SAR')
+            ->assertJsonPath('data.payment.currency_code', 'YER')
             ->assertJsonPath('data.customer.current_balance', number_format($expectedAfterFirst, 2, '.', ''))
             ->assertJsonPath('data.customer.balance_status', 'debt');
 
@@ -238,7 +238,7 @@ class AdminPhase3ApiAndPwaTest extends TestCase
             'settlement_cycle_id' => null,
             'entry_type' => 'payment',
             'reference_id' => $savedPayment->id,
-            'credit' => number_format($expectedSarBase, 2, '.', ''),
+            'credit' => number_format($expectedYerInSar, 2, '.', ''),
         ]);
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'office_payment_recorded',
@@ -260,7 +260,7 @@ class AdminPhase3ApiAndPwaTest extends TestCase
         $overpayAmount = $expectedAfterFirst + 4000;
         $this->postJson("/api/v1/admin/customers/{$customerId}/office-payment", [
             'amount' => $overpayAmount,
-            'currency_code' => 'YER',
+            'currency_code' => 'SAR',
             'notes' => 'دفعة مقدمة على الحساب',
         ])
             ->assertStatus(201)
@@ -506,7 +506,7 @@ class AdminPhase3ApiAndPwaTest extends TestCase
     {
         $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=15', false)
+            ->assertSee('assets/css/admin-overrides.css?v=16', false)
             ->assertDontSee('قريباً', false)
             ->assertDontSee('الدفعة القادمة', false)
             ->assertSee('فواتير المبيعات وسندات القبض', false)
@@ -524,7 +524,7 @@ class AdminPhase3ApiAndPwaTest extends TestCase
             ->assertSee('switchCycleFilter', false);
 
         $swRes = $this->get('/admin/sw.js')->assertOk();
-        $this->assertStringContainsString('jawas-admin-pwa-v15', (string) $swRes->getContent());
+        $this->assertStringContainsString('jawas-admin-pwa-v16', (string) $swRes->getContent());
 
         $offlineJs = (string) file_get_contents(public_path('js/jawas-admin-offline.js'));
         $this->assertStringContainsString('customers', $offlineJs);

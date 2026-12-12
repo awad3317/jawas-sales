@@ -115,8 +115,8 @@
                     </button>
                 </div>
                 <div class="text-[11px] font-bold tabular-nums">
-                    إجمالي الورقية: <span x-text="formatMoney(lastSubmittedCustody.paper_invoice_total)"></span> ر.ي •
-                    المحسوب: <span x-text="formatMoney(lastSubmittedCustody.calculated_total)"></span> ر.ي
+                    إجمالي الورقية: <span x-text="formatMoney(lastSubmittedCustody.paper_invoice_total)"></span> ر.س •
+                    المحسوب: <span x-text="formatMoney(lastSubmittedCustody.calculated_total)"></span> ر.س
                 </div>
             </div>
         </template>
@@ -139,7 +139,7 @@
 
                 <div>
                     <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
-                        إجمالي الفاتورة الورقية (ر.ي)
+                        إجمالي الفاتورة الورقية (ر.س)
                     </label>
                     <input
                         type="number"
@@ -367,16 +367,16 @@
                                     ? 'bg-light-success-bg dark:bg-dark-success-bg text-light-success-text dark:text-dark-success-text'
                                     : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant'"
                             >
-                                <span x-text="formatMoney(lineTotal(line))">0</span> ر.ي
+                                <span x-text="formatMoney(lineTotal(line))">0</span> ر.س
                             </span>
                         </div>
 
                         <div class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums leading-tight truncate">
-                            <span x-text="formatMoney(line.carton_price)"></span> ر.ي/<span x-text="line.large_unit_name"></span>
+                            <span x-text="formatMoney(line.carton_price)"></span> ر.س/<span x-text="line.large_unit_name"></span>
                             <template x-if="!Boolean(line.is_carton_only) && Number(line.units_per_carton) > 1">
                                 <span>
                                     •
-                                    <span x-text="formatMoney(line.small_unit_price)"></span> ر.ي/<span x-text="line.small_unit_name"></span>
+                                    <span x-text="formatMoney(line.small_unit_price)"></span> ر.س/<span x-text="line.small_unit_name"></span>
                                 </span>
                             </template>
                             <span x-show="Boolean(line.is_carton_only) || Number(line.units_per_carton) === 1" class="text-primary dark:text-dark-success-text font-bold"> • <span x-text="line.large_unit_name"></span> فقط</span>
@@ -447,12 +447,12 @@
             <div class="text-xs font-extrabold">
                 <span x-show="isMatched">✓ مطابق للفاتورة الورقية</span>
                 <span x-show="!isMatched">
-                    يوجد فارق بمقدار <span class="tabular-nums" x-text="formatMoney(absDifference)"></span> ر.ي — سيتم تسجيل ملاحظة للمراجعة
+                    يوجد فارق بمقدار <span class="tabular-nums" x-text="formatMoney(absDifference)"></span> ر.س — سيتم تسجيل ملاحظة للمراجعة
                 </span>
             </div>
             <div class="text-[11px] font-semibold tabular-nums">
-                مجموع الأصناف المحسوب: <span x-text="formatMoney(itemsTotal)"></span> ر.ي •
-                إجمالي الورقية: <span x-text="formatMoney(paperTotalNumber)"></span> ر.ي
+                مجموع الأصناف المحسوب: <span x-text="formatMoney(itemsTotal)"></span> ر.س •
+                إجمالي الورقية: <span x-text="formatMoney(paperTotalNumber)"></span> ر.س
             </div>
         </section>
     </main>
@@ -529,13 +529,13 @@
                     <div>
                         <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">إجمالي الورقية:</span>
                         <div class="font-extrabold text-light-on-surface dark:text-dark-on-surface mt-0.5">
-                            <span x-text="formatMoney(custody.paper_invoice_total)"></span> ر.ي
+                            <span x-text="formatMoney(custody.paper_invoice_total)"></span> ر.س
                         </div>
                     </div>
                     <div>
                         <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">إجمالي الأصناف:</span>
                         <div class="font-extrabold text-light-on-surface dark:text-dark-on-surface mt-0.5">
-                            <span x-text="formatMoney(custody.calculated_total)"></span> ر.ي
+                            <span x-text="formatMoney(custody.calculated_total)"></span> ر.س
                         </div>
                     </div>
                 </div>
@@ -548,7 +548,7 @@
                             <div class="flex items-center gap-2 shrink-0 tabular-nums">
                                 <span class="px-2 py-0.5 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high font-bold text-[11px]" x-text="formatCustodyItemUnits(item)"></span>
                                 <span class="font-extrabold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                                    <span x-text="formatMoney(item.line_total)"></span> ر.ي
+                                    <span x-text="formatMoney(item.line_total)"></span> ر.س
                                 </span>
                             </div>
                         </div>
@@ -574,11 +574,11 @@
             >
                 <div class="text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     مجموع الأصناف:
-                    <strong class="text-light-on-surface dark:text-dark-on-surface font-extrabold" x-text="formatMoney(itemsTotal) + ' ر.ي'">0 ر.ي</strong>
+                    <strong class="text-light-on-surface dark:text-dark-on-surface font-extrabold" x-text="formatMoney(itemsTotal) + ' ر.س'">0 ر.س</strong>
                 </div>
                 <div class="text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     الفاتورة الورقية:
-                    <strong class="text-light-on-surface dark:text-dark-on-surface font-extrabold" x-text="formatMoney(paperTotalNumber) + ' ر.ي'">0 ر.ي</strong>
+                    <strong class="text-light-on-surface dark:text-dark-on-surface font-extrabold" x-text="formatMoney(paperTotalNumber) + ' ر.س'">0 ر.س</strong>
                 </div>
             </button>
 
@@ -603,7 +603,7 @@
                     class="inline-flex items-center px-3 py-1.5 rounded-xl bg-light-warning-bg dark:bg-dark-warning-bg border border-warning text-light-warning-text dark:text-dark-warning-text text-xs font-extrabold"
                     :class="qtyFilter === 'entered' ? 'ring-2 ring-amber-500/40' : ''"
                 >
-                    فارق: <span class="mx-1" dir="ltr" x-text="formatMoney(absDifference)"></span> ر.ي
+                    فارق: <span class="mx-1" dir="ltr" x-text="formatMoney(absDifference)"></span> ر.س
                 </span>
             </button>
         </div>

@@ -54,8 +54,8 @@ class DistributorPhase3ApiTest extends TestCase
                     'apply_clearance' => false,
                 ],
             ],
-            'paid_amount' => 13100,
-            'currency_code' => 'YER',
+            'paid_amount' => 25,
+            'currency_code' => 'SAR',
             'device_created_at' => now()->toIso8601String(),
         ]);
 
@@ -64,17 +64,17 @@ class DistributorPhase3ApiTest extends TestCase
             ->assertJsonPath('data.client_uuid', $clientUuid)
             ->assertJsonPath('data.payment_type', 'cash')
             ->assertJsonPath('data.payment_status', 'paid')
-            ->assertJsonPath('data.subtotal_base', '13100.00')
+            ->assertJsonPath('data.subtotal_base', '25.00')
             ->assertJsonPath('data.discount_total_base', '0.00')
-            ->assertJsonPath('data.grand_total_base', '13100.00')
-            ->assertJsonPath('data.paid_amount_base', '13100.00')
+            ->assertJsonPath('data.grand_total_base', '25.00')
+            ->assertJsonPath('data.paid_amount_base', '25.00')
             ->assertJsonPath('data.remaining_credit_base', '0.00')
             ->assertJsonPath('data.remaining_amount', '0.00')
             ->assertJsonPath('data.items.0.unit_type', 'mixed')
             ->assertJsonPath('data.items.0.cartons_qty', 2)
             ->assertJsonPath('data.items.0.small_units_qty', 3)
             ->assertJsonPath('data.items.0.base_units_qty', 27)
-            ->assertJsonPath('data.items.0.line_total', '13100.00')
+            ->assertJsonPath('data.items.0.line_total', '25.00')
             ->assertJsonCount(1, 'data.payments');
 
         $invoiceId = (int) $response->json('data.id');
@@ -98,28 +98,28 @@ class DistributorPhase3ApiTest extends TestCase
             'balance_after' => 78,
         ]);
 
-        // Customer Ledger: Debit 13,100.00 (balance_after 13,100.00) + Credit 13,100.00 (balance_after 0.00)
+        // Customer Ledger: Debit 25.00 SAR (balance_after 25.00) + Credit 25.00 SAR (balance_after 0.00)
         $this->assertDatabaseHas('customer_ledger_entries', [
             'customer_id' => $customer->id,
             'entry_type' => 'invoice',
             'reference_id' => $invoiceId,
-            'debit' => '13100.00',
+            'debit' => '25.00',
             'credit' => '0.00',
-            'balance_after' => '13100.00',
+            'balance_after' => '25.00',
         ]);
         $this->assertDatabaseHas('customer_ledger_entries', [
             'customer_id' => $customer->id,
             'entry_type' => 'payment',
             'reference_id' => $paymentId,
             'debit' => '0.00',
-            'credit' => '13100.00',
+            'credit' => '25.00',
             'balance_after' => '0.00',
         ]);
 
-        // Net customer balance remains 0.00; cycle expected_cash incremented by 13,100.00
+        // Net customer balance remains 0.00; cycle expected_cash incremented by 25.00 SAR
         $this->assertSame('0.00', $customer->fresh()->current_balance);
         $this->assertSame(
-            number_format($initialExpectedCash + 13100.00, 2, '.', ''),
+            number_format($initialExpectedCash + 25.00, 2, '.', ''),
             $cycle->fresh()->expected_cash
         );
     }
@@ -133,31 +133,31 @@ class DistributorPhase3ApiTest extends TestCase
 
         // بقالة الخير starts with 0.00 balance
         $customer = Customer::query()->where('name', 'بقالة الخير')->firstOrFail();
-        // عصير راني: carton = 4200.00, small = 400.00, units_per_carton = 12, stock = 134
+        // عصير راني: carton = 8.00 SAR, small = 0.75 SAR, units_per_carton = 12, stock = 134
         $rani = Product::query()->where('sku', 'JWS-JUC-001')->firstOrFail();
 
-        // 1. Partial invoice: 2 cartons (8,400) + 2 small (800) = 9,200.00; paid 3,200.00 -> remaining 6,000.00
+        // 1. Partial invoice: 2 cartons (16.00) + 2 small (1.50) = 17.50 SAR; paid 6.50 SAR -> remaining 11.00 SAR
         $partialResponse = $this->withToken($token)->postJson('/api/v1/distributor/invoices', [
             'client_uuid' => (string) Str::uuid(),
             'customer_id' => $customer->id,
             'items' => [
                 ['product_id' => $rani->id, 'cartons_qty' => 2, 'small_units_qty' => 2],
             ],
-            'paid_amount' => 3200,
-            'currency_code' => 'YER',
+            'paid_amount' => 6.5,
+            'currency_code' => 'SAR',
         ]);
 
         $partialResponse->assertStatus(201)
             ->assertJsonPath('data.payment_type', 'partial')
             ->assertJsonPath('data.payment_status', 'partial')
-            ->assertJsonPath('data.grand_total_base', '9200.00')
-            ->assertJsonPath('data.paid_amount_base', '3200.00')
-            ->assertJsonPath('data.remaining_credit_base', '6000.00')
-            ->assertJsonPath('data.remaining_amount', '6000.00');
+            ->assertJsonPath('data.grand_total_base', '17.50')
+            ->assertJsonPath('data.paid_amount_base', '6.50')
+            ->assertJsonPath('data.remaining_credit_base', '11.00')
+            ->assertJsonPath('data.remaining_amount', '11.00');
 
-        $this->assertSame('6000.00', $customer->fresh()->current_balance);
+        $this->assertSame('11.00', $customer->fresh()->current_balance);
 
-        // 2. Full credit invoice: 1 carton = 4,200.00; paid 0 -> remaining 4,200.00, customer balance = 10,200.00
+        // 2. Full credit invoice: 1 carton = 8.00 SAR; paid 0 -> remaining 8.00 SAR, customer balance = 19.00 SAR
         $creditResponse = $this->withToken($token)->postJson('/api/v1/distributor/invoices', [
             'client_uuid' => (string) Str::uuid(),
             'customer_id' => $customer->id,
@@ -170,12 +170,12 @@ class DistributorPhase3ApiTest extends TestCase
         $creditResponse->assertStatus(201)
             ->assertJsonPath('data.payment_type', 'credit')
             ->assertJsonPath('data.payment_status', 'credit')
-            ->assertJsonPath('data.grand_total_base', '4200.00')
+            ->assertJsonPath('data.grand_total_base', '8.00')
             ->assertJsonPath('data.paid_amount_base', '0.00')
-            ->assertJsonPath('data.remaining_credit_base', '4200.00')
+            ->assertJsonPath('data.remaining_credit_base', '8.00')
             ->assertJsonCount(0, 'data.payments');
 
-        $this->assertSame('10200.00', $customer->fresh()->current_balance);
+        $this->assertSame('19.00', $customer->fresh()->current_balance);
 
         // 3. Overpayment at invoice creation is rejected with 422
         $this->withToken($token)->postJson('/api/v1/distributor/invoices', [
@@ -184,11 +184,11 @@ class DistributorPhase3ApiTest extends TestCase
             'items' => [
                 ['product_id' => $rani->id, 'cartons_qty' => 1],
             ],
-            'paid_amount' => 5000,
+            'paid_amount' => 10,
         ])->assertStatus(422)
             ->assertJsonPath('success', false);
 
-        $this->assertSame('10200.00', $customer->fresh()->current_balance);
+        $this->assertSame('19.00', $customer->fresh()->current_balance);
     }
 
     public function test_clearance_discount_applies_strictly_to_cartons_and_rejects_missing_or_small_only_clearance(): void
@@ -199,7 +199,7 @@ class DistributorPhase3ApiTest extends TestCase
         $token = $distributor->createToken('phase3-clearance')->plainTextToken;
         $customer = Customer::query()->where('name', 'بقالة الخير')->firstOrFail();
 
-        // Ulker has active seeded clearance: clearance_carton_price = 3,500.00 (standard 5,800.00), small_unit_price = 500.00
+        // Ulker has active seeded clearance: clearance_carton_price = 7.00 SAR (standard 11.00), small_unit_price = 1.00 SAR
         $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail();
         $rani = Product::query()->where('sku', 'JWS-JUC-001')->firstOrFail(); // NO clearance discount
 
@@ -207,8 +207,8 @@ class DistributorPhase3ApiTest extends TestCase
         $discount = ClearanceDiscount::query()->where('product_id', $ulker->id)->firstOrFail();
         $discount->update(['max_base_units' => 36, 'used_base_units' => 0]);
 
-        // 1. Valid mixed-unit clearance: 2 cartons @ 3,500 (7,000) + 3 small units @ 500 (1,500) = 8,500.00
-        // Standard subtotal = (2 * 5,800) + (3 * 500) = 13,100.00; Discount = 2 * (5,800 - 3,500) = 4,600.00
+        // 1. Valid mixed-unit clearance: 2 cartons @ 7.00 (14.00) + 3 small units @ 1.00 (3.00) = 17.00 SAR
+        // Standard subtotal = (2 * 11.00) + (3 * 1.00) = 25.00 SAR; Discount = 2 * (11.00 - 7.00) = 8.00 SAR
         $res = $this->withToken($token)->postJson('/api/v1/distributor/invoices', [
             'client_uuid' => (string) Str::uuid(),
             'customer_id' => $customer->id,
@@ -220,19 +220,19 @@ class DistributorPhase3ApiTest extends TestCase
                     'apply_clearance' => true,
                 ],
             ],
-            'paid_amount' => 8500,
+            'paid_amount' => 17,
         ]);
 
         $res->assertStatus(201)
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.subtotal_base', '13100.00')
-            ->assertJsonPath('data.discount_total_base', '4600.00')
-            ->assertJsonPath('data.grand_total_base', '8500.00')
-            ->assertJsonPath('data.items.0.carton_price_snapshot', '3500.00')
-            ->assertJsonPath('data.items.0.small_unit_price_snapshot', '500.00')
+            ->assertJsonPath('data.subtotal_base', '25.00')
+            ->assertJsonPath('data.discount_total_base', '8.00')
+            ->assertJsonPath('data.grand_total_base', '17.00')
+            ->assertJsonPath('data.items.0.carton_price_snapshot', '7.00')
+            ->assertJsonPath('data.items.0.small_unit_price_snapshot', '1.00')
             ->assertJsonPath('data.items.0.clearance_discount_applied', true)
-            ->assertJsonPath('data.items.0.discount_amount', '4600.00')
-            ->assertJsonPath('data.items.0.line_total', '8500.00');
+            ->assertJsonPath('data.items.0.discount_amount', '8.00')
+            ->assertJsonPath('data.items.0.line_total', '17.00');
 
         // Only carton base units (2 * 12 = 24) consume clearance quota, NOT small units
         $this->assertSame(24, (int) $discount->fresh()->used_base_units);
@@ -329,7 +329,7 @@ class DistributorPhase3ApiTest extends TestCase
             'items' => [
                 ['product_id' => $ulker->id, 'cartons_qty' => 1, 'small_units_qty' => 2],
             ],
-            'paid_amount' => 2000,
+            'paid_amount' => 5,
         ];
 
         $first = $this->withToken($token)->postJson('/api/v1/distributor/invoices', $payload);
@@ -469,58 +469,58 @@ class DistributorPhase3ApiTest extends TestCase
         $distributor = User::query()->where('phone', '967770000002')->firstOrFail();
         $token = $distributor->createToken('phase3-payments')->plainTextToken;
 
-        // بقالة الريان starts with current_balance = 54,500.00 YER
-        // Seeded rates: SAR = 530.0000 YER, USD = 2000.0000 YER
+        // بقالة الريان starts with current_balance = 103.00 SAR
+        // Seeded rates (relative to SAR base): YER = 530.0000 units/SAR, USD = 3.7500 SAR/USD
         $customer = Customer::query()->where('name', 'بقالة الريان')->firstOrFail();
-        $this->assertSame('54500.00', $customer->current_balance);
+        $this->assertSame('103.00', $customer->current_balance);
 
-        // 1. SAR Payment (50 SAR * 530.0000 = 26,500.00 YER) with outdated client_exchange_rate (520.0000)
-        $sarPaymentUuid = (string) Str::uuid();
-        $sarResponse = $this->withToken($token)->postJson('/api/v1/distributor/payments', [
-            'client_uuid' => $sarPaymentUuid,
+        // 1. YER Payment (10,600 YER / 530.0000 = 20.00 SAR) with outdated client_exchange_rate (520.0000)
+        $yerPaymentUuid = (string) Str::uuid();
+        $yerResponse = $this->withToken($token)->postJson('/api/v1/distributor/payments', [
+            'client_uuid' => $yerPaymentUuid,
             'customer_id' => $customer->id,
-            'amount' => 50,
-            'currency_code' => 'SAR',
+            'amount' => 10600,
+            'currency_code' => 'YER',
             'client_exchange_rate' => 520,
-            'note' => 'تحصيل بالريال السعودي',
+            'note' => 'تحصيل بالريال اليمني',
         ]);
 
-        $sarResponse->assertStatus(201)
+        $yerResponse->assertStatus(201)
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.currency_code', 'SAR')
+            ->assertJsonPath('data.currency_code', 'YER')
             ->assertJsonPath('data.exchange_rate', '530.0000')
-            ->assertJsonPath('data.amount_original', '50.00')
-            ->assertJsonPath('data.amount_base', '26500.00')
-            ->assertJsonPath('data.base_amount', '26500.00');
+            ->assertJsonPath('data.amount_original', '10600.00')
+            ->assertJsonPath('data.amount_base', '20.00')
+            ->assertJsonPath('data.base_amount', '20.00');
 
-        $sarPaymentId = (int) $sarResponse->json('data.id');
+        $yerPaymentId = (int) $yerResponse->json('data.id');
 
-        // Balance reduced from 54,500.00 by authoritative server 26,500.00 -> 28,000.00
-        $this->assertSame('28000.00', $customer->fresh()->current_balance);
+        // Balance reduced from 103.00 by authoritative server 20.00 -> 83.00 SAR
+        $this->assertSame('83.00', $customer->fresh()->current_balance);
 
         // AuditLog recorded for exchange_rate_mismatch
         $rateAudit = AuditLog::query()
             ->where('action', 'exchange_rate_mismatch')
             ->where('entity_type', 'Payment')
-            ->where('entity_id', $sarPaymentId)
+            ->where('entity_id', $yerPaymentId)
             ->first();
         $this->assertNotNull($rateAudit);
         $this->assertTrue($rateAudit->is_red_flag);
         $this->assertSame('520.0000', $rateAudit->old_values['client_exchange_rate']);
         $this->assertSame('530.0000', $rateAudit->new_values['server_exchange_rate']);
 
-        // 2. Idempotent replay of SAR payment returns 200 OK without double-deducting balance
+        // 2. Idempotent replay of YER payment returns 200 OK without double-deducting balance
         $this->withToken($token)->postJson('/api/v1/distributor/payments', [
-            'client_uuid' => $sarPaymentUuid,
+            'client_uuid' => $yerPaymentUuid,
             'customer_id' => $customer->id,
-            'amount' => 50,
-            'currency_code' => 'SAR',
+            'amount' => 10600,
+            'currency_code' => 'YER',
         ])->assertOk()
-            ->assertJsonPath('data.id', $sarPaymentId);
+            ->assertJsonPath('data.id', $yerPaymentId);
 
-        $this->assertSame('28000.00', $customer->fresh()->current_balance);
+        $this->assertSame('83.00', $customer->fresh()->current_balance);
 
-        // 3. USD Payment (10 USD * 2000.0000 = 20,000.00 YER) -> balance 28,000.00 - 20,000.00 = 8,000.00
+        // 3. USD Payment (10 USD * 3.7500 = 37.50 SAR) -> balance 83.00 - 37.50 = 45.50
         $usdResponse = $this->withToken($token)->postJson('/api/v1/distributor/payments', [
             'client_uuid' => (string) Str::uuid(),
             'customer_id' => $customer->id,
@@ -531,10 +531,10 @@ class DistributorPhase3ApiTest extends TestCase
 
         $usdResponse->assertStatus(201)
             ->assertJsonPath('data.currency_code', 'USD')
-            ->assertJsonPath('data.exchange_rate', '2000.0000')
-            ->assertJsonPath('data.amount_base', '20000.00');
+            ->assertJsonPath('data.exchange_rate', '3.7500')
+            ->assertJsonPath('data.amount_base', '37.50');
 
-        $this->assertSame('8000.00', $customer->fresh()->current_balance);
+        $this->assertSame('45.50', $customer->fresh()->current_balance);
 
         // 4. GET /payments lists customer payments
         $this->withToken($token)
@@ -596,10 +596,10 @@ class DistributorPhase3ApiTest extends TestCase
             'is_active' => true,
         ]);
 
-        $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail(); // carton = 5,800, small = 500
-        $rani = Product::query()->where('sku', 'JWS-JUC-001')->firstOrFail();  // carton = 4,200, small = 400
+        $ulker = Product::query()->where('sku', 'JWS-BSC-001')->firstOrFail(); // carton = 11.00, small = 1.00
+        $rani = Product::query()->where('sku', 'JWS-JUC-001')->firstOrFail();  // carton = 8.00, small = 0.75
 
-        // Tx 1: Credit Invoice for 1 carton Ulker (5,800.00) -> Debit 5,800.00, Balance = 5,800.00
+        // Tx 1: Credit Invoice for 1 carton Ulker (11.00) -> Debit 11.00, Balance = 11.00
         $inv1 = $this->withToken($token)->postJson('/api/v1/distributor/invoices', [
             'client_uuid' => (string) Str::uuid(),
             'customer_id' => $customer->id,
@@ -608,24 +608,24 @@ class DistributorPhase3ApiTest extends TestCase
         ])->assertStatus(201);
         $inv1Number = $inv1->json('data.invoice_number');
 
-        // Tx 2: Partial Invoice for 1 carton Rani (4,200.00) with 1,200.00 immediate cash
-        // -> Entry 2 (Debit 4,200.00, Balance = 10,000.00)
-        // -> Entry 3 (Credit 1,200.00, Balance = 8,800.00)
+        // Tx 2: Partial Invoice for 1 carton Rani (8.00) with 3.00 immediate cash
+        // -> Entry 2 (Debit 8.00, Balance = 19.00)
+        // -> Entry 3 (Credit 3.00, Balance = 16.00)
         $inv2 = $this->withToken($token)->postJson('/api/v1/distributor/invoices', [
             'client_uuid' => (string) Str::uuid(),
             'customer_id' => $customer->id,
             'items' => [['product_id' => $rani->id, 'cartons_qty' => 1]],
-            'paid_amount' => 1200,
+            'paid_amount' => 3,
         ])->assertStatus(201);
         $inv2Number = $inv2->json('data.invoice_number');
         $inv2ReceiptNumber = $inv2->json('data.payments.0.receipt_number');
 
-        // Tx 3: Standalone Payment of 3,800.00 YER -> Entry 4 (Credit 3,800.00, Balance = 5,000.00)
+        // Tx 3: Standalone Payment of 6.00 SAR -> Entry 4 (Credit 6.00, Balance = 10.00)
         $pay3 = $this->withToken($token)->postJson('/api/v1/distributor/payments', [
             'client_uuid' => (string) Str::uuid(),
             'customer_id' => $customer->id,
-            'amount' => 3800,
-            'currency_code' => 'YER',
+            'amount' => 6,
+            'currency_code' => 'SAR',
         ])->assertStatus(201);
         $pay3ReceiptNumber = $pay3->json('data.receipt_number');
 
@@ -638,41 +638,41 @@ class DistributorPhase3ApiTest extends TestCase
             ->assertJsonPath('data.customer.phone_local', '779123456')
             ->assertJsonPath('data.customer.address', 'شارع الأربعين، بجانب البريد')
             ->assertJsonPath('data.customer.region', 'المكلا')
-            ->assertJsonPath('data.customer.current_balance', '5000.00')
-            ->assertJsonPath('data.summary.total_debit', '10000.00')
-            ->assertJsonPath('data.summary.total_credit', '5000.00')
-            ->assertJsonPath('data.summary.current_balance', '5000.00')
+            ->assertJsonPath('data.customer.current_balance', '10.00')
+            ->assertJsonPath('data.summary.total_debit', '19.00')
+            ->assertJsonPath('data.summary.total_credit', '9.00')
+            ->assertJsonPath('data.summary.current_balance', '10.00')
             ->assertJsonCount(4, 'data.entries')
             // Entry 1
             ->assertJsonPath('data.entries.0.type_label', 'فاتورة بيع')
             ->assertJsonPath('data.entries.0.reference_number', $inv1Number)
-            ->assertJsonPath('data.entries.0.debit', '5800.00')
+            ->assertJsonPath('data.entries.0.debit', '11.00')
             ->assertJsonPath('data.entries.0.credit', '0.00')
-            ->assertJsonPath('data.entries.0.running_balance', '5800.00')
+            ->assertJsonPath('data.entries.0.running_balance', '11.00')
             // Entry 2
             ->assertJsonPath('data.entries.1.type_label', 'فاتورة بيع')
             ->assertJsonPath('data.entries.1.reference_number', $inv2Number)
-            ->assertJsonPath('data.entries.1.debit', '4200.00')
+            ->assertJsonPath('data.entries.1.debit', '8.00')
             ->assertJsonPath('data.entries.1.credit', '0.00')
-            ->assertJsonPath('data.entries.1.running_balance', '10000.00')
+            ->assertJsonPath('data.entries.1.running_balance', '19.00')
             // Entry 3
             ->assertJsonPath('data.entries.2.type_label', 'سند قبض')
             ->assertJsonPath('data.entries.2.reference_number', $inv2ReceiptNumber)
             ->assertJsonPath('data.entries.2.debit', '0.00')
-            ->assertJsonPath('data.entries.2.credit', '1200.00')
-            ->assertJsonPath('data.entries.2.running_balance', '8800.00')
+            ->assertJsonPath('data.entries.2.credit', '3.00')
+            ->assertJsonPath('data.entries.2.running_balance', '16.00')
             // Entry 4
             ->assertJsonPath('data.entries.3.type_label', 'سند قبض')
             ->assertJsonPath('data.entries.3.reference_number', $pay3ReceiptNumber)
             ->assertJsonPath('data.entries.3.debit', '0.00')
-            ->assertJsonPath('data.entries.3.credit', '3800.00')
-            ->assertJsonPath('data.entries.3.running_balance', '5000.00');
+            ->assertJsonPath('data.entries.3.credit', '6.00')
+            ->assertJsonPath('data.entries.3.running_balance', '10.00');
 
         // Type filter on statement (only payments)
         $this->withToken($token)
             ->getJson("/api/v1/distributor/customers/{$customer->id}/statement?type=payment")
             ->assertOk()
             ->assertJsonCount(2, 'data.entries')
-            ->assertJsonPath('data.summary.total_credit', '5000.00');
+            ->assertJsonPath('data.summary.total_credit', '9.00');
     }
 }

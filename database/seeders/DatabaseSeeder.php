@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Category;
 use App\Models\ClearanceDiscount;
 use App\Models\Currency;
+use App\Models\CurrencyRateHistory;
 use App\Models\Custody;
 use App\Models\CustodyItem;
 use App\Models\Customer;
@@ -93,22 +94,24 @@ class DatabaseSeeder extends Seeder
                 $regions['الشحر']->id,
             ]);
 
-            // 3. Currencies (YER base = 1.0000, SAR = 530.0000, USD = 2000.0000)
+            // 3. Currencies (SAR base = 1.0000, YER = 530.0000 units/SAR, USD = 3.7500 SAR/USD)
             $currenciesData = [
-                [
-                    'code' => 'YER',
-                    'name_ar' => 'ريال يمني',
-                    'symbol' => 'ر.ي',
-                    'is_base' => true,
-                    'exchange_rate' => '1.0000',
-                    'is_active' => true,
-                ],
                 [
                     'code' => 'SAR',
                     'name_ar' => 'ريال سعودي',
                     'symbol' => 'ر.س',
+                    'is_base' => true,
+                    'exchange_rate' => '1.0000',
+                    'rate_mode' => 'base',
+                    'is_active' => true,
+                ],
+                [
+                    'code' => 'YER',
+                    'name_ar' => 'ريال يمني',
+                    'symbol' => 'ر.ي',
                     'is_base' => false,
                     'exchange_rate' => '530.0000',
+                    'rate_mode' => 'units_per_sar',
                     'is_active' => true,
                 ],
                 [
@@ -116,24 +119,29 @@ class DatabaseSeeder extends Seeder
                     'name_ar' => 'دولار أمريكي',
                     'symbol' => '$',
                     'is_base' => false,
-                    'exchange_rate' => '2000.0000',
+                    'exchange_rate' => '3.7500',
+                    'rate_mode' => 'sar_per_unit',
                     'is_active' => true,
                 ],
             ];
 
             foreach ($currenciesData as $currencyItem) {
-                Currency::query()->updateOrCreate(
+                $currency = Currency::query()->updateOrCreate(
                     ['code' => $currencyItem['code']],
                     array_merge($currencyItem, [
                         'updated_by' => $admin->id,
                         'updated_at' => $now,
                     ])
                 );
+
+                if (CurrencyRateHistory::query()->where('currency_code', $currency->code)->doesntExist()) {
+                    CurrencyRateHistory::recordRateChange($currency, $admin->id, $now->copy()->subDays(30));
+                }
             }
 
             if (ExchangeRateLog::query()->count() === 0) {
                 ExchangeRateLog::query()->create([
-                    'currency_code' => 'SAR',
+                    'currency_code' => 'YER',
                     'old_rate' => '525.0000',
                     'new_rate' => '530.0000',
                     'changed_by' => $admin->id,
@@ -142,8 +150,8 @@ class DatabaseSeeder extends Seeder
 
                 ExchangeRateLog::query()->create([
                     'currency_code' => 'USD',
-                    'old_rate' => '1990.0000',
-                    'new_rate' => '2000.0000',
+                    'old_rate' => '3.7000',
+                    'new_rate' => '3.7500',
                     'changed_by' => $admin->id,
                     'created_at' => $now,
                 ]);
@@ -157,7 +165,7 @@ class DatabaseSeeder extends Seeder
                 ],
                 [
                     'opened_at' => $now->copy()->subDays(4),
-                    'expected_cash' => '85000.00',
+                    'expected_cash' => '160.00',
                     'received_cash' => '0.00',
                     'cash_variance' => '0.00',
                     'notes' => 'دورة تحصيل وتوزيع نشطة — خط المكلا وفوه والشحر',
@@ -187,8 +195,8 @@ class DatabaseSeeder extends Seeder
                     'small_unit_name' => 'باكت',
                     'large_unit_name' => 'كرتون',
                     'units_per_carton' => 12,
-                    'small_unit_price' => '500.00',
-                    'carton_price' => '5800.00',
+                    'small_unit_price' => '1.00',
+                    'carton_price' => '11.00',
                     'stock_base_units' => 105, // 8 cartons + 9 packets
                 ],
                 'rani' => [
@@ -198,8 +206,8 @@ class DatabaseSeeder extends Seeder
                     'small_unit_name' => 'باكت',
                     'large_unit_name' => 'كرتون',
                     'units_per_carton' => 12,
-                    'small_unit_price' => '400.00',
-                    'carton_price' => '4200.00',
+                    'small_unit_price' => '0.75',
+                    'carton_price' => '8.00',
                     'stock_base_units' => 134, // 11 cartons + 2 packets
                 ],
                 'galaxy' => [
@@ -209,8 +217,8 @@ class DatabaseSeeder extends Seeder
                     'small_unit_name' => 'باكت',
                     'large_unit_name' => 'كرتون',
                     'units_per_carton' => 12,
-                    'small_unit_price' => '550.00',
-                    'carton_price' => '6000.00',
+                    'small_unit_price' => '1.10',
+                    'carton_price' => '12.00',
                     'stock_base_units' => 64, // 5 cartons + 4 packets
                 ],
                 'tiffany' => [
@@ -220,8 +228,8 @@ class DatabaseSeeder extends Seeder
                     'small_unit_name' => 'باكت',
                     'large_unit_name' => 'كرتون',
                     'units_per_carton' => 12,
-                    'small_unit_price' => '350.00',
-                    'carton_price' => '4000.00',
+                    'small_unit_price' => '0.70',
+                    'carton_price' => '7.50',
                     'stock_base_units' => 25, // 2 cartons + 1 packet
                 ],
             ];
@@ -250,7 +258,7 @@ class DatabaseSeeder extends Seeder
                 );
             }
 
-            // 6. Active Clearance Discount on بسكويت أولكر (3,500 YER, max 12 base units = 1 carton)
+            // 6. Active Clearance Discount on بسكويت أولكر (7.00 SAR, max 12 base units = 1 carton)
             ClearanceDiscount::query()->firstOrCreate(
                 [
                     'product_id' => $products['ulker']->id,
@@ -258,7 +266,7 @@ class DatabaseSeeder extends Seeder
                     'is_active' => true,
                 ],
                 [
-                    'clearance_carton_price' => '3500.00',
+                    'clearance_carton_price' => '7.00',
                     'max_base_units' => 12,
                     'used_base_units' => 0,
                     'starts_at' => $now->copy()->subDay(),
@@ -267,7 +275,7 @@ class DatabaseSeeder extends Seeder
                 ]
             );
 
-            // 7. Sample Custody (#4821 — 58,000 YER)
+            // 7. Sample Custody (#4821 — 110.00 SAR)
             $custodyUuid = '11111111-1111-4111-8111-111111111101';
             if (! Custody::query()->where('client_uuid', $custodyUuid)->exists()) {
                 $custody = Custody::query()->create([
@@ -275,8 +283,8 @@ class DatabaseSeeder extends Seeder
                     'distributor_id' => $distributor->id,
                     'settlement_cycle_id' => $cycle->id,
                     'paper_invoice_number' => '4821',
-                    'paper_invoice_total' => '58000.00',
-                    'calculated_total' => '58000.00',
+                    'paper_invoice_total' => '110.00',
+                    'calculated_total' => '110.00',
                     'is_matched' => true,
                     'paper_photo_path' => 'custodies/2026/12/invoice-4821.jpg',
                     'is_locked' => true,
@@ -285,9 +293,9 @@ class DatabaseSeeder extends Seeder
                 ]);
 
                 $custodyLines = [
-                    ['product' => $products['ulker'], 'cartons' => 5, 'price' => '5800.00', 'total' => '29000.00'],
-                    ['product' => $products['rani'], 'cartons' => 5, 'price' => '4200.00', 'total' => '21000.00'],
-                    ['product' => $products['tiffany'], 'cartons' => 2, 'price' => '4000.00', 'total' => '8000.00'],
+                    ['product' => $products['ulker'], 'cartons' => 5, 'price' => '11.00', 'total' => '55.00'],
+                    ['product' => $products['rani'], 'cartons' => 5, 'price' => '8.00', 'total' => '40.00'],
+                    ['product' => $products['tiffany'], 'cartons' => 2, 'price' => '7.50', 'total' => '15.00'],
                 ];
 
                 foreach ($custodyLines as $line) {
@@ -327,8 +335,8 @@ class DatabaseSeeder extends Seeder
                     'phone' => '967771234567',
                     'region' => 'المكلا',
                     'address' => 'شارع الستين، بجانب مسجد الشهداء',
-                    'credit_limit' => '100000.00',
-                    'current_balance' => '15000.00',
+                    'credit_limit' => '500.00',
+                    'current_balance' => '30.00',
                     'days_ago' => 0,
                 ],
                 [
@@ -337,8 +345,8 @@ class DatabaseSeeder extends Seeder
                     'phone' => '967772345678',
                     'region' => 'فوه',
                     'address' => 'حي المساكن، مقابل مكتب البريد',
-                    'credit_limit' => '150000.00',
-                    'current_balance' => '42500.00',
+                    'credit_limit' => '500.00',
+                    'current_balance' => '80.00',
                     'days_ago' => 0,
                 ],
                 [
@@ -347,7 +355,7 @@ class DatabaseSeeder extends Seeder
                     'phone' => '967773456789',
                     'region' => 'الشحر',
                     'address' => 'السوق العام، بجوار فرزة الشحر',
-                    'credit_limit' => '80000.00',
+                    'credit_limit' => '300.00',
                     'current_balance' => '0.00',
                     'days_ago' => 1,
                 ],
@@ -357,8 +365,8 @@ class DatabaseSeeder extends Seeder
                     'phone' => '967774567890',
                     'region' => 'المكلا',
                     'address' => 'الديس، خلف مدرسة الملاحي',
-                    'credit_limit' => '120000.00',
-                    'current_balance' => '28000.00',
+                    'credit_limit' => '400.00',
+                    'current_balance' => '52.00',
                     'days_ago' => 2,
                 ],
                 [
@@ -367,7 +375,7 @@ class DatabaseSeeder extends Seeder
                     'phone' => '967775678901',
                     'region' => 'فوه',
                     'address' => 'إنشاءات فوه، الخط البحري',
-                    'credit_limit' => '80000.00',
+                    'credit_limit' => '300.00',
                     'current_balance' => '0.00',
                     'days_ago' => 3,
                 ],
@@ -377,8 +385,8 @@ class DatabaseSeeder extends Seeder
                     'phone' => '967776789012',
                     'region' => 'المكلا',
                     'address' => 'روكب، الشارع الرئيسي',
-                    'credit_limit' => '150000.00',
-                    'current_balance' => '54500.00',
+                    'credit_limit' => '500.00',
+                    'current_balance' => '103.00',
                     'days_ago' => 4,
                 ],
             ];
@@ -416,12 +424,12 @@ class DatabaseSeeder extends Seeder
                     'settlement_cycle_id' => $cycle->id,
                     'entry_type' => 'opening_balance',
                     'reference_id' => null,
-                    'currency_code' => 'YER',
+                    'currency_code' => 'SAR',
                     'exchange_rate' => '1.0000',
-                    'amount_original' => '5000.00',
-                    'debit' => '5000.00',
+                    'amount_original' => '10.00',
+                    'debit' => '10.00',
                     'credit' => '0.00',
-                    'balance_after' => '5000.00',
+                    'balance_after' => '10.00',
                     'note' => 'رصيد افتتاحي',
                     'device_created_at' => $now->copy()->subDays(5),
                     'created_at' => $now->copy()->subDays(5),
@@ -434,15 +442,18 @@ class DatabaseSeeder extends Seeder
                     'customer_id' => $amal->id,
                     'settlement_cycle_id' => $cycle->id,
                     'payment_type' => 'partial',
-                    'currency_code' => 'YER',
+                    'currency_code' => 'SAR',
+                    'payment_currency_code' => 'SAR',
                     'exchange_rate' => '1.0000',
-                    'subtotal_base' => '15000.00',
+                    'exchange_rate_used' => '1.0000',
+                    'subtotal_base' => '28.00',
                     'discount_total_base' => '0.00',
-                    'grand_total_original' => '15000.00',
-                    'grand_total_base' => '15000.00',
-                    'paid_amount_original' => '5000.00',
-                    'paid_amount_base' => '5000.00',
-                    'remaining_credit_base' => '10000.00',
+                    'grand_total_original' => '28.00',
+                    'grand_total_base' => '28.00',
+                    'paid_amount_original' => '8.00',
+                    'rounding_diff_yer' => '0.00',
+                    'paid_amount_base' => '8.00',
+                    'remaining_credit_base' => '20.00',
                     'reprint_count' => 0,
                     'device_created_at' => $now,
                     'synced_at' => $now,
@@ -456,12 +467,12 @@ class DatabaseSeeder extends Seeder
                     'cartons_qty' => 2,
                     'small_units_qty' => 0,
                     'base_units_deducted' => 24,
-                    'unit_price_snapshot' => '5800.00',
-                    'carton_price_snapshot' => '5800.00',
-                    'small_unit_price_snapshot' => '500.00',
+                    'unit_price_snapshot' => '11.00',
+                    'carton_price_snapshot' => '11.00',
+                    'small_unit_price_snapshot' => '1.00',
                     'is_clearance' => false,
                     'discount_amount_base' => '0.00',
-                    'line_total_base' => '11600.00',
+                    'line_total_base' => '22.00',
                 ]);
 
                 InvoiceItem::query()->create([
@@ -472,12 +483,12 @@ class DatabaseSeeder extends Seeder
                     'cartons_qty' => 0,
                     'small_units_qty' => 8,
                     'base_units_deducted' => 8,
-                    'unit_price_snapshot' => '425.00',
-                    'carton_price_snapshot' => '4200.00',
-                    'small_unit_price_snapshot' => '425.00',
+                    'unit_price_snapshot' => '0.75',
+                    'carton_price_snapshot' => '8.00',
+                    'small_unit_price_snapshot' => '0.75',
                     'is_clearance' => false,
                     'discount_amount_base' => '0.00',
-                    'line_total_base' => '3400.00',
+                    'line_total_base' => '6.00',
                 ]);
 
                 $payment = Payment::query()->create([
@@ -487,10 +498,11 @@ class DatabaseSeeder extends Seeder
                     'customer_id' => $amal->id,
                     'settlement_cycle_id' => $cycle->id,
                     'invoice_id' => $invoice->id,
-                    'currency_code' => 'YER',
+                    'currency_code' => 'SAR',
                     'exchange_rate' => '1.0000',
-                    'amount_original' => '5000.00',
-                    'amount_base' => '5000.00',
+                    'amount_original' => '8.00',
+                    'amount_base' => '8.00',
+                    'amount_sar' => '8.00',
                     'note' => 'دفعة مقدمة على الفاتورة #104',
                     'device_created_at' => $now,
                     'synced_at' => $now,
@@ -502,12 +514,12 @@ class DatabaseSeeder extends Seeder
                     'settlement_cycle_id' => $cycle->id,
                     'entry_type' => 'invoice',
                     'reference_id' => $invoice->id,
-                    'currency_code' => 'YER',
+                    'currency_code' => 'SAR',
                     'exchange_rate' => '1.0000',
-                    'amount_original' => '15000.00',
-                    'debit' => '15000.00',
+                    'amount_original' => '28.00',
+                    'debit' => '28.00',
                     'credit' => '0.00',
-                    'balance_after' => '20000.00',
+                    'balance_after' => '38.00',
                     'note' => 'فاتورة بيع #104',
                     'device_created_at' => $now,
                     'created_at' => $now,
@@ -519,12 +531,12 @@ class DatabaseSeeder extends Seeder
                     'settlement_cycle_id' => $cycle->id,
                     'entry_type' => 'payment',
                     'reference_id' => $payment->id,
-                    'currency_code' => 'YER',
+                    'currency_code' => 'SAR',
                     'exchange_rate' => '1.0000',
-                    'amount_original' => '5000.00',
+                    'amount_original' => '8.00',
                     'debit' => '0.00',
-                    'credit' => '5000.00',
-                    'balance_after' => '15000.00',
+                    'credit' => '8.00',
+                    'balance_after' => '30.00',
                     'note' => 'دفعة نقدية سند #52',
                     'device_created_at' => $now,
                     'created_at' => $now,

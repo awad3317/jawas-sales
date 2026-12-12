@@ -15,6 +15,7 @@ use App\Models\SettlementCycle;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Models\VanStock;
+use App\Support\CurrencyMath;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -251,8 +252,17 @@ class AdminCycleService
                 'payments_collected_yer' => $summary['total_collections_yer'],
                 'debt_collections_yer' => $debtCollectionsYer,
                 'expected_cash_yer' => $summary['expected_cash_yer'],
+                'expected_cash_sar' => $summary['expected_cash_sar'],
+                'expected_cash_by_currency' => $summary['expected_cash_by_currency'],
+                'total_rounding_diff_yer' => $summary['total_rounding_diff_yer'],
                 'actual_cash_yer' => $summary['actual_cash_yer'],
+                'received_cash_sar' => $summary['received_cash_sar'],
+                'delivered_cash_yer' => $summary['delivered_cash_yer'],
+                'delivered_cash_sar' => $summary['delivered_cash_sar'],
+                'delivered_cash_usd' => $summary['delivered_cash_usd'],
                 'cash_variance_yer' => $summary['cash_variance_yer'],
+                'cash_variance_sar' => $summary['cash_variance_sar'],
+                'cash_breakdown' => $summary['cash_breakdown'],
                 'currency_breakdown' => $currencyBuckets,
             ],
             'recent_invoices' => array_slice($formattedInvoices, 0, 30),
@@ -413,7 +423,7 @@ class AdminCycleService
                         'from_cycle_id' => $pendingCarryoverCycle->id,
                         'value_yer' => round((float) $pendingCarryoverCycle->remaining_stock_value_yer, 2),
                         'items_count' => count($carryItems),
-                        'summary' => 'ترحيل مخزون بقيمة '.number_format((float) $pendingCarryoverCycle->remaining_stock_value_yer, 2)." ر.ي تلقائياً من الدورة #{$pendingCarryoverCycle->id} إلى الدورة #{$cycle->id}",
+                        'summary' => 'ترحيل مخزون بقيمة '.number_format((float) $pendingCarryoverCycle->remaining_stock_value_yer, 2)." ر.س تلقائياً من الدورة #{$pendingCarryoverCycle->id} إلى الدورة #{$cycle->id}",
                     ],
                     'is_red_flag' => false,
                     'device_created_at' => $openedAt,
@@ -508,9 +518,81 @@ class AdminCycleService
                 ->whereNull('invoice_id')
                 ->sum('amount_base');
 
-            $expectedCashYer = round(max($invoicePaidSum, $linkedPaymentsSum) + $standalonePaymentsSum, 2);
-            $actualCashYer = round((float) $data['actual_cash_yer'], 2);
-            $cashVarianceYer = round($actualCashYer - $expectedCashYer, 2);
+            $expectedCashSar = round(max($invoicePaidSum, $linkedPaymentsSum) + $standalonePaymentsSum, 2);
+
+            $expectedByCurrency = ['YER' => 0.0, 'SAR' => 0.0, 'USD' => 0.0];
+            $paymentByCurrencyRows = Payment::query()
+                ->where('settlement_cycle_id', $lockedCycle->id)
+                ->selectRaw('currency_code, COALESCE(SUM(amount_original), 0) as total_original')
+                ->groupBy('currency_code')
+                ->get();
+            foreach ($paymentByCurrencyRows as $row) {
+                $code = strtoupper(trim((string) $row->currency_code));
+                if ($code !== '') {
+                    $expectedByCurrency[$code] = round((float) $row->total_original, 2);
+                }
+            }
+
+            $totalRoundingDiffYer = round((float) Invoice::query()
+                ->where('settlement_cycle_id', $lockedCycle->id)
+                ->sum('rounding_diff_yer'), 2);
+
+            $currenciesByCode = Currency::query()->get()->keyBy('code');
+            $yerRate = max(0.0001, (float) ($currenciesByCode->get('YER')?->exchange_rate ?? 530.0));
+            $usdRate = max(0.0001, (float) ($currenciesByCode->get('USD')?->exchange_rate ?? 3.75));
+            $yerMode = $currenciesByCode->get('YER')?->resolvedRateMode() ?? CurrencyMath::MODE_UNITS_PER_SAR;
+            $usdMode = $currenciesByCode->get('USD')?->resolvedRateMode() ?? CurrencyMath::MODE_SAR_PER_UNIT;
+
+            $hasDualPayload = (array_key_exists('delivered_cash_yer', $data) && $data['delivered_cash_yer'] !== null)
+                || (array_key_exists('delivered_cash_sar', $data) && $data['delivered_cash_sar'] !== null);
+
+            if ($hasDualPayload) {
+                $deliveredYer = round((float) ($data['delivered_cash_yer'] ?? 0), 2);
+                $deliveredSar = round((float) ($data['delivered_cash_sar'] ?? 0), 2);
+                $deliveredUsd = round((float) ($data['delivered_cash_usd'] ?? 0), 2);
+
+                $varYer = round($deliveredYer - ($expectedByCurrency['YER'] ?? 0.0), 2);
+                $varSar = round($deliveredSar - ($expectedByCurrency['SAR'] ?? 0.0), 2);
+                $varUsd = round($deliveredUsd - ($expectedByCurrency['USD'] ?? 0.0), 2);
+
+                if (abs($varYer) < 0.01 && abs($varSar) < 0.01 && abs($varUsd) < 0.01) {
+                    $cashVarianceSar = 0.0;
+                    $actualCashSar = $expectedCashSar;
+                    $hasVariance = false;
+                } else {
+                    $yerVarInSar = $varYer !== 0.0
+                        ? CurrencyMath::toSar(abs($varYer), 'YER', $yerRate, $yerMode) * ($varYer >= 0 ? 1.0 : -1.0)
+                        : 0.0;
+                    $usdVarInSar = $varUsd !== 0.0
+                        ? CurrencyMath::toSar(abs($varUsd), 'USD', $usdRate, $usdMode) * ($varUsd >= 0 ? 1.0 : -1.0)
+                        : 0.0;
+                    $cashVarianceSar = round($varSar + $yerVarInSar + $usdVarInSar, 2);
+                    $actualCashSar = round(
+                        $deliveredSar
+                        + ($deliveredYer > 0 ? CurrencyMath::toSar($deliveredYer, 'YER', $yerRate, $yerMode) : 0.0)
+                        + ($deliveredUsd > 0 ? CurrencyMath::toSar($deliveredUsd, 'USD', $usdRate, $usdMode) : 0.0),
+                        2
+                    );
+                    $hasVariance = true;
+                }
+            } else {
+                $actualCashSar = round((float) ($data['actual_cash_yer'] ?? 0), 2);
+                $cashVarianceSar = round($actualCashSar - $expectedCashSar, 2);
+                $hasVariance = abs($cashVarianceSar) > 0.009;
+                $deliveredSar = $actualCashSar;
+                $deliveredYer = null;
+                $deliveredUsd = null;
+                $varSar = round($actualCashSar - ($expectedByCurrency['SAR'] ?? 0.0), 2);
+                $varYer = $expectedByCurrency['YER'] > 0 ? -$expectedByCurrency['YER'] : 0.0;
+                $varUsd = $expectedByCurrency['USD'] > 0 ? -$expectedByCurrency['USD'] : 0.0;
+            }
+
+            $cashBreakdown = [
+                'YER' => ['expected' => round((float) ($expectedByCurrency['YER'] ?? 0), 2), 'delivered' => $deliveredYer, 'variance' => $varYer],
+                'SAR' => ['expected' => round((float) ($expectedByCurrency['SAR'] ?? 0), 2), 'delivered' => $deliveredSar, 'variance' => $varSar],
+                'USD' => ['expected' => round((float) ($expectedByCurrency['USD'] ?? 0), 2), 'delivered' => $deliveredUsd, 'variance' => $varUsd],
+                'total_rounding_diff_yer' => $totalRoundingDiffYer,
+            ];
 
             // Inspect remaining van stock with explicit return_to_warehouse vs carry_over resolution
             $vanStocks = VanStock::query()
@@ -589,9 +671,13 @@ class AdminCycleService
                 'status' => 'closed',
                 'closed_at' => $now,
                 'closed_by' => $admin->id,
-                'expected_cash' => number_format($expectedCashYer, 2, '.', ''),
-                'received_cash' => number_format($actualCashYer, 2, '.', ''),
-                'cash_variance' => number_format($cashVarianceYer, 2, '.', ''),
+                'expected_cash' => number_format($expectedCashSar, 2, '.', ''),
+                'received_cash' => number_format($actualCashSar, 2, '.', ''),
+                'cash_variance' => number_format($cashVarianceSar, 2, '.', ''),
+                'delivered_cash_yer' => $deliveredYer !== null ? number_format($deliveredYer, 2, '.', '') : null,
+                'delivered_cash_sar' => $deliveredSar !== null ? number_format($deliveredSar, 2, '.', '') : null,
+                'delivered_cash_usd' => $deliveredUsd !== null ? number_format($deliveredUsd, 2, '.', '') : null,
+                'cash_breakdown' => $cashBreakdown,
                 'remaining_stock_action' => $stockAction,
                 'remaining_stock_value_yer' => number_format($snapshot['total_value_yer'], 2, '.', ''),
                 'remaining_stock_snapshot' => $snapshot['items'],
@@ -607,21 +693,36 @@ class AdminCycleService
                     'deactivated_at' => $now,
                 ]);
 
-            $hasVariance = abs($cashVarianceYer) > 0.009;
-            $varianceText = 'مطابق (0 ر.ي)';
-            if ($cashVarianceYer < -0.009) {
-                $varianceText = 'عجز نقدي بمبلغ '.number_format(abs($cashVarianceYer), 2).' ر.ي';
-            } elseif ($cashVarianceYer > 0.009) {
-                $varianceText = 'زيادة نقدية بمبلغ '.number_format($cashVarianceYer, 2).' ر.ي';
+            if (! $hasVariance) {
+                $varianceText = 'مطابق (0.00)';
+            } elseif ($hasDualPayload) {
+                $parts = [];
+                if (abs($varSar) >= 0.01) {
+                    $parts[] = ($varSar < 0 ? 'عجز ' : 'زيادة ').number_format(abs($varSar), 2).' ر.س';
+                }
+                if (abs($varYer) >= 0.01) {
+                    $parts[] = ($varYer < 0 ? 'عجز ' : 'زيادة ').number_format(abs($varYer), 2).' ر.ي';
+                }
+                if (abs($varUsd) >= 0.01) {
+                    $parts[] = ($varUsd < 0 ? 'عجز ' : 'زيادة ').number_format(abs($varUsd), 2).' $';
+                }
+                $varianceText = $parts !== [] ? implode(' | ', $parts) : 'فارق صرف';
+            } elseif ($cashVarianceSar < -0.009) {
+                $varianceText = 'عجز نقدي بمبلغ '.number_format(abs($cashVarianceSar), 2).' ر.س';
+            } else {
+                $varianceText = 'زيادة نقدية بمبلغ '.number_format($cashVarianceSar, 2).' ر.س';
             }
 
             $stockActionNote = match ($stockAction) {
-                'return_to_warehouse' => ' • إرجاع متبقي للمستودع ('.number_format($snapshot['total_value_yer'], 2).' ر.ي)',
-                'carry_over' => ' • ترحيل متبقي للدورة القادمة ('.number_format($snapshot['total_value_yer'], 2).' ر.ي)',
+                'return_to_warehouse' => ' • إرجاع متبقي للمستودع ('.number_format($snapshot['total_value_yer'], 2).' ر.س)',
+                'carry_over' => ' • ترحيل متبقي للدورة القادمة ('.number_format($snapshot['total_value_yer'], 2).' ر.س)',
                 default => '',
             };
 
             $distributorName = $lockedCycle->distributor?->name ?? "#{$lockedCycle->distributor_id}";
+            $deliveredSummary = $hasDualPayload
+                ? number_format((float) $deliveredSar, 2).' ر.س + '.number_format((float) $deliveredYer, 2).' ر.ي'
+                : number_format($actualCashSar, 2).' ر.س';
 
             AuditLog::query()->create([
                 'user_id' => $admin->id,
@@ -631,14 +732,19 @@ class AdminCycleService
                 'old_values' => ['status' => 'open'],
                 'new_values' => [
                     'status' => 'closed',
-                    'expected_cash_yer' => $expectedCashYer,
-                    'actual_cash_yer' => $actualCashYer,
-                    'cash_variance_yer' => $cashVarianceYer,
+                    'expected_cash_sar' => $expectedCashSar,
+                    'expected_cash_yer' => $expectedCashSar,
+                    'actual_cash_yer' => $actualCashSar,
+                    'delivered_cash_yer' => $deliveredYer,
+                    'delivered_cash_sar' => $deliveredSar,
+                    'delivered_cash_usd' => $deliveredUsd,
+                    'cash_breakdown' => $cashBreakdown,
+                    'cash_variance_yer' => $cashVarianceSar,
                     'remaining_stock_action' => $stockAction,
                     'remaining_stock_value_yer' => $snapshot['total_value_yer'],
                     'remaining_van_stocks' => $snapshot['items'],
                     'notes' => $notes,
-                    'summary' => "تصفية وإغلاق الدورة #{$lockedCycle->id} للموزع {$distributorName}: المُسلّم ".number_format($actualCashYer, 2)." ر.ي ({$varianceText}){$stockActionNote}",
+                    'summary' => "تصفية وإغلاق الدورة #{$lockedCycle->id} للموزع {$distributorName}: المُسلّم {$deliveredSummary} ({$varianceText}){$stockActionNote}",
                 ],
                 'is_red_flag' => $hasVariance,
                 'device_created_at' => $now,
@@ -694,7 +800,7 @@ class AdminCycleService
             ->keyBy('settlement_cycle_id');
 
         $invoiceAggs = Invoice::query()
-            ->selectRaw('settlement_cycle_id, COUNT(*) as cnt, SUM(grand_total_base) as total_sales, SUM(paid_amount_base) as paid_sales')
+            ->selectRaw('settlement_cycle_id, COUNT(*) as cnt, SUM(grand_total_base) as total_sales, SUM(paid_amount_base) as paid_sales, SUM(COALESCE(rounding_diff_yer, 0)) as total_rounding_diff_yer')
             ->whereIn('settlement_cycle_id', $cycleIds)
             ->groupBy('settlement_cycle_id')
             ->get()
@@ -707,11 +813,30 @@ class AdminCycleService
             ->get()
             ->keyBy('settlement_cycle_id');
 
+        $paymentCashBoxRows = Payment::query()
+            ->selectRaw('settlement_cycle_id, currency_code, COALESCE(SUM(amount_original), 0) as total_original')
+            ->whereIn('settlement_cycle_id', $cycleIds)
+            ->groupBy('settlement_cycle_id', 'currency_code')
+            ->get();
+
+        $cashBoxesByCycle = [];
+        foreach ($paymentCashBoxRows as $row) {
+            $cid = (int) $row->settlement_cycle_id;
+            if (! isset($cashBoxesByCycle[$cid])) {
+                $cashBoxesByCycle[$cid] = ['YER' => 0.0, 'SAR' => 0.0, 'USD' => 0.0];
+            }
+            $code = strtoupper(trim((string) $row->currency_code));
+            if ($code !== '') {
+                $cashBoxesByCycle[$cid][$code] = round((float) $row->total_original, 2);
+            }
+        }
+
         return $cycles->map(function (SettlementCycle $cycle) use (
             $now,
             $custodyAggs,
             $invoiceAggs,
             $paymentAggs,
+            $cashBoxesByCycle,
         ): array {
             $distributor = $cycle->distributor;
 
@@ -751,6 +876,8 @@ class AdminCycleService
             $expectedCash = $cycle->status === 'closed'
                 ? round((float) $cycle->expected_cash, 2)
                 : $totalCollections;
+            $expectedCashByCurrency = $cashBoxesByCycle[$cycle->id] ?? ['YER' => 0.0, 'SAR' => 0.0, 'USD' => 0.0];
+            $totalRoundingDiffYer = round((float) ($invStats?->total_rounding_diff_yer ?? 0.0), 2);
 
             $isClosed = $cycle->status === 'closed';
 
@@ -777,10 +904,19 @@ class AdminCycleService
                 'total_sales_yer' => $totalSales,
                 'total_collections_yer' => $totalCollections,
                 'expected_cash_yer' => $expectedCash,
+                'expected_cash_sar' => $expectedCash,
+                'expected_cash_by_currency' => $expectedCashByCurrency,
+                'total_rounding_diff_yer' => $totalRoundingDiffYer,
                 'actual_cash_yer' => $isClosed ? round((float) $cycle->received_cash, 2) : null,
+                'received_cash_sar' => $isClosed ? round((float) $cycle->received_cash, 2) : null,
                 'received_cash' => number_format((float) $cycle->received_cash, 2, '.', ''),
+                'delivered_cash_yer' => $isClosed && $cycle->delivered_cash_yer !== null ? round((float) $cycle->delivered_cash_yer, 2) : null,
+                'delivered_cash_sar' => $isClosed && $cycle->delivered_cash_sar !== null ? round((float) $cycle->delivered_cash_sar, 2) : null,
+                'delivered_cash_usd' => $isClosed && $cycle->delivered_cash_usd !== null ? round((float) $cycle->delivered_cash_usd, 2) : null,
                 'cash_variance_yer' => $isClosed ? round((float) $cycle->cash_variance, 2) : null,
+                'cash_variance_sar' => $isClosed ? round((float) $cycle->cash_variance, 2) : null,
                 'cash_variance' => number_format((float) $cycle->cash_variance, 2, '.', ''),
+                'cash_breakdown' => $isClosed && is_array($cycle->cash_breakdown) ? $cycle->cash_breakdown : null,
                 'remaining_stock_action' => (string) ($cycle->remaining_stock_action ?? 'none'),
                 'remaining_stock_value_yer' => round((float) ($cycle->remaining_stock_value_yer ?? 0), 2),
                 'remaining_stock_snapshot' => is_array($cycle->remaining_stock_snapshot) ? $cycle->remaining_stock_snapshot : [],
@@ -856,40 +992,46 @@ class AdminCycleService
         $currencyBuckets = [];
 
         foreach ($payments as $payment) {
-            $code = (string) ($payment->currency_code ?: 'YER');
+            $code = (string) ($payment->currency_code ?: CurrencyMath::BASE_CURRENCY);
             if (! isset($currencyBuckets[$code])) {
                 $curr = $currenciesByCode->get($code);
                 $currencyBuckets[$code] = [
                     'currency_code' => $code,
                     'name_ar' => $curr?->name_ar ?? $code,
-                    'symbol' => $curr?->symbol ?? $code,
+                    'symbol' => $curr?->symbol ?? CurrencyMath::currencySymbol($code),
                     'total_original' => 0.0,
+                    'total_base_sar' => 0.0,
                     'total_base_yer' => 0.0,
                     'transactions_count' => 0,
                 ];
             }
+            $baseSar = round((float) ($payment->amount_sar ?? $payment->amount_base), 2);
             $currencyBuckets[$code]['total_original'] = round($currencyBuckets[$code]['total_original'] + (float) $payment->amount_original, 2);
-            $currencyBuckets[$code]['total_base_yer'] = round($currencyBuckets[$code]['total_base_yer'] + (float) $payment->amount_base, 2);
+            $currencyBuckets[$code]['total_base_sar'] = round($currencyBuckets[$code]['total_base_sar'] + $baseSar, 2);
+            $currencyBuckets[$code]['total_base_yer'] = $currencyBuckets[$code]['total_base_sar'];
             $currencyBuckets[$code]['transactions_count']++;
         }
 
         $paymentLinkedInvoiceIds = $payments->pluck('invoice_id')->filter()->flip();
         foreach ($invoices as $invoice) {
             if ((float) $invoice->paid_amount_base > 0.0 && ! $paymentLinkedInvoiceIds->has($invoice->id)) {
-                $code = (string) ($invoice->currency_code ?: 'YER');
+                $code = (string) ($invoice->payment_currency_code ?: $invoice->currency_code ?: CurrencyMath::BASE_CURRENCY);
                 if (! isset($currencyBuckets[$code])) {
                     $curr = $currenciesByCode->get($code);
                     $currencyBuckets[$code] = [
                         'currency_code' => $code,
                         'name_ar' => $curr?->name_ar ?? $code,
-                        'symbol' => $curr?->symbol ?? $code,
+                        'symbol' => $curr?->symbol ?? CurrencyMath::currencySymbol($code),
                         'total_original' => 0.0,
+                        'total_base_sar' => 0.0,
                         'total_base_yer' => 0.0,
                         'transactions_count' => 0,
                     ];
                 }
+                $baseSar = round((float) $invoice->paid_amount_base, 2);
                 $currencyBuckets[$code]['total_original'] = round($currencyBuckets[$code]['total_original'] + (float) $invoice->paid_amount_original, 2);
-                $currencyBuckets[$code]['total_base_yer'] = round($currencyBuckets[$code]['total_base_yer'] + (float) $invoice->paid_amount_base, 2);
+                $currencyBuckets[$code]['total_base_sar'] = round($currencyBuckets[$code]['total_base_sar'] + $baseSar, 2);
+                $currencyBuckets[$code]['total_base_yer'] = $currencyBuckets[$code]['total_base_sar'];
                 $currencyBuckets[$code]['transactions_count']++;
             }
         }

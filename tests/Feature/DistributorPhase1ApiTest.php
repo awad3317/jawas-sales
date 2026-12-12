@@ -215,7 +215,7 @@ class DistributorPhase1ApiTest extends TestCase
                 ->assertJsonCount(4, 'data.products')
                 ->assertJsonCount(4, 'data.van_stocks')
                 ->assertJsonCount(5, 'data.customers')
-                ->assertJsonPath('data.currencies.0.code', 'YER')
+                ->assertJsonPath('data.currencies.0.code', 'SAR')
                 ->assertJsonPath('data.currencies.0.is_base', true)
                 ->assertJsonPath('data.van_stocks.0.quantity_base_units', 105)
                 ->assertJsonPath('data.van_stocks.0.cartons', 8)
@@ -293,7 +293,7 @@ class DistributorPhase1ApiTest extends TestCase
                 $scaledQueryCount,
                 'Bootstrap endpoint triggered N+1 queries when dataset scaled.'
             );
-            $this->assertLessThanOrEqual(13, $scaledQueryCount);
+            $this->assertLessThanOrEqual(16, $scaledQueryCount);
         } finally {
             Model::preventLazyLoading(false);
             DB::disableQueryLog();

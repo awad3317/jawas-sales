@@ -200,20 +200,20 @@ class AdminPhase2ApiAndPwaTest extends TestCase
         $token = $admin->createToken('admin-currencies')->plainTextToken;
         $initialVersion = Currency::ratesVersion();
 
-        // 1. Update SAR rate -> 200, updates rate, ExchangeRateLog, and AuditLog
+        // 1. Update YER rate -> 200, updates rate, ExchangeRateLog, and AuditLog
         $this->withToken($token)
-            ->putJson('/api/v1/admin/currencies/SAR', [
+            ->putJson('/api/v1/admin/currencies/YER', [
                 'exchange_rate' => 545.5,
                 'is_active' => true,
             ])
             ->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.code', 'SAR')
+            ->assertJsonPath('data.code', 'YER')
             ->assertJsonPath('data.exchange_rate', '545.5000');
 
         $this->assertGreaterThan($initialVersion, Currency::ratesVersion());
         $this->assertDatabaseHas('exchange_rate_logs', [
-            'currency_code' => 'SAR',
+            'currency_code' => 'YER',
             'new_rate' => '545.5000',
         ]);
         $this->assertDatabaseHas('audit_logs', [
@@ -229,16 +229,16 @@ class AdminPhase2ApiAndPwaTest extends TestCase
             ->assertStatus(422)
             ->assertJsonPath('success', false);
 
-        // 3. Reject changing base currency YER away from 1 or deactivating YER
+        // 3. Reject changing base currency SAR away from 1 or deactivating SAR
         $this->withToken($token)
-            ->putJson('/api/v1/admin/currencies/YER', [
+            ->putJson('/api/v1/admin/currencies/SAR', [
                 'exchange_rate' => 2,
             ])
             ->assertStatus(422)
             ->assertJsonPath('success', false);
 
         $this->withToken($token)
-            ->putJson('/api/v1/admin/currencies/YER', [
+            ->putJson('/api/v1/admin/currencies/SAR', [
                 'exchange_rate' => 1,
                 'is_active' => false,
             ])
@@ -289,7 +289,7 @@ class AdminPhase2ApiAndPwaTest extends TestCase
             ->post('/api/v1/distributor/custodies', [
                 'client_uuid' => (string) Str::uuid(),
                 'paper_invoice_number' => 'SAEED-771',
-                'paper_invoice_total' => '17400.00', // Exact: 3 cartons * 5800
+                'paper_invoice_total' => '33.00', // Exact: 3 cartons * 11.00 SAR
                 'device_created_at' => now('Asia/Aden')->toIso8601String(),
                 'paper_photo' => $photo,
                 'items' => [
@@ -310,21 +310,21 @@ class AdminPhase2ApiAndPwaTest extends TestCase
             'region_id' => $shihrRegionId,
             'address' => 'حي الميناء',
             'created_by' => $saeed->id,
-            'credit_limit' => '100000.00',
+            'credit_limit' => '1000.00',
             'current_balance' => '0.00',
             'is_active' => true,
             'device_created_at' => now('Asia/Aden'),
             'synced_at' => now('Asia/Aden'),
         ]);
 
-        // Sell 2 cartons (2 * 5800 = 11,600 YER), pay 6,600 YER immediately -> 5,000 remaining credit, 1 carton left in van
+        // Sell 2 cartons (2 * 11.00 = 22.00 SAR), pay 12.00 SAR immediately -> 10.00 remaining credit, 1 carton left in van
         $this->withToken($saeedToken)
             ->postJson('/api/v1/distributor/invoices', [
                 'client_uuid' => (string) Str::uuid(),
                 'customer_id' => $shihrStore->id,
-                'currency_code' => 'YER',
+                'currency_code' => 'SAR',
                 'exchange_rate' => '1.0000',
-                'paid_amount' => 6600,
+                'paid_amount' => 12,
                 'device_created_at' => now('Asia/Aden')->toIso8601String(),
                 'items' => [
                     [
@@ -349,28 +349,28 @@ class AdminPhase2ApiAndPwaTest extends TestCase
             ->assertJsonPath('data.van_stocks.0.cartons_qty', 1)
             ->assertJsonPath('data.van_stocks.0.small_units_qty', 0);
 
-        $this->assertEquals(11600.0, (float) $detailRes->json('data.financial_summary.total_sales_yer'));
-        $this->assertEquals(6600.0, (float) $detailRes->json('data.financial_summary.expected_cash_yer'));
-        $this->assertEquals(5000.0, (float) $detailRes->json('data.financial_summary.credit_sales_yer'));
+        $this->assertEquals(22.0, (float) $detailRes->json('data.financial_summary.total_sales_yer'));
+        $this->assertEquals(12.0, (float) $detailRes->json('data.financial_summary.expected_cash_yer'));
+        $this->assertEquals(10.0, (float) $detailRes->json('data.financial_summary.credit_sales_yer'));
 
         $this->withToken($adminToken)
             ->get("/api/v1/admin/custodies/{$custodyId}/photo")
             ->assertOk();
 
-        // 5. Admin settles & closes cycle with 600 YER shortage (actual 6,000 vs expected 6,600)
+        // 5. Admin settles & closes cycle with 2.00 SAR shortage (actual 10.00 vs expected 12.00)
         $closeRes = $this->withToken($adminToken)
             ->postJson("/api/v1/admin/cycles/{$cycleId}/close", [
-                'actual_cash_yer' => 6000,
+                'actual_cash_yer' => 10,
                 'remaining_stock_action' => 'return_to_warehouse',
-                'notes' => 'تم التسوية مع تسجيل عجز 600 ر.ي وإرجاع 1 كرتون',
+                'notes' => 'تم التسوية مع تسجيل عجز 2 ر.س وإرجاع 1 كرتون',
             ])
             ->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.cycle.status', 'closed');
 
-        $this->assertEquals(6600.0, (float) $closeRes->json('data.cycle.expected_cash_yer'));
-        $this->assertEquals(6000.0, (float) $closeRes->json('data.cycle.actual_cash_yer'));
-        $this->assertEquals(-600.0, (float) $closeRes->json('data.cycle.cash_variance_yer'));
+        $this->assertEquals(12.0, (float) $closeRes->json('data.cycle.expected_cash_yer'));
+        $this->assertEquals(10.0, (float) $closeRes->json('data.cycle.actual_cash_yer'));
+        $this->assertEquals(-2.0, (float) $closeRes->json('data.cycle.cash_variance_yer'));
 
         // Van stock is zeroed out cleanly and carryover movement recorded so next cycle starts fresh
         $remainingVan = VanStock::query()
@@ -398,7 +398,7 @@ class AdminPhase2ApiAndPwaTest extends TestCase
         // 6. Re-closing an already closed cycle must return 422
         $this->withToken($adminToken)
             ->postJson("/api/v1/admin/cycles/{$cycleId}/close", [
-                'actual_cash_yer' => 6000,
+                'actual_cash_yer' => 10,
             ])
             ->assertStatus(422)
             ->assertJsonPath('success', false);
@@ -513,7 +513,7 @@ class AdminPhase2ApiAndPwaTest extends TestCase
     {
         $shellRes = $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=15', false)
+            ->assertSee('assets/css/admin-overrides.css?v=16', false)
             ->assertSee('المنتجات والأسعار', false)
             ->assertSee('العملات وأسعار الصرف', false)
             ->assertSee('الدورات والعُهد', false)
@@ -527,7 +527,7 @@ class AdminPhase2ApiAndPwaTest extends TestCase
         $this->assertNotEmpty($shellRes->getContent());
 
         $swRes = $this->get('/admin/sw.js')->assertOk();
-        $this->assertStringContainsString('jawas-admin-pwa-v15', (string) $swRes->getContent());
+        $this->assertStringContainsString('jawas-admin-pwa-v16', (string) $swRes->getContent());
 
         $offlineJs = (string) file_get_contents(public_path('js/jawas-admin-offline.js'));
         $this->assertStringContainsString('products', $offlineJs);

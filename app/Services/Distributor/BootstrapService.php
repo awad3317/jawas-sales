@@ -62,6 +62,29 @@ class BootstrapService
             ->latest('opened_at')
             ->first();
 
+        if ($openCycle !== null) {
+            $cashBoxes = ['YER' => 0.0, 'SAR' => 0.0, 'USD' => 0.0];
+            $cyclePayments = Payment::query()
+                ->where('settlement_cycle_id', $openCycle->id)
+                ->selectRaw('currency_code, COALESCE(SUM(amount_original), 0) as total_original')
+                ->groupBy('currency_code')
+                ->get();
+
+            foreach ($cyclePayments as $row) {
+                $code = strtoupper(trim((string) $row->currency_code));
+                if ($code !== '') {
+                    $cashBoxes[$code] = round((float) $row->total_original, 2);
+                }
+            }
+
+            $roundingDiffTotal = (float) Invoice::query()
+                ->where('settlement_cycle_id', $openCycle->id)
+                ->sum('rounding_diff_yer');
+
+            $openCycle->setAttribute('expected_cash_by_currency', $cashBoxes);
+            $openCycle->setAttribute('total_rounding_diff_yer', round($roundingDiffTotal, 2));
+        }
+
         $currencies = Currency::query()
             ->select([
                 'code',
@@ -69,6 +92,7 @@ class BootstrapService
                 'symbol',
                 'is_base',
                 'exchange_rate',
+                'rate_mode',
                 'is_active',
                 'updated_at',
             ])
@@ -288,10 +312,12 @@ class BootstrapService
                 inv.id AS _inv_id, inv.client_uuid AS _inv_client_uuid, inv.invoice_number AS _inv_invoice_number,
                 inv.distributor_id AS _inv_distributor_id, inv.customer_id AS _inv_customer_id,
                 inv.settlement_cycle_id AS _inv_settlement_cycle_id, inv.payment_type AS _inv_payment_type,
-                inv.currency_code AS _inv_currency_code, inv.exchange_rate AS _inv_exchange_rate,
+                inv.currency_code AS _inv_currency_code, inv.payment_currency_code AS _inv_payment_currency_code,
+                inv.exchange_rate AS _inv_exchange_rate, inv.exchange_rate_used AS _inv_exchange_rate_used,
                 inv.subtotal_base AS _inv_subtotal_base, inv.discount_total_base AS _inv_discount_total_base,
                 inv.grand_total_original AS _inv_grand_total_original, inv.grand_total_base AS _inv_grand_total_base,
-                inv.paid_amount_original AS _inv_paid_amount_original, inv.paid_amount_base AS _inv_paid_amount_base,
+                inv.paid_amount_original AS _inv_paid_amount_original, inv.rounding_diff_yer AS _inv_rounding_diff_yer,
+                inv.paid_amount_base AS _inv_paid_amount_base,
                 inv.remaining_credit_base AS _inv_remaining_credit_base, inv.print_count AS _inv_print_count,
                 inv.reprint_count AS _inv_reprint_count, inv.gps_lat AS _inv_gps_lat, inv.gps_lng AS _inv_gps_lng,
                 inv.device_created_at AS _inv_device_created_at, inv.synced_at AS _inv_synced_at, inv.created_at AS _inv_created_at,
@@ -299,7 +325,7 @@ class BootstrapService
                 pay.distributor_id AS _pay_distributor_id, pay.customer_id AS _pay_customer_id,
                 pay.settlement_cycle_id AS _pay_settlement_cycle_id, pay.invoice_id AS _pay_invoice_id,
                 pay.currency_code AS _pay_currency_code, pay.exchange_rate AS _pay_exchange_rate,
-                pay.amount_original AS _pay_amount_original, pay.amount_base AS _pay_amount_base,
+                pay.amount_original AS _pay_amount_original, pay.amount_base AS _pay_amount_base, pay.amount_sar AS _pay_amount_sar,
                 pay.note AS _pay_note, pay.print_count AS _pay_print_count,
                 pay.device_created_at AS _pay_device_created_at, pay.synced_at AS _pay_synced_at, pay.created_at AS _pay_created_at
             FROM (

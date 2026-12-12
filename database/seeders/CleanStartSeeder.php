@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Category;
 use App\Models\Currency;
+use App\Models\CurrencyRateHistory;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -32,22 +33,24 @@ class CleanStartSeeder extends Seeder
                 ]
             );
 
-            // 2. Essential Currencies (YER base = 1.0000, SAR = 530.0000, USD = 2000.0000)
+            // 2. Essential Currencies (SAR base = 1.0000, YER = 530.0000 units per SAR, USD = 3.7500 SAR per USD)
             $currenciesData = [
-                [
-                    'code' => 'YER',
-                    'name_ar' => 'ريال يمني',
-                    'symbol' => 'ر.ي',
-                    'is_base' => true,
-                    'exchange_rate' => '1.0000',
-                    'is_active' => true,
-                ],
                 [
                     'code' => 'SAR',
                     'name_ar' => 'ريال سعودي',
                     'symbol' => 'ر.س',
+                    'is_base' => true,
+                    'exchange_rate' => '1.0000',
+                    'rate_mode' => 'base',
+                    'is_active' => true,
+                ],
+                [
+                    'code' => 'YER',
+                    'name_ar' => 'ريال يمني',
+                    'symbol' => 'ر.ي',
                     'is_base' => false,
                     'exchange_rate' => '530.0000',
+                    'rate_mode' => 'units_per_sar',
                     'is_active' => true,
                 ],
                 [
@@ -55,19 +58,24 @@ class CleanStartSeeder extends Seeder
                     'name_ar' => 'دولار أمريكي',
                     'symbol' => '$',
                     'is_base' => false,
-                    'exchange_rate' => '2000.0000',
+                    'exchange_rate' => '3.7500',
+                    'rate_mode' => 'sar_per_unit',
                     'is_active' => true,
                 ],
             ];
 
             foreach ($currenciesData as $currencyItem) {
-                Currency::query()->updateOrCreate(
+                $currency = Currency::query()->updateOrCreate(
                     ['code' => $currencyItem['code']],
                     array_merge($currencyItem, [
                         'updated_by' => $admin->id,
                         'updated_at' => $now,
                     ])
                 );
+
+                if (CurrencyRateHistory::query()->where('currency_code', $currency->code)->doesntExist()) {
+                    CurrencyRateHistory::recordRateChange($currency, $admin->id, $now->copy()->subDays(30));
+                }
             }
 
             // 3. Minimal Default Categories (required by non-nullable products.category_id foreign key)

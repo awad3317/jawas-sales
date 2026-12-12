@@ -149,16 +149,17 @@ class DatabaseSchemaTest extends TestCase
     {
         $this->seed(DatabaseSeeder::class);
 
-        // Verify Currencies & Multi-Currency Conversion
+        // Verify Currencies & Multi-Currency Conversion (SAR Base)
         $yer = Currency::query()->findOrFail('YER');
         $sar = Currency::query()->findOrFail('SAR');
         $usd = Currency::query()->findOrFail('USD');
 
-        $this->assertTrue($yer->is_base);
-        $this->assertSame('1.0000', $yer->exchange_rate);
-        $this->assertSame('530.0000', $sar->exchange_rate);
-        $this->assertSame('2000.0000', $usd->exchange_rate);
-        $this->assertSame('53000.00', $sar->convertToBase(100));
+        $this->assertTrue($sar->is_base);
+        $this->assertSame('1.0000', $sar->exchange_rate);
+        $this->assertSame('530.0000', $yer->exchange_rate);
+        $this->assertSame('3.7500', $usd->exchange_rate);
+        $this->assertSame('100.00', $yer->convertToBase(53000));
+        $this->assertSame('375.00', $usd->convertToBase(100));
         $this->assertGreaterThanOrEqual(1, Currency::ratesVersion());
 
         // Verify Regions, Users, Open Cycle, Customers, Clearance, Custody
@@ -167,7 +168,7 @@ class DatabaseSchemaTest extends TestCase
         $this->assertDatabaseHas('users', ['name' => 'مدير النظام', 'role' => 'admin']);
         $this->assertSame(1, SettlementCycle::query()->where('status', 'open')->count());
         $this->assertSame(6, Customer::query()->count());
-        $this->assertSame('140000.00', number_format((float) Customer::query()->sum('current_balance'), 2, '.', ''));
+        $this->assertSame('265.00', number_format((float) Customer::query()->sum('current_balance'), 2, '.', ''));
         $this->assertSame(1, ClearanceDiscount::query()->where('is_active', true)->count());
         $this->assertSame(1, Custody::query()->where('paper_invoice_number', '4821')->count());
 
@@ -189,22 +190,22 @@ class DatabaseSchemaTest extends TestCase
         $customer = Customer::query()->where('name', 'بقالة السعادة')->firstOrFail();
         $cycle = SettlementCycle::query()->where('status', 'open')->firstOrFail();
 
-        $sarInvoice = Invoice::query()->create([
+        $usdInvoice = Invoice::query()->create([
             'client_uuid' => (string) Str::uuid(),
-            'invoice_number' => 'INV-SAR-01',
+            'invoice_number' => 'INV-USD-01',
             'distributor_id' => $distributor->id,
             'customer_id' => $customer->id,
             'settlement_cycle_id' => $cycle->id,
             'payment_type' => 'credit',
-            'currency_code' => 'SAR',
-            'exchange_rate' => $sar->exchange_rate,
-            'subtotal_base' => $sar->convertToBase(100),
+            'currency_code' => 'USD',
+            'exchange_rate' => $usd->exchange_rate,
+            'subtotal_base' => $usd->convertToBase(100),
             'discount_total_base' => '0.00',
             'grand_total_original' => '100.00',
-            'grand_total_base' => $sar->convertToBase(100),
+            'grand_total_base' => $usd->convertToBase(100),
             'paid_amount_original' => '0.00',
             'paid_amount_base' => '0.00',
-            'remaining_credit_base' => $sar->convertToBase(100),
+            'remaining_credit_base' => $usd->convertToBase(100),
             'device_created_at' => now(),
         ]);
 
@@ -213,34 +214,34 @@ class DatabaseSchemaTest extends TestCase
             'distributor_id' => $distributor->id,
             'settlement_cycle_id' => $cycle->id,
             'entry_type' => 'invoice',
-            'reference_id' => $sarInvoice->id,
-            'currency_code' => 'SAR',
-            'exchange_rate' => '530.0000',
+            'reference_id' => $usdInvoice->id,
+            'currency_code' => 'USD',
+            'exchange_rate' => '3.7500',
             'amount_original' => '100.00',
-            'debit' => '53000.00',
+            'debit' => '375.00',
             'credit' => '0.00',
-            'balance_after' => '53000.00',
+            'balance_after' => '375.00',
             'device_created_at' => now(),
             'created_at' => now(),
         ]);
 
         $payment = Payment::query()->create([
             'client_uuid' => (string) Str::uuid(),
-            'receipt_number' => 'RCP-SAR-01',
+            'receipt_number' => 'RCP-USD-01',
             'distributor_id' => $distributor->id,
             'customer_id' => $customer->id,
             'settlement_cycle_id' => $cycle->id,
-            'invoice_id' => $sarInvoice->id,
-            'currency_code' => 'SAR',
-            'exchange_rate' => '530.0000',
+            'invoice_id' => $usdInvoice->id,
+            'currency_code' => 'USD',
+            'exchange_rate' => '3.7500',
             'amount_original' => '50.00',
-            'amount_base' => '26500.00',
+            'amount_base' => '187.50',
             'device_created_at' => now(),
         ]);
 
-        $this->assertSame('530.0000', $sarInvoice->fresh()->exchange_rate);
-        $this->assertSame('53000.00', $sarInvoice->fresh()->grand_total_base);
-        $this->assertSame('53000.00', $ledgerEntry->fresh()->debit);
-        $this->assertSame('26500.00', $payment->fresh()->amount_base);
+        $this->assertSame('3.7500', $usdInvoice->fresh()->exchange_rate);
+        $this->assertSame('375.00', $usdInvoice->fresh()->grand_total_base);
+        $this->assertSame('375.00', $ledgerEntry->fresh()->debit);
+        $this->assertSame('187.50', $payment->fresh()->amount_base);
     }
 }

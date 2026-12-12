@@ -42,6 +42,7 @@ class PaymentResource extends JsonResource
             'amount_original' => $this->amount_original,
             'amount' => $this->amount_original,
             'amount_base' => $this->amount_base,
+            'amount_sar' => $this->amount_sar ?? $this->amount_base,
             'base_amount' => $this->amount_base,
             'note' => $this->note,
             'notes' => $this->note,

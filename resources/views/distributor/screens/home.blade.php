@@ -56,7 +56,7 @@
                     </div>
                     <p class="text-[11px] text-emerald-100/85 truncate mt-0.5">
                         <span x-show="$store.ui.distributorRegionName" x-text="'خط ' + $store.ui.distributorRegionName + ' • '"></span>
-                        <span>العملة الأساسية: ريال يمني</span>
+                        <span>فوترة متعددة العملات (SAR / YER / USD)</span>
                     </p>
                 </div>
             </div>
@@ -164,7 +164,20 @@
             </a>
         </div>
 
-        {{-- Live Exchange Rates Strip (YER, SAR, USD) --}}
+        {{-- Live Exchange Rates Strip + Open Cycle Cash Boxes --}}
+        <div
+            x-cloak
+            x-show="$store.ui.cycleCashBoxes.length > 0"
+            class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
+        >
+            <template x-for="box in $store.ui.cycleCashBoxes" :key="'hbox-' + box.currency_code">
+                <div class="px-2.5 py-1 rounded-lg bg-light-success-bg/70 dark:bg-dark-success-bg/70 border border-success/40 text-[11px] font-extrabold text-light-success-text dark:text-dark-success-text whitespace-nowrap shrink-0 tabular-nums">
+                    <span>صندوق <span x-text="box.currency_code"></span>:</span>
+                    <span x-text="$store.ui.formatMoney(box.expected_amount) + ' ' + $store.ui.currencySymbol(box.currency_code)"></span>
+                </div>
+            </template>
+        </div>
+
         <div
             x-cloak
             x-show="$store.ui.currencies.length > 0"
@@ -360,12 +373,14 @@
                                 </div>
                             </div>
 
-                            <div class="text-left shrink-0 tabular-nums">
-                                <span
-                                    class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-extrabold"
-                                    :class="$store.ui.balance.badgeClass(customer.current_balance)"
-                                    x-text="$store.ui.balance.text(customer.current_balance)"
-                                ></span>
+                            <div class="flex flex-col items-end gap-1 shrink-0 tabular-nums">
+                                <template x-for="badge in $store.ui.customerCurrencyBadges(customer)" :key="customer.id + '-' + badge.currency_code">
+                                    <span
+                                        class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold whitespace-nowrap"
+                                        :class="badge.badgeClass"
+                                        x-text="badge.text"
+                                    ></span>
+                                </template>
                             </div>
                         </div>
                     </a>

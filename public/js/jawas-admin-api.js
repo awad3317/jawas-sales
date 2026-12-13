@@ -482,13 +482,17 @@
         fetchCustomerStatement: function (customerId, params) {
             var q = [];
             if (params) {
-                ['from_date', 'to_date', 'type', 'per_page', 'page'].forEach(function (k) {
+                ['customer_account_id', 'currency_code', 'from_date', 'to_date', 'type', 'per_page', 'page'].forEach(function (k) {
                     if (params[k] !== undefined && params[k] !== null && String(params[k]).trim() !== '') {
                         q.push(k + '=' + encodeURIComponent(String(params[k])));
                     }
                 });
             }
             return request('GET', '/customers/' + encodeURIComponent(String(customerId)) + '/statement' + (q.length > 0 ? '?' + q.join('&') : ''));
+        },
+
+        openCustomerAccount: function (customerId, payload) {
+            return request('POST', '/customers/' + encodeURIComponent(String(customerId)) + '/accounts', payload);
         },
 
         recordOfficePayment: function (customerId, payload) {

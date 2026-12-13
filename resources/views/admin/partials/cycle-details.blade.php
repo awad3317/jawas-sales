@@ -265,13 +265,13 @@
                             <div class="flex items-center justify-between gap-2 flex-wrap">
                                 <div>
                                     <h3 class="text-sm font-extrabold text-[#1C2434] dark:text-white">اعتماد إغلاق وتصفية الدورة</h3>
-                                    <p class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">تصفير العهدة وإغلاق الدورة محاسبياً بشكل نهائي</p>
+                                    <p class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">تصفير العهدة وإغلاق صناديق النقد بالدورة نهائياً</p>
                                 </div>
                                 <button
                                     type="button"
-                                    @click="closeCycleForm.actual_cash_yer = String((selectedCycleDetail && selectedCycleDetail.financial_summary) ? selectedCycleDetail.financial_summary.expected_cash_yer : 0)"
+                                    @click="if (closeCycleForm.cash_boxes && closeCycleForm.cash_boxes.length > 0) { fillAllCloseCycleCashBoxes(); } else { closeCycleForm.actual_cash_yer = String((selectedCycleDetail && selectedCycleDetail.financial_summary) ? selectedCycleDetail.financial_summary.expected_cash_yer : 0); }"
                                     class="px-3 py-1.5 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[11px] font-extrabold text-[#059669] dark:text-[#10B981] hover:underline"
-                                >تعبئة المبلغ المتوقع</button>
+                                >تطابق للكل / تعبئة المتوقع</button>
                             </div>
 
                             <div x-show="!isOnline" class="rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 px-3.5 py-2.5 text-xs font-extrabold text-[#E11D48] dark:text-rose-300">
@@ -281,37 +281,80 @@
                             <div x-show="closeCycleError !== ''" class="rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 px-3.5 py-2 text-xs font-extrabold text-[#E11D48] dark:text-rose-300" x-text="closeCycleError"></div>
 
                             <form @submit.prevent="submitCloseCycle()" class="space-y-3.5">
-                                <div class="space-y-1">
-                                    <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">النقد الفعلي المُسلّم (ر.ي)</label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        inputmode="decimal"
-                                        x-model="closeCycleForm.actual_cash_yer"
-                                        required
-                                        :disabled="!isOnline || closingCycle"
-                                        placeholder="أدخل المبلغ الفعلي المستلم من الموزع"
-                                        class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-white focus:outline-none focus:border-[#059669] disabled:opacity-55"
-                                    >
-                                </div>
-
-                                <div class="space-y-1">
-                                    <div class="text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">نتيجة المطابقة الفورية</div>
-                                    <div
-                                        class="h-11 rounded-xl border px-3.5 flex items-center justify-between text-xs font-extrabold tabular-nums"
-                                        :class="liveCycleVariance === null
-                                            ? 'bg-[#F7F9FC] dark:bg-[#1A222C] border-[#E2E8F0] dark:border-[#2E3A47] text-[#64748B] dark:text-[#94A3B8]'
-                                            : (liveCycleVariance === 0
-                                                ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30 text-[#059669] dark:text-[#10B981]'
-                                                : (liveCycleVariance < 0
-                                                    ? 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/30 text-[#E11D48] dark:text-rose-300'
-                                                    : 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 text-[#D97706] dark:text-amber-300'))"
-                                    >
-                                        <span x-text="liveCycleVariance === null ? 'أدخل النقد الفعلي...' : (liveCycleVariance === 0 ? 'مطابق تماماً' : (liveCycleVariance < 0 ? 'عجز نقدي' : 'زيادة نقدية'))"></span>
-                                        <span x-show="liveCycleVariance !== null" x-text="formatMoney(Math.abs(liveCycleVariance)) + ' ر.ي'"></span>
+                                {{-- Per-Currency Cash Boxes Inputs (when cycle has active currency boxes) --}}
+                                <template x-if="closeCycleForm.cash_boxes && closeCycleForm.cash_boxes.length > 0">
+                                    <div class="space-y-2.5">
+                                        <template x-for="box in closeCycleForm.cash_boxes" :key="'cb-inp-' + box.currency_code">
+                                            <div class="rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] p-3 space-y-2">
+                                                <div class="flex items-center justify-between gap-2 text-xs tabular-nums">
+                                                    <div class="flex items-center gap-2">
+                                                        <span class="px-2 py-0.5 rounded bg-[#1C2434] dark:bg-[#313D4A] text-white text-[10.5px] font-extrabold" dir="ltr" x-text="box.currency_code"></span>
+                                                        <span class="font-extrabold text-[#1C2434] dark:text-white">المُسلّم فعلياً (<span x-text="currencySymbol(box.currency_code)"></span>)</span>
+                                                    </div>
+                                                    <span class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">
+                                                        المتوقع: <strong class="text-[#059669] dark:text-[#10B981]" x-text="formatMoney(box.expected_amount) + ' ' + currencySymbol(box.currency_code)"></strong>
+                                                    </span>
+                                                </div>
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    step="0.01"
+                                                    inputmode="decimal"
+                                                    x-model="box.delivered_amount"
+                                                    required
+                                                    :disabled="!isOnline || closingCycle"
+                                                    :placeholder="'أدخل النقد المُسلّم بعملة ' + box.currency_code"
+                                                    class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-white dark:bg-[#24303F] px-3 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-white focus:outline-none focus:border-[#059669] disabled:opacity-55"
+                                                >
+                                                <div
+                                                    x-show="boxVariance(box) !== null"
+                                                    class="flex items-center justify-between text-[11px] font-extrabold tabular-nums"
+                                                    :class="boxVariance(box) === 0 ? 'text-[#059669] dark:text-[#10B981]' : (boxVariance(box) < 0 ? 'text-[#E11D48] dark:text-rose-400' : 'text-[#D97706] dark:text-amber-300')"
+                                                >
+                                                    <span x-text="boxVariance(box) === 0 ? 'صندوق مطابق تماماً' : (boxVariance(box) < 0 ? 'عجز بالصندوق' : 'زيادة بالصندوق')"></span>
+                                                    <span x-text="formatMoney(Math.abs(boxVariance(box))) + ' ' + currencySymbol(box.currency_code)"></span>
+                                                </div>
+                                            </div>
+                                        </template>
                                     </div>
-                                </div>
+                                </template>
+
+                                {{-- Fallback Single Cash Input when cycle has no cash boxes yet --}}
+                                <template x-if="!closeCycleForm.cash_boxes || closeCycleForm.cash_boxes.length === 0">
+                                    <div class="space-y-3">
+                                        <div class="space-y-1">
+                                            <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">النقد الفعلي المُسلّم (ر.ي)</label>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="0.01"
+                                                inputmode="decimal"
+                                                x-model="closeCycleForm.actual_cash_yer"
+                                                required
+                                                :disabled="!isOnline || closingCycle"
+                                                placeholder="أدخل المبلغ الفعلي المستلم من الموزع"
+                                                class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-white focus:outline-none focus:border-[#059669] disabled:opacity-55"
+                                            >
+                                        </div>
+
+                                        <div class="space-y-1">
+                                            <div class="text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">نتيجة المطابقة الفورية</div>
+                                            <div
+                                                class="h-11 rounded-xl border px-3.5 flex items-center justify-between text-xs font-extrabold tabular-nums"
+                                                :class="liveCycleVariance === null
+                                                    ? 'bg-[#F7F9FC] dark:bg-[#1A222C] border-[#E2E8F0] dark:border-[#2E3A47] text-[#64748B] dark:text-[#94A3B8]'
+                                                    : (liveCycleVariance === 0
+                                                        ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30 text-[#059669] dark:text-[#10B981]'
+                                                        : (liveCycleVariance < 0
+                                                            ? 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/30 text-[#E11D48] dark:text-rose-300'
+                                                            : 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 text-[#D97706] dark:text-amber-300'))"
+                                            >
+                                                <span x-text="liveCycleVariance === null ? 'أدخل النقد الفعلي...' : (liveCycleVariance === 0 ? 'مطابق تماماً' : (liveCycleVariance < 0 ? 'عجز نقدي' : 'زيادة نقدية'))"></span>
+                                                <span x-show="liveCycleVariance !== null" x-text="formatMoney(Math.abs(liveCycleVariance)) + ' ر.ي'"></span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </template>
 
                                 <div class="space-y-1">
                                     <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">ملاحظات التصفية (اختياري)</label>
@@ -413,6 +456,17 @@
                                 ></span>
                             </div>
 
+                            <div x-show="selectedCycleDetail.cash_boxes && selectedCycleDetail.cash_boxes.length > 0" class="space-y-2 tabular-nums">
+                                <div class="text-[11px] font-extrabold text-[#64748B] dark:text-[#94A3B8]">صناديق النقد المعتمدة</div>
+                                <template x-for="ccb in selectedCycleDetail.cash_boxes" :key="'clcb-' + ccb.currency_code">
+                                    <div class="rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] p-3 flex items-center justify-between gap-2">
+                                        <span class="px-2 py-0.5 rounded bg-[#EFF4FB] dark:bg-[#313D4A] font-extrabold" dir="ltr" x-text="ccb.currency_code"></span>
+                                        <span class="font-bold text-[#1C2434] dark:text-slate-200">متوقع: <strong x-text="formatMoney(ccb.expected_amount) + ' ' + currencySymbol(ccb.currency_code)"></strong></span>
+                                        <span class="font-extrabold text-[#059669] dark:text-[#10B981]">مُسلّم: <strong x-text="formatMoney(ccb.delivered_amount) + ' ' + currencySymbol(ccb.currency_code)"></strong></span>
+                                    </div>
+                                </template>
+                            </div>
+
                             <div class="grid grid-cols-3 gap-2.5 tabular-nums">
                                 <div class="rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] p-3">
                                     <div class="text-[#64748B] dark:text-[#94A3B8] text-[10.5px]">المتوقع</div>
@@ -470,7 +524,7 @@
                             <th class="py-3.5 px-4 font-bold">البقالة / العميل</th>
                             <th class="py-3.5 px-4 font-bold">ملخص الأصناف</th>
                             <th class="py-3.5 px-4 font-bold text-center">الدفع</th>
-                            <th class="py-3.5 px-4 font-bold">الإجمالي (ر.ي)</th>
+                            <th class="py-3.5 px-4 font-bold">الإجمالي</th>
                             <th class="py-3.5 px-4 font-bold">التاريخ</th>
                             <th class="py-3.5 px-4 font-bold text-left">عرض</th>
                         </tr>
@@ -495,7 +549,7 @@
                                         x-text="inv.payment_type === 'cash' ? 'نقدي' : (inv.payment_type === 'partial' ? 'جزئي' : 'آجل')"
                                     ></span>
                                 </td>
-                                <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white whitespace-nowrap" x-text="formatMoney(inv.total_amount) + ' ر.ي'"></td>
+                                <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white whitespace-nowrap" x-text="formatMoney(inv.grand_total_original != null ? inv.grand_total_original : inv.total_amount) + ' ' + currencySymbol(inv.account_currency_code || inv.currency_code || 'SAR')"></td>
                                 <td class="py-3.5 px-4 text-[#64748B] dark:text-[#94A3B8] whitespace-nowrap" x-text="formatDateTime(inv.issued_at)"></td>
                                 <td class="py-3.5 px-4 text-left">
                                     <span class="px-3 py-1 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#1C2434] dark:text-white text-[11px] font-bold">التفاصيل</span>
@@ -521,7 +575,7 @@
                         <div class="font-bold text-[#1C2434] dark:text-slate-200" x-text="inv.customer_name || '—'"></div>
                         <div class="flex items-center justify-between text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                             <span x-text="formatDateTime(inv.issued_at)"></span>
-                            <span class="font-extrabold text-sm text-[#1C2434] dark:text-white" x-text="formatMoney(inv.total_amount) + ' ر.ي'"></span>
+                            <span class="font-extrabold text-sm text-[#1C2434] dark:text-white" x-text="formatMoney(inv.grand_total_original != null ? inv.grand_total_original : inv.total_amount) + ' ' + currencySymbol(inv.account_currency_code || inv.currency_code || 'SAR')"></span>
                         </div>
                     </div>
                 </template>
@@ -541,9 +595,9 @@
                         <tr>
                             <th class="py-3.5 px-4 font-bold">رقم السند</th>
                             <th class="py-3.5 px-4 font-bold">البقالة / العميل</th>
-                            <th class="py-3.5 px-4 font-bold">المبلغ والعملة</th>
+                            <th class="py-3.5 px-4 font-bold">المبلغ المستلم</th>
                             <th class="py-3.5 px-4 font-bold">سعر الصرف</th>
-                            <th class="py-3.5 px-4 font-bold">المعادل (ر.ي)</th>
+                            <th class="py-3.5 px-4 font-bold">المقيّد بالحساب</th>
                             <th class="py-3.5 px-4 font-bold">التاريخ</th>
                             <th class="py-3.5 px-4 font-bold text-left">عرض</th>
                         </tr>
@@ -554,10 +608,10 @@
                                 <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white whitespace-nowrap" dir="ltr" x-text="pay.receipt_number"></td>
                                 <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white" x-text="pay.customer_name || '—'"></td>
                                 <td class="py-3.5 px-4 font-bold text-[#1C2434] dark:text-slate-200 whitespace-nowrap">
-                                    <span x-text="formatMoney(pay.amount)"></span> <span dir="ltr" x-text="pay.currency_code || 'YER'"></span>
+                                    <span x-text="formatMoney(pay.paid_amount != null ? pay.paid_amount : pay.amount)"></span> <span dir="ltr" x-text="pay.paid_currency_code || pay.currency_code || 'YER'"></span>
                                 </td>
-                                <td class="py-3.5 px-4 font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="pay.currency_code === 'YER' ? '1.00' : formatExchangeRate(pay.exchange_rate)"></td>
-                                <td class="py-3.5 px-4 font-extrabold text-[#059669] dark:text-[#10B981] whitespace-nowrap" x-text="formatMoney(pay.amount_yer) + ' ر.ي'"></td>
+                                <td class="py-3.5 px-4 font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="(pay.paid_currency_code || pay.currency_code) === (pay.account_currency_code || pay.currency_code) ? '1.00' : formatExchangeRate(pay.exchange_rate)"></td>
+                                <td class="py-3.5 px-4 font-extrabold text-[#059669] dark:text-[#10B981] whitespace-nowrap" x-text="formatMoney(pay.account_amount != null ? pay.account_amount : pay.amount_yer) + ' ' + currencySymbol(pay.account_currency_code || pay.currency_code || 'YER')"></td>
                                 <td class="py-3.5 px-4 text-[#64748B] dark:text-[#94A3B8] whitespace-nowrap" x-text="formatDateTime(pay.paid_at)"></td>
                                 <td class="py-3.5 px-4 text-left">
                                     <span class="px-3 py-1 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#1C2434] dark:text-white text-[11px] font-bold">التفاصيل</span>
@@ -574,12 +628,12 @@
                     <div @click="openArchivePaymentModal(pay)" class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-2 text-xs cursor-pointer tabular-nums">
                         <div class="flex items-center justify-between gap-2">
                             <span class="font-extrabold text-[#1C2434] dark:text-white" dir="ltr" x-text="pay.receipt_number"></span>
-                            <span class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(pay.amount_yer) + ' ر.ي'"></span>
+                            <span class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(pay.account_amount != null ? pay.account_amount : pay.amount_yer) + ' ' + currencySymbol(pay.account_currency_code || pay.currency_code || 'YER')"></span>
                         </div>
                         <div class="font-bold text-[#1C2434] dark:text-slate-200" x-text="pay.customer_name || '—'"></div>
                         <div class="flex items-center justify-between text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                             <span x-text="formatDateTime(pay.paid_at)"></span>
-                            <span x-show="pay.currency_code !== 'YER'" x-text="formatMoney(pay.amount) + ' ' + pay.currency_code + ' (صرف ' + formatExchangeRate(pay.exchange_rate) + ')'"></span>
+                            <span x-show="(pay.paid_currency_code || pay.currency_code) !== (pay.account_currency_code || pay.currency_code)" x-text="formatMoney(pay.paid_amount != null ? pay.paid_amount : pay.amount) + ' ' + (pay.paid_currency_code || pay.currency_code) + ' (صرف ' + formatExchangeRate(pay.exchange_rate) + ')'"></span>
                         </div>
                     </div>
                 </template>

@@ -189,7 +189,8 @@
                     <div class="flex items-center justify-between pt-2 border-t border-light-outline-variant dark:border-dark-outline tabular-nums">
                         <div class="flex items-center gap-2">
                             <span class="text-base font-extrabold text-light-on-surface dark:text-dark-on-surface">
-                                <span x-text="formatMoney(inv.grand_total_base || inv.grand_total || 0)">0</span> ر.ي
+                                <span x-text="formatMoney(inv.grand_total_original != null ? inv.grand_total_original : (inv.grand_total_base || inv.grand_total || 0))">0</span>
+                                <span x-text="$store.ui.currencySymbol(inv.account_currency_code || inv.currency_code || 'SAR')"></span>
                             </span>
                             <span
                                 class="px-2 py-0.5 rounded-md text-[11px] font-extrabold"

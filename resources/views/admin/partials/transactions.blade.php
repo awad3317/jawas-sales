@@ -246,9 +246,13 @@
                                     </div>
                                 </td>
                                 <td class="py-3.5 px-4 tabular-nums">
-                                    <div class="font-extrabold text-[#1C2434] dark:text-white"><span x-text="formatMoney(inv.total_amount)"></span> ر.ي</div>
+                                    <div class="font-extrabold text-[#1C2434] dark:text-white">
+                                        <span x-text="formatMoney(inv.grand_total_original != null ? inv.grand_total_original : inv.total_amount)"></span>
+                                        <span x-text="currencySymbol(inv.account_currency_code || inv.currency_code || 'SAR')"></span>
+                                    </div>
                                     <div x-show="Number(inv.remaining_amount) > 0" class="text-[11px] font-bold text-[#E11D48] dark:text-rose-400">
-                                        متبقي: <span x-text="formatMoney(inv.remaining_amount)"></span> ر.ي
+                                        متبقي: <span x-text="formatMoney(inv.remaining_amount_original != null ? inv.remaining_amount_original : inv.remaining_amount)"></span>
+                                        <span x-text="currencySymbol(inv.account_currency_code || inv.currency_code || 'SAR')"></span>
                                     </div>
                                 </td>
                                 <td class="py-3.5 px-4 text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums" x-text="formatDateTime(inv.issued_at)"></td>
@@ -267,7 +271,7 @@
                 <div @click="openArchiveInvoiceModal(inv)" class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 space-y-2 cursor-pointer">
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums" dir="ltr" x-text="inv.invoice_number"></span>
-                        <span class="text-xs font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums" x-text="formatMoney(inv.total_amount) + ' ر.ي'"></span>
+                        <span class="text-xs font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums" x-text="formatMoney(inv.grand_total_original != null ? inv.grand_total_original : inv.total_amount) + ' ' + currencySymbol(inv.account_currency_code || inv.currency_code || 'SAR')"></span>
                     </div>
                     <div class="text-xs font-bold text-[#1C2434] dark:text-slate-200" x-text="inv.customer_name + (inv.region_name ? ' • ' + inv.region_name : '')"></div>
                     <div class="flex items-center justify-between text-[11px] text-[#64748B] dark:text-[#94A3B8]">
@@ -294,8 +298,8 @@
                             <th class="py-3.5 px-4">رقم السند</th>
                             <th class="py-3.5 px-4">البقالة والمنطقة</th>
                             <th class="py-3.5 px-4">جهة التحصيل</th>
-                            <th class="py-3.5 px-4">المبلغ بالعملة</th>
-                            <th class="py-3.5 px-4">المعادل (ر.ي)</th>
+                            <th class="py-3.5 px-4">المبلغ المستلم</th>
+                            <th class="py-3.5 px-4">المقيّد بالحساب</th>
                             <th class="py-3.5 px-4">التاريخ والوقت</th>
                             <th class="py-3.5 px-4 text-left">عرض</th>
                         </tr>
@@ -316,10 +320,15 @@
                                     ></span>
                                 </td>
                                 <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums">
-                                    <span x-text="formatMoney(pay.amount)"></span> <span dir="ltr" x-text="pay.currency_code"></span>
+                                    <div>
+                                        <span x-text="formatMoney(pay.paid_amount != null ? pay.paid_amount : pay.amount)"></span>
+                                        <span dir="ltr" x-text="pay.paid_currency_code || pay.currency_code"></span>
+                                    </div>
+                                    <div x-show="pay.receipt_summary" class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8] mt-0.5 max-w-[210px] truncate" x-text="pay.receipt_summary"></div>
                                 </td>
                                 <td class="py-3.5 px-4 font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums">
-                                    <span x-text="formatMoney(pay.amount_yer)"></span> ر.ي
+                                    <span x-text="formatMoney(pay.account_amount != null ? pay.account_amount : pay.amount_yer)"></span>
+                                    <span x-text="currencySymbol(pay.account_currency_code || pay.currency_code || 'YER')"></span>
                                 </td>
                                 <td class="py-3.5 px-4 text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums" x-text="formatDateTime(pay.paid_at)"></td>
                                 <td class="py-3.5 px-4 text-left">
@@ -337,8 +346,9 @@
                 <div @click="openArchivePaymentModal(pay)" class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 space-y-2 cursor-pointer">
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums" dir="ltr" x-text="pay.receipt_number"></span>
-                        <span class="text-xs font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums" x-text="formatMoney(pay.amount_yer) + ' ر.ي'"></span>
+                        <span class="text-xs font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums" x-text="formatMoney(pay.account_amount != null ? pay.account_amount : pay.amount_yer) + ' ' + currencySymbol(pay.account_currency_code || pay.currency_code || 'YER')"></span>
                     </div>
+                    <div x-show="pay.receipt_summary" class="text-[10.5px] font-bold text-[#059669] dark:text-[#10B981]" x-text="pay.receipt_summary"></div>
                     <div class="text-xs font-bold text-[#1C2434] dark:text-slate-200" x-text="pay.customer_name"></div>
                     <div class="flex items-center justify-between text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                         <span x-text="pay.distributor_name"></span>

@@ -39,7 +39,7 @@
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=15">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=16">
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
@@ -47,7 +47,7 @@
 <body class="bg-[#F1F5F9] dark:bg-[#1A222C] text-[#1C2434] dark:text-[#F1F5F9] antialiased selection:bg-[#059669] selection:text-white">
 <div
     x-data="adminApp()"
-    @keydown.escape.window="if (confirmModal.open) { closeConfirm(); return; } closeNotificationBell(); profileMenuOpen = false; sidebarOpen = false; regionModalOpen = false; distributorModalOpen = false; outboxModalOpen = false; selectedNotificationInvoice = null; productModalOpen = false; currencyModalOpen = false; openCycleModalOpen = false; customerModalOpen = false; officePaymentModalOpen = false; archiveDetailModalOpen = false; distributorClearanceModalOpen = false; if (photoLightboxOpen) { closePhotoLightbox(); }"
+    @keydown.escape.window="if (confirmModal.open) { closeConfirm(); return; } closeNotificationBell(); profileMenuOpen = false; sidebarOpen = false; regionModalOpen = false; distributorModalOpen = false; outboxModalOpen = false; selectedNotificationInvoice = null; productModalOpen = false; currencyModalOpen = false; openCycleModalOpen = false; customerModalOpen = false; openAccountModalOpen = false; officePaymentModalOpen = false; archiveDetailModalOpen = false; distributorClearanceModalOpen = false; if (photoLightboxOpen) { closePhotoLightbox(); }"
 >
 <div id="jawas-admin-app" class="min-h-screen flex flex-col">
     {{-- Sleek 2px Top Sync/Bootstrap Progress Bar --}}
@@ -542,7 +542,7 @@
                                                         x-text="inv.payment_type === 'cash' ? 'نقدي' : (inv.payment_type === 'partial' ? 'دفع جزئي' : 'آجل')"
                                                     ></span>
                                                 </div>
-                                                <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums shrink-0" x-text="formatMoney(inv.total_amount) + ' ر.ي'"></span>
+                                                <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums shrink-0" x-text="formatMoney(inv.grand_total_original != null ? inv.grand_total_original : inv.total_amount) + ' ' + currencySymbol(inv.account_currency_code || inv.currency_code || 'SAR')"></span>
                                             </div>
 
                                             {{-- Middle line: Store + Region --}}
@@ -1045,7 +1045,7 @@
                                 <tr>
                                     <td class="py-2.5 px-3 font-bold text-[#1C2434] dark:text-white" x-text="item.product_name"></td>
                                     <td class="py-2.5 px-3 text-[#64748B] dark:text-slate-300 font-semibold tabular-nums" x-text="formatNotificationItemQty(item)"></td>
-                                    <td class="py-2.5 px-3 font-extrabold text-[#1C2434] dark:text-white tabular-nums text-left whitespace-nowrap" x-text="formatMoney(item.line_total) + ' ر.ي'"></td>
+                                    <td class="py-2.5 px-3 font-extrabold text-[#1C2434] dark:text-white tabular-nums text-left whitespace-nowrap" x-text="formatMoney(item.line_total) + ' ' + currencySymbol(selectedNotificationInvoice ? (selectedNotificationInvoice.account_currency_code || selectedNotificationInvoice.currency_code || 'SAR') : 'SAR')"></td>
                                 </tr>
                             </template>
                         </tbody>
@@ -1067,11 +1067,11 @@
                 <div class="grid grid-cols-3 gap-2 text-center tabular-nums">
                     <div class="rounded-lg bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-2">
                         <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">الإجمالي</div>
-                        <div class="text-xs sm:text-sm font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="formatMoney(selectedNotificationInvoice ? selectedNotificationInvoice.total_amount : 0) + ' ر.ي'"></div>
+                        <div class="text-xs sm:text-sm font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="formatMoney(selectedNotificationInvoice ? (selectedNotificationInvoice.grand_total_original != null ? selectedNotificationInvoice.grand_total_original : selectedNotificationInvoice.total_amount) : 0) + ' ' + currencySymbol(selectedNotificationInvoice ? (selectedNotificationInvoice.account_currency_code || selectedNotificationInvoice.currency_code || 'SAR') : 'SAR')"></div>
                     </div>
                     <div class="rounded-lg bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-2">
                         <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">المدفوع</div>
-                        <div class="text-xs sm:text-sm font-extrabold text-[#059669] dark:text-[#10B981] mt-0.5" x-text="formatMoney(selectedNotificationInvoice ? selectedNotificationInvoice.paid_amount : 0) + ' ر.ي'"></div>
+                        <div class="text-xs sm:text-sm font-extrabold text-[#059669] dark:text-[#10B981] mt-0.5" x-text="formatMoney(selectedNotificationInvoice ? (selectedNotificationInvoice.paid_amount_original != null ? selectedNotificationInvoice.paid_amount_original : selectedNotificationInvoice.paid_amount) : 0) + ' ' + currencySymbol(selectedNotificationInvoice ? (selectedNotificationInvoice.account_currency_code || selectedNotificationInvoice.currency_code || 'SAR') : 'SAR')"></div>
                     </div>
                     <div class="rounded-lg bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-2">
                         <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">المتبقي (عليه)</div>
@@ -1080,7 +1080,7 @@
                             :class="selectedNotificationInvoice && Number(selectedNotificationInvoice.remaining_amount) > 0
                                 ? 'text-[#E11D48] dark:text-rose-400'
                                 : 'text-[#059669] dark:text-[#10B981]'"
-                            x-text="formatMoney(selectedNotificationInvoice ? selectedNotificationInvoice.remaining_amount : 0) + ' ر.ي'"
+                            x-text="formatMoney(selectedNotificationInvoice ? (selectedNotificationInvoice.remaining_amount_original != null ? selectedNotificationInvoice.remaining_amount_original : selectedNotificationInvoice.remaining_amount) : 0) + ' ' + currencySymbol(selectedNotificationInvoice ? (selectedNotificationInvoice.account_currency_code || selectedNotificationInvoice.currency_code || 'SAR') : 'SAR')"
                         ></div>
                     </div>
                 </div>
@@ -1155,6 +1155,25 @@
                                 <option :value="String(cat.id)" x-text="cat.name"></option>
                             </template>
                         </select>
+                    </div>
+
+                    <div class="sm:col-span-2 space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">عملة تسعير المنتج</label>
+                            <span x-show="productForm.units_per_carton_locked" class="text-[10px] font-extrabold text-[#D97706] dark:text-amber-300">مقفل</span>
+                        </div>
+                        <select
+                            x-model="productForm.currency_code"
+                            :disabled="productForm.units_per_carton_locked"
+                            class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3 text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669] disabled:opacity-60 disabled:cursor-not-allowed"
+                        >
+                            <template x-for="cur in activeCurrenciesList" :key="'pcur-' + cur.code">
+                                <option :value="cur.code" x-text="cur.name_ar + ' (' + cur.code + ' - ' + currencySymbol(cur.code) + ')'"></option>
+                            </template>
+                        </select>
+                        <p x-show="productForm.units_per_carton_locked" class="text-[10.5px] font-bold text-[#64748B] dark:text-[#94A3B8]">
+                            مقفل لحماية دقة المخزون والعمليات السابقة
+                        </p>
                     </div>
 
                     <div class="sm:col-span-2 rounded-xl bg-[#F7F9FC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3 space-y-2">
@@ -1238,7 +1257,7 @@
                     </div>
 
                     <div class="space-y-1" :class="productForm.is_carton_only && !productForm.units_per_carton_locked ? 'sm:col-span-2' : ''">
-                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]" x-text="'سعر ' + productMajorUnit + ' (ر.ي)'"></label>
+                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]" x-text="'سعر ' + productMajorUnit + ' (' + currencySymbol(productForm.currency_code) + ')'"></label>
                         <input
                             type="number"
                             min="1"
@@ -1252,7 +1271,7 @@
                     </div>
 
                     <div x-show="!productForm.is_carton_only" class="space-y-1">
-                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">سعر الوحدة الصغرى (ر.ي)</label>
+                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]" x-text="'سعر الوحدة الصغرى (' + currencySymbol(productForm.currency_code) + ')'"></label>
                         <input
                             type="number"
                             min="1"
@@ -1277,7 +1296,7 @@
 
                     <div x-show="productForm.has_clearance" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
                         <div class="space-y-1">
-                            <label class="block text-[11px] font-bold text-[#1C2434] dark:text-slate-200" x-text="'سعر التصفية للـ' + productMajorUnit + ' (ر.ي)'"></label>
+                            <label class="block text-[11px] font-bold text-[#1C2434] dark:text-slate-200" x-text="'سعر التصفية للـ' + productMajorUnit + ' (' + currencySymbol(productForm.currency_code) + ')'"></label>
                             <input
                                 type="number"
                                 min="1"
@@ -1661,6 +1680,67 @@
         </div>
     </div>
 
+    {{-- Modal: Open Extra Currency Ledger Account for Customer (Online-Only) --}}
+    <div x-cloak x-show="openAccountModalOpen" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
+        <div @click="openAccountModalOpen = false" class="fixed inset-0 bg-slate-950/60 admin-modal-backdrop"></div>
+        <div class="relative z-10 w-full sm:max-w-md bg-white dark:bg-[#24303F] rounded-t-2xl sm:rounded-2xl border border-[#E2E8F0] dark:border-[#2E3A47] shadow-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-[#E2E8F0] dark:border-[#2E3A47]">
+                <div>
+                    <h3 class="text-base font-extrabold text-[#1C2434] dark:text-white">فتح دفتر عملة إضافية</h3>
+                    <p class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]" x-text="statementCustomer ? statementCustomer.name : ''"></p>
+                </div>
+                <button type="button" @click="openAccountModalOpen = false" class="w-8 h-8 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8] flex items-center justify-center">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div x-show="openAccountError !== ''" class="rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 px-3 py-2 text-xs font-extrabold text-[#E11D48] dark:text-rose-300" x-text="openAccountError"></div>
+
+            <form @submit.prevent="submitOpenCustomerAccount()" class="space-y-4">
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">العملة المطلوبة</label>
+                    <select
+                        x-model="openAccountForm.currency_code"
+                        class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3 text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                    >
+                        <template x-for="cur in availableCurrenciesToOpenForCustomer" :key="'oacc-' + cur.code">
+                            <option :value="cur.code" x-text="cur.name_ar + ' (' + cur.code + ' - ' + currencySymbol(cur.code) + ')'"></option>
+                        </template>
+                    </select>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">الرصيد الافتتاحي (<span x-text="currencySymbol(openAccountForm.currency_code)"></span> — اختياري)</label>
+                    <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        inputmode="decimal"
+                        x-model="openAccountForm.opening_balance"
+                        placeholder="0.00"
+                        class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                    >
+                </div>
+
+                <div class="flex items-center gap-2.5 pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
+                    <button
+                        type="submit"
+                        :disabled="openAccountSubmitting || !isOnline || availableCurrenciesToOpenForCustomer.length === 0"
+                        class="admin-tap flex-1 h-11 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold disabled:opacity-50"
+                        x-text="openAccountSubmitting ? 'جاري فتح الدفتر...' : 'فتح دفتر العملة الآن'"
+                    ></button>
+                    <button
+                        type="button"
+                        @click="openAccountModalOpen = false"
+                        class="h-11 px-4 rounded-xl bg-[#EFF4FB] dark:bg-[#313D4A] text-[#1C2434] dark:text-white text-xs font-extrabold"
+                    >إلغاء</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     {{-- Modal: Direct Office Payment (Strictly Online-Only) --}}
     <div x-cloak x-show="officePaymentModalOpen" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true">
         <div @click="officePaymentModalOpen = false" class="fixed inset-0 bg-slate-950/60 admin-modal-backdrop"></div>
@@ -1681,13 +1761,24 @@
                 التسديد المباشر في الإدارة يتطلب اتصالاً مباشراً بالإنترنت — لا يُسمح بحفظ السند أوفلاين لضمان مطابقة الرصيد اللحظية.
             </div>
 
-            <div x-show="officePaymentTarget" class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3 flex items-center justify-between text-xs">
-                <span class="font-bold text-[#64748B] dark:text-[#94A3B8]">الرصيد القائم حالياً:</span>
-                <span
-                    class="px-2.5 py-1 rounded-full font-extrabold tabular-nums"
-                    :class="formatBalanceBadgeClass(officePaymentTarget ? officePaymentTarget.current_balance : 0)"
-                    x-text="formatBalanceLabel(officePaymentTarget ? officePaymentTarget.current_balance : 0)"
-                ></span>
+            {{-- Target Account Selector --}}
+            <div x-show="officePaymentCustomerAccounts.length > 0" class="space-y-1.5">
+                <div class="text-[11px] font-extrabold text-[#64748B] dark:text-[#94A3B8]">الحساب المستهدف بالتسديد:</div>
+                <div class="flex flex-wrap gap-1.5">
+                    <template x-for="acc in officePaymentCustomerAccounts" :key="'op-acc-' + (acc.id || acc.currency_code)">
+                        <button
+                            type="button"
+                            @click="selectOfficePaymentAccount(acc)"
+                            class="px-3 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition"
+                            :class="officePaymentAccountCurrency === String(acc.currency_code).toUpperCase()
+                                ? 'bg-[#059669] border-[#059669] text-white'
+                                : 'bg-[#F8FAFC] dark:bg-[#1A222C] border-[#E2E8F0] dark:border-[#2E3A47] text-[#1C2434] dark:text-slate-200'"
+                        >
+                            <span x-text="acc.currency_code === 'SAR' ? 'دفتر السعودي' : (acc.currency_code === 'YER' ? 'دفتر اليمني' : 'دفتر ' + acc.currency_code)"></span>
+                            <span class="tabular-nums opacity-90" x-text="formatBalanceLabel(acc.current_balance, acc.currency_code)"></span>
+                        </button>
+                    </template>
+                </div>
             </div>
 
             <div x-show="officePaymentError !== ''" class="rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 px-3 py-2 text-xs font-extrabold text-[#E11D48] dark:text-rose-300" x-text="officePaymentError"></div>
@@ -1698,16 +1789,25 @@
                         <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">العملة المستلمة</label>
                         <select
                             x-model="officePaymentForm.currency_code"
+                            @change="onOfficePaidCurrencyChanged()"
                             class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] pe-8 ps-3 text-xs font-bold text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
                         >
-                            <template x-for="cur in currencies.filter(function(c){ return c.is_active; })" :key="cur.code">
+                            <template x-for="cur in activeCurrenciesList" :key="cur.code">
                                 <option :value="cur.code" x-text="cur.name_ar + ' (' + cur.code + ') — صرف: ' + formatExchangeRate(cur.exchange_rate)"></option>
                             </template>
                         </select>
                     </div>
 
                     <div class="sm:col-span-5 space-y-1.5">
-                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">المبلغ المستلم</label>
+                        <div class="flex items-center justify-between">
+                            <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">المبلغ المستلم</label>
+                            <button
+                                type="button"
+                                x-show="selectedOfficePaymentAccount && Number(selectedOfficePaymentAccount.current_balance) > 0.009"
+                                @click="fillFullOfficePayment()"
+                                class="text-[10.5px] font-extrabold text-[#059669] dark:text-[#10B981] hover:underline"
+                            >سداد كامل</button>
+                        </div>
                         <input
                             type="number"
                             step="0.01"
@@ -1721,18 +1821,33 @@
                     </div>
                 </div>
 
+                <label
+                    x-cloak
+                    x-show="officePaymentCanFullSettleInYer"
+                    class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] text-xs font-bold cursor-pointer"
+                >
+                    <span>تسوية كاملة للحساب بتقريب 100 ر.ي (<span x-text="formatMoney(officePaymentFullYerRoundedAmount)"></span> ر.ي)</span>
+                    <input
+                        type="checkbox"
+                        x-model="officePaymentForm.is_full_settlement"
+                        @change="if(officePaymentForm.is_full_settlement){ officePaymentForm.amount = officePaymentFullYerRoundedAmount; }"
+                        class="w-4 h-4 rounded text-[#059669]"
+                    >
+                </label>
+
                 <div class="rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 p-3 space-y-1.5 text-xs">
                     <div class="flex items-center justify-between">
-                        <span class="font-bold text-[#64748B] dark:text-slate-300">المعادل بالريال اليمني:</span>
+                        <span class="font-bold text-[#64748B] dark:text-slate-300" x-text="'المخصوم من حساب (' + officePaymentAccountCurrency + '):'"></span>
                         <span class="font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums">
-                            <span x-text="formatMoney(computedOfficePaymentYer)">0</span> ر.ي
+                            <span x-text="formatMoney(officePaymentAccountAmount)">0</span> <span x-text="currencySymbol(officePaymentAccountCurrency)"></span>
                         </span>
                     </div>
-                    <div x-show="officePaymentTarget" class="flex items-center justify-between">
-                        <span class="font-bold text-[#64748B] dark:text-slate-300">الرصيد المتوقع بعد التسديد:</span>
+                    <div x-show="officePaymentIsCrossCurrency && Number(officePaymentForm.amount) > 0" class="text-[11px] font-extrabold text-[#1C2434] dark:text-slate-200" x-text="officePaymentReceiptPreview"></div>
+                    <div x-show="selectedOfficePaymentAccount" class="flex items-center justify-between">
+                        <span class="font-bold text-[#64748B] dark:text-slate-300">الرصيد المتوقع في الحساب بعد التسديد:</span>
                         <span
                             class="font-extrabold tabular-nums"
-                            x-text="formatBalanceLabel((Number(officePaymentTarget ? officePaymentTarget.current_balance : 0) || 0) - computedOfficePaymentYer)"
+                            x-text="formatBalanceLabel((Number(selectedOfficePaymentAccount ? selectedOfficePaymentAccount.current_balance : 0) || 0) - officePaymentAccountAmount, officePaymentAccountCurrency)"
                         ></span>
                     </div>
                 </div>
@@ -1842,11 +1957,11 @@
                                             <td class="py-2.5 px-3 font-bold text-[#1C2434] dark:text-white">
                                                 <div x-text="item.product_name"></div>
                                                 <div x-show="item.is_clearance || Number(item.discount_amount) > 0" class="text-[10px] font-bold text-[#059669]">
-                                                    تصفية — خصم <span x-text="formatMoney(item.discount_amount)"></span> ر.ي
+                                                    تصفية — خصم <span x-text="formatMoney(item.discount_amount)"></span> <span x-text="currencySymbol(archiveDetailItem.currency_code)"></span>
                                                 </div>
                                             </td>
                                             <td class="py-2.5 px-3 text-center font-semibold tabular-nums text-[#64748B] dark:text-slate-300" x-text="formatNotificationItemQty(item)"></td>
-                                            <td class="py-2.5 px-3 text-left font-extrabold tabular-nums text-[#1C2434] dark:text-white" x-text="formatMoney(item.line_total) + ' ر.ي'"></td>
+                                            <td class="py-2.5 px-3 text-left font-extrabold tabular-nums text-[#1C2434] dark:text-white" x-text="formatMoney(item.line_total) + ' ' + currencySymbol(archiveDetailItem.currency_code)"></td>
                                         </tr>
                                     </template>
                                 </tbody>
@@ -1855,16 +1970,16 @@
 
                         <div class="grid grid-cols-3 gap-2.5 text-center tabular-nums">
                             <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3">
-                                <div class="text-[11px] font-bold text-[#64748B]">الإجمالي</div>
-                                <div class="text-sm font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="formatMoney(archiveDetailItem.total_amount) + ' ر.ي'"></div>
+                                <div class="text-[11px] font-bold text-[#64748B]">الإجمالي (<span x-text="archiveDetailItem.currency_code || 'SAR'"></span>)</div>
+                                <div class="text-sm font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="formatMoney(archiveDetailItem.grand_total_original != null ? archiveDetailItem.grand_total_original : archiveDetailItem.total_amount) + ' ' + currencySymbol(archiveDetailItem.currency_code)"></div>
                             </div>
                             <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3">
                                 <div class="text-[11px] font-bold text-[#64748B]">المدفوع</div>
-                                <div class="text-sm font-extrabold text-[#059669] dark:text-[#10B981] mt-0.5" x-text="formatMoney(archiveDetailItem.paid_amount) + ' ر.ي'"></div>
+                                <div class="text-sm font-extrabold text-[#059669] dark:text-[#10B981] mt-0.5" x-text="formatMoney(archiveDetailItem.paid_amount_original != null ? archiveDetailItem.paid_amount_original : archiveDetailItem.paid_amount) + ' ' + currencySymbol(archiveDetailItem.currency_code)"></div>
                             </div>
                             <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3">
                                 <div class="text-[11px] font-bold text-[#64748B]">المتبقي الآجل</div>
-                                <div class="text-sm font-extrabold mt-0.5" :class="Number(archiveDetailItem.remaining_amount) > 0 ? 'text-[#E11D48]' : 'text-[#059669]'" x-text="formatMoney(archiveDetailItem.remaining_amount) + ' ر.ي'"></div>
+                                <div class="text-sm font-extrabold mt-0.5" :class="Number(archiveDetailItem.remaining_amount) > 0 ? 'text-[#E11D48]' : 'text-[#059669]'" x-text="formatMoney(archiveDetailItem.remaining_amount_original != null ? archiveDetailItem.remaining_amount_original : archiveDetailItem.remaining_amount) + ' ' + currencySymbol(archiveDetailItem.currency_code)"></div>
                             </div>
                         </div>
 
@@ -1890,20 +2005,23 @@
                             </div>
                         </div>
 
+                        <div x-show="archiveDetailItem.receipt_summary" class="rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 p-3 text-xs font-extrabold text-[#059669] dark:text-[#10B981]" x-text="archiveDetailItem.receipt_summary"></div>
+
                         <div class="rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] p-4 space-y-2 text-xs tabular-nums">
                             <div class="flex items-center justify-between">
-                                <span class="font-bold text-[#64748B]">المبلغ المستلم بالعملة:</span>
+                                <span class="font-bold text-[#64748B]">المبلغ المستلم:</span>
                                 <span class="text-sm font-extrabold text-[#1C2434] dark:text-white">
-                                    <span x-text="formatMoney(archiveDetailItem.amount)"></span> <span dir="ltr" x-text="archiveDetailItem.currency_code"></span>
+                                    <span x-text="formatMoney(archiveDetailItem.paid_amount != null ? archiveDetailItem.paid_amount : archiveDetailItem.amount)"></span>
+                                    <span dir="ltr" x-text="archiveDetailItem.paid_currency_code || archiveDetailItem.currency_code"></span>
                                 </span>
                             </div>
-                            <div x-show="archiveDetailItem.currency_code !== 'YER'" class="flex items-center justify-between">
+                            <div x-show="(archiveDetailItem.paid_currency_code || archiveDetailItem.currency_code) !== (archiveDetailItem.account_currency_code || archiveDetailItem.currency_code)" class="flex items-center justify-between">
                                 <span class="font-bold text-[#64748B]">سعر الصرف المعتمد:</span>
                                 <span class="font-bold text-[#1C2434] dark:text-slate-200" x-text="formatExchangeRate(archiveDetailItem.exchange_rate)"></span>
                             </div>
                             <div class="flex items-center justify-between pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
-                                <span class="font-extrabold text-[#1C2434] dark:text-white">المبلغ المعتمد بالريال اليمني:</span>
-                                <span class="text-base font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(archiveDetailItem.amount_yer) + ' ر.ي'"></span>
+                                <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="'المقيّد في حساب (' + (archiveDetailItem.account_currency_code || archiveDetailItem.currency_code || 'YER') + '):'"></span>
+                                <span class="text-base font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(archiveDetailItem.account_amount != null ? archiveDetailItem.account_amount : archiveDetailItem.amount_yer) + ' ' + currencySymbol(archiveDetailItem.account_currency_code || archiveDetailItem.currency_code || 'YER')"></span>
                             </div>
                         </div>
 
@@ -1970,7 +2088,7 @@
                                 <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">الوحدة الكبرى</th>
                                 <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">الوحدات الصغرى</th>
                                 <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">السعر</th>
-                                <th class="py-2 px-3 text-left">الإجمالي (ر.ي)</th>
+                                <th class="py-2 px-3 text-left">الإجمالي (<span x-text="currencySymbol(printDocument.data.currency_code)"></span>)</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-[#CBD5E1] tabular-nums">
@@ -1992,16 +2110,16 @@
 
                     <div class="grid grid-cols-3 gap-3 text-xs tabular-nums a4-avoid-break">
                         <div class="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3">
-                            <div class="text-[#64748B] font-bold">إجمالي الفاتورة</div>
-                            <div class="text-sm font-extrabold mt-1" x-text="formatMoney(printDocument.data.total_amount) + ' ر.ي'"></div>
+                            <div class="text-[#64748B] font-bold">إجمالي الفاتورة (<span x-text="printDocument.data.currency_code || 'SAR'"></span>)</div>
+                            <div class="text-sm font-extrabold mt-1" x-text="formatMoney(printDocument.data.grand_total_original != null ? printDocument.data.grand_total_original : printDocument.data.total_amount) + ' ' + currencySymbol(printDocument.data.currency_code)"></div>
                         </div>
                         <div class="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3">
                             <div class="text-[#64748B] font-bold">المدفوع</div>
-                            <div class="text-sm font-extrabold text-[#059669] mt-1" x-text="formatMoney(printDocument.data.paid_amount) + ' ر.ي'"></div>
+                            <div class="text-sm font-extrabold text-[#059669] mt-1" x-text="formatMoney(printDocument.data.paid_amount_original != null ? printDocument.data.paid_amount_original : printDocument.data.paid_amount) + ' ' + currencySymbol(printDocument.data.currency_code)"></div>
                         </div>
                         <div class="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3">
                             <div class="text-[#64748B] font-bold">المتبقي</div>
-                            <div class="text-sm font-extrabold mt-1" x-text="Number(printDocument.data.remaining_amount || 0) > 0.009 ? ('عليه ' + formatMoney(printDocument.data.remaining_amount) + ' ر.ي') : 'خالص'"></div>
+                            <div class="text-sm font-extrabold mt-1" x-text="Number(printDocument.data.remaining_amount || 0) > 0.009 ? ('عليه ' + formatMoney(printDocument.data.remaining_amount_original != null ? printDocument.data.remaining_amount_original : printDocument.data.remaining_amount) + ' ' + currencySymbol(printDocument.data.currency_code)) : 'خالص'"></div>
                         </div>
                     </div>
 
@@ -2027,21 +2145,24 @@
                         </div>
                     </div>
 
+                    <div x-show="printDocument.data.receipt_summary" class="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3 text-xs font-extrabold text-[#059669]" x-text="printDocument.data.receipt_summary"></div>
+
                     <table class="w-full text-right text-xs border border-[#CBD5E1] tabular-nums a4-avoid-break">
                         <tbody>
                             <tr class="bg-[#F8FAFC] border-b border-[#CBD5E1]">
                                 <th class="py-2.5 px-4 font-bold w-1/3 border-l border-[#CBD5E1]">المبلغ المستلم بالعملة</th>
                                 <td class="py-2.5 px-4 font-extrabold text-sm">
-                                    <span x-text="formatMoney(printDocument.data.amount)"></span> <span dir="ltr" x-text="printDocument.data.currency_code"></span>
+                                    <span x-text="formatMoney(printDocument.data.paid_amount != null ? printDocument.data.paid_amount : printDocument.data.amount)"></span>
+                                    <span dir="ltr" x-text="printDocument.data.paid_currency_code || printDocument.data.currency_code"></span>
                                 </td>
                             </tr>
-                            <tr x-show="printDocument.data.currency_code !== 'YER'" class="border-b border-[#CBD5E1]">
+                            <tr x-show="(printDocument.data.paid_currency_code || printDocument.data.currency_code) !== (printDocument.data.account_currency_code || printDocument.data.currency_code)" class="border-b border-[#CBD5E1]">
                                 <th class="py-2.5 px-4 font-bold border-l border-[#CBD5E1]">سعر الصرف المعتمد</th>
                                 <td class="py-2.5 px-4 font-bold" x-text="formatExchangeRate(printDocument.data.exchange_rate)"></td>
                             </tr>
                             <tr class="bg-[#F1F5F9]">
-                                <th class="py-3 px-4 font-extrabold border-l border-[#CBD5E1]">المعادل المعتمد بالريال اليمني</th>
-                                <td class="py-3 px-4 font-extrabold text-base text-[#059669]" x-text="formatMoney(printDocument.data.amount_yer) + ' ر.ي'"></td>
+                                <th class="py-3 px-4 font-extrabold border-l border-[#CBD5E1]" x-text="'المقيّد في حساب (' + (printDocument.data.account_currency_code || printDocument.data.currency_code || 'YER') + ')'"></th>
+                                <td class="py-3 px-4 font-extrabold text-base text-[#059669]" x-text="formatMoney(printDocument.data.account_amount != null ? printDocument.data.account_amount : printDocument.data.amount_yer) + ' ' + currencySymbol(printDocument.data.account_currency_code || printDocument.data.currency_code || 'YER')"></td>
                             </tr>
                         </tbody>
                     </table>
@@ -2063,13 +2184,13 @@
                             <div x-show="printDocument.data.customer && printDocument.data.customer.created_at" class="text-[10.5px] text-[#475569] mt-0.5" x-text="'تاريخ التسجيل: ' + formatDateTime(printDocument.data.customer.created_at)"></div>
                         </div>
                         <div>
-                            <div class="text-[#64748B] font-bold">إجمالي عليه / له</div>
-                            <div class="font-extrabold text-[#E11D48] mt-0.5" x-text="'عليه: ' + formatMoney(printDocument.data.summary ? printDocument.data.summary.total_debit : 0) + ' ر.ي'"></div>
-                            <div class="font-extrabold text-[#059669]" x-text="'له: ' + formatMoney(printDocument.data.summary ? printDocument.data.summary.total_credit : 0) + ' ر.ي'"></div>
+                            <div class="text-[#64748B] font-bold">إجمالي عليه / له (<span x-text="(printDocument.data.summary && printDocument.data.summary.currency_code) || 'YER'"></span>)</div>
+                            <div class="font-extrabold text-[#E11D48] mt-0.5" x-text="'عليه: ' + formatMoney(printDocument.data.summary ? printDocument.data.summary.total_debit : 0) + ' ' + currencySymbol(printDocument.data.summary ? printDocument.data.summary.currency_code : 'YER')"></div>
+                            <div class="font-extrabold text-[#059669]" x-text="'له: ' + formatMoney(printDocument.data.summary ? printDocument.data.summary.total_credit : 0) + ' ' + currencySymbol(printDocument.data.summary ? printDocument.data.summary.currency_code : 'YER')"></div>
                         </div>
                         <div>
                             <div class="text-[#64748B] font-bold">الرصيد النهائي</div>
-                            <div class="text-sm font-extrabold mt-1" x-text="formatBalanceLabel(printDocument.data.summary ? printDocument.data.summary.current_balance : 0)"></div>
+                            <div class="text-sm font-extrabold mt-1" x-text="formatBalanceLabel(printDocument.data.summary ? printDocument.data.summary.current_balance : 0, printDocument.data.summary ? printDocument.data.summary.currency_code : 'YER')"></div>
                         </div>
                     </div>
 
@@ -2078,8 +2199,8 @@
                             <tr class="bg-[#F1F5F9] border-b border-[#CBD5E1] font-extrabold text-[#0F172A]">
                                 <th class="py-2 px-2.5 border-l border-[#CBD5E1]">التاريخ والوقت</th>
                                 <th class="py-2 px-3 border-l border-[#CBD5E1]">البيان / المرجع</th>
-                                <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">عليه (ر.ي)</th>
-                                <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">له (ر.ي)</th>
+                                <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">عليه (<span x-text="currencySymbol(printDocument.data.summary ? printDocument.data.summary.currency_code : 'YER')"></span>)</th>
+                                <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">له (<span x-text="currencySymbol(printDocument.data.summary ? printDocument.data.summary.currency_code : 'YER')"></span>)</th>
                                 <th class="py-2 px-3 text-left">الرصيد</th>
                             </tr>
                         </thead>
@@ -2094,7 +2215,7 @@
                                     </td>
                                     <td class="py-2 px-2.5 border-l border-[#CBD5E1] text-center font-bold text-[#E11D48]" x-text="Number(entry.debit) > 0 ? formatMoney(entry.debit) : '—'"></td>
                                     <td class="py-2 px-2.5 border-l border-[#CBD5E1] text-center font-bold text-[#059669]" x-text="Number(entry.credit) > 0 ? formatMoney(entry.credit) : '—'"></td>
-                                    <td class="py-2 px-3 text-left font-extrabold whitespace-nowrap" x-text="formatBalanceLabel(entry.balance_after)"></td>
+                                    <td class="py-2 px-3 text-left font-extrabold whitespace-nowrap" x-text="formatBalanceLabel(entry.balance_after, (printDocument.data.summary && printDocument.data.summary.currency_code) || 'YER')"></td>
                                 </tr>
                             </template>
                         </tbody>
@@ -2148,6 +2269,30 @@
                             <div class="text-[#64748B] font-bold">الفارق النقدي</div>
                             <div class="font-extrabold mt-1" x-text="printDocument.data.cycle && printDocument.data.cycle.cash_variance_yer !== null ? ((Number(printDocument.data.cycle.cash_variance_yer) < 0 ? 'عجز ' : (Number(printDocument.data.cycle.cash_variance_yer) > 0 ? 'زيادة ' : 'مطابق ')) + formatMoney(Math.abs(Number(printDocument.data.cycle.cash_variance_yer))) + ' ر.ي') : '—'"></div>
                         </div>
+                    </div>
+
+                    <div x-show="printDocument.data.cash_boxes && printDocument.data.cash_boxes.length > 0" class="space-y-1.5 a4-avoid-break">
+                        <div class="text-xs font-extrabold">صناديق النقد حسب العملة</div>
+                        <table class="w-full text-right text-xs border border-[#CBD5E1] tabular-nums">
+                            <thead>
+                                <tr class="bg-[#F1F5F9] border-b border-[#CBD5E1] font-extrabold">
+                                    <th class="py-1.5 px-3 border-l border-[#CBD5E1]">العملة</th>
+                                    <th class="py-1.5 px-3 border-l border-[#CBD5E1] text-center">المتوقع</th>
+                                    <th class="py-1.5 px-3 border-l border-[#CBD5E1] text-center">المُسلّم</th>
+                                    <th class="py-1.5 px-3 text-left">الفارق</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-[#CBD5E1]">
+                                <template x-for="pb in printDocument.data.cash_boxes" :key="'pcb-' + pb.currency_code">
+                                    <tr>
+                                        <td class="py-1.5 px-3 border-l border-[#CBD5E1] font-extrabold" dir="ltr" x-text="pb.currency_code"></td>
+                                        <td class="py-1.5 px-3 border-l border-[#CBD5E1] text-center font-bold" x-text="formatMoney(pb.expected_amount) + ' ' + currencySymbol(pb.currency_code)"></td>
+                                        <td class="py-1.5 px-3 border-l border-[#CBD5E1] text-center font-bold text-[#059669]" x-text="printDocument.data.cycle && printDocument.data.cycle.status === 'closed' ? (formatMoney(pb.delivered_amount) + ' ' + currencySymbol(pb.currency_code)) : 'قيد التصفية'"></td>
+                                        <td class="py-1.5 px-3 text-left font-extrabold" x-text="pb.variance !== null && pb.variance !== undefined ? formatMoney(pb.variance) : '—'"></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
                     </div>
 
                     <div x-show="printDocument.data.van_stocks && printDocument.data.van_stocks.length > 0" class="space-y-2">
@@ -2289,7 +2434,13 @@
                 officePaymentTarget: null,
                 officePaymentSubmitting: false,
                 officePaymentError: '',
-                officePaymentForm: { amount: '', currency_code: 'YER', notes: '' },
+                officePaymentForm: { customer_account_id: '', account_currency_code: 'SAR', amount: '', currency_code: 'SAR', is_full_settlement: false, notes: '' },
+
+                openAccountModalOpen: false,
+                openAccountTarget: null,
+                openAccountSubmitting: false,
+                openAccountError: '',
+                openAccountForm: { currency_code: 'USD', opening_balance: '0' },
 
                 customerReturnTab: 'customers',
                 customerProfileTab: 'ledger',
@@ -2297,7 +2448,7 @@
                 statementOfflineMode: false,
                 statementCustomer: null,
                 statementData: null,
-                statementFilters: { type: '', from_date: '', to_date: '' },
+                statementFilters: { customer_account_id: '', currency_code: '', type: '', from_date: '', to_date: '' },
 
                 txSubTab: 'invoices',
                 txLoading: false,
@@ -2335,6 +2486,7 @@
                     category_id: '',
                     sku: '',
                     name: '',
+                    currency_code: 'SAR',
                     is_carton_only: false,
                     units_per_carton_locked: false,
                     major_unit_name: 'كرتون',
@@ -2366,7 +2518,7 @@
                 cycleDetailOfflineMode: false,
                 selectedCycleDetail: null,
                 cycleDetailsTab: 'overview',
-                closeCycleForm: { actual_cash_yer: '', remaining_stock_action: '', open_next_cycle_immediately: false, notes: '' },
+                closeCycleForm: { cash_boxes: [], actual_cash_yer: '', remaining_stock_action: '', open_next_cycle_immediately: false, notes: '' },
                 closingCycle: false,
                 closeCycleError: '',
 
@@ -2965,6 +3117,7 @@
                     return window.JawasAdminApi.fetchCycleDetail(this.selectedCycleDetail.cycle.id).then(function (res) {
                         if (res.ok && res.data && self.activeTab === 'cycle-details') {
                             self.selectedCycleDetail = res.data;
+                            self.syncCloseCycleCashBoxes(res.data);
                             self.cycleDetailOfflineMode = false;
                         }
                     }).catch(function () {});
@@ -3154,6 +3307,20 @@
                 },
 
                 get liveCycleVariance() {
+                    var boxes = (this.closeCycleForm && Array.isArray(this.closeCycleForm.cash_boxes)) ? this.closeCycleForm.cash_boxes : [];
+                    if (boxes.length > 0) {
+                        var sumVar = 0;
+                        var hasInput = false;
+                        for (var i = 0; i < boxes.length; i++) {
+                            var rawB = boxes[i].delivered_amount;
+                            if (rawB !== '' && rawB !== null && rawB !== undefined && !isNaN(Number(rawB))) {
+                                hasInput = true;
+                                var diff = Number(rawB) - Number(boxes[i].expected_amount || 0);
+                                sumVar += diff * this.getBaseRate(boxes[i].currency_code || 'YER');
+                            }
+                        }
+                        return hasInput ? (Math.round(sumVar * 100) / 100) : null;
+                    }
                     var raw = this.closeCycleForm ? this.closeCycleForm.actual_cash_yer : '';
                     if (raw === '' || raw === null || raw === undefined || isNaN(Number(raw))) {
                         return null;
@@ -3162,6 +3329,120 @@
                         ? Number(this.selectedCycleDetail.financial_summary.expected_cash_yer || 0)
                         : 0;
                     return Math.round((Number(raw) - expected) * 100) / 100;
+                },
+
+                /* ---------------- Multi-Currency & FX Helpers ---------------- */
+                currencySymbol: function (code) {
+                    var c = String(code || 'SAR').trim().toUpperCase();
+                    if (c === 'SAR') {
+                        return 'ر.س';
+                    }
+                    if (c === 'YER') {
+                        return 'ر.ي';
+                    }
+                    if (c === 'USD') {
+                        return '$';
+                    }
+                    return c;
+                },
+
+                roundYerCashHalfDown: function (exactYer) {
+                    var val = Number(exactYer) || 0;
+                    if (val <= 0) {
+                        return 0;
+                    }
+                    return Math.floor((val + 49.9999) / 100) * 100;
+                },
+
+                getBaseRate: function (code) {
+                    var target = String(code || 'YER').trim().toUpperCase();
+                    var match = (this.currencies || []).find(function (c) {
+                        return c && String(c.code || '').trim().toUpperCase() === target;
+                    });
+                    if (match && Number(match.exchange_rate) > 0) {
+                        return Number(match.exchange_rate);
+                    }
+                    if (target === 'SAR') {
+                        return 530;
+                    }
+                    if (target === 'USD') {
+                        return 2000;
+                    }
+                    return 1;
+                },
+
+                fxRate: function (fromCurrency, toCurrency) {
+                    var from = String(fromCurrency || 'SAR').trim().toUpperCase();
+                    var to = String(toCurrency || 'SAR').trim().toUpperCase();
+                    if (from === to) {
+                        return 1;
+                    }
+                    return this.getBaseRate(from) / this.getBaseRate(to);
+                },
+
+                fxConvert: function (amount, fromCurrency, toCurrency) {
+                    var num = Number(amount) || 0;
+                    if (num <= 0) {
+                        return 0;
+                    }
+                    return Math.round(num * this.fxRate(fromCurrency, toCurrency) * 100) / 100;
+                },
+
+                get activeCurrenciesList() {
+                    var active = (this.currencies || []).filter(function (c) {
+                        return c && c.is_active;
+                    });
+                    if (active.length > 0) {
+                        return active;
+                    }
+                    return [
+                        { code: 'SAR', name_ar: 'ريال سعودي', symbol: 'ر.س', is_base: false, exchange_rate: '530.0000', is_active: true },
+                        { code: 'YER', name_ar: 'ريال يمني', symbol: 'ر.ي', is_base: true, exchange_rate: '1.0000', is_active: true }
+                    ];
+                },
+
+                customerCurrencyBadges: function (cust) {
+                    var self = this;
+                    if (!cust) {
+                        return [];
+                    }
+                    var accounts = Array.isArray(cust.accounts) ? cust.accounts : [];
+                    var badges = [];
+                    if (accounts.length > 0) {
+                        accounts.forEach(function (acc) {
+                            var bal = Math.round((Number(acc.current_balance) || 0) * 100) / 100;
+                            if (Math.abs(bal) <= 0.009) {
+                                return;
+                            }
+                            var code = String(acc.currency_code || 'SAR').toUpperCase();
+                            var sym = self.currencySymbol(code);
+                            var status = bal > 0.009 ? 'debt' : 'credit';
+                            badges.push({
+                                id: acc.id || code,
+                                currency_code: code,
+                                symbol: sym,
+                                balance: bal,
+                                abs_balance: Math.abs(bal),
+                                status: status,
+                                text: (status === 'debt' ? 'عليه ' : 'له ') + self.formatMoney(Math.abs(bal)) + ' ' + sym
+                            });
+                        });
+                        return badges;
+                    }
+                    var baseBal = Math.round((Number(cust.current_balance) || 0) * 100) / 100;
+                    if (Math.abs(baseBal) > 0.009) {
+                        var bStatus = baseBal > 0.009 ? 'debt' : 'credit';
+                        badges.push({
+                            id: 'base',
+                            currency_code: 'YER',
+                            symbol: 'ر.ي',
+                            balance: baseBal,
+                            abs_balance: Math.abs(baseBal),
+                            status: bStatus,
+                            text: (bStatus === 'debt' ? 'عليه ' : 'له ') + this.formatMoney(Math.abs(baseBal)) + ' ر.ي'
+                        });
+                    }
+                    return badges;
                 },
 
                 /* ---------------- Products CRUD (Online + Offline) ---------------- */
@@ -3190,6 +3471,7 @@
                         category_id: defaultCatId,
                         sku: '',
                         name: '',
+                        currency_code: 'SAR',
                         is_carton_only: false,
                         units_per_carton_locked: false,
                         major_unit_name: 'كرتون',
@@ -3217,6 +3499,7 @@
                         category_id: prod.category_id ? String(prod.category_id) : '',
                         sku: prod.sku || '',
                         name: prod.name || '',
+                        currency_code: String(prod.currency_code || 'SAR').toUpperCase(),
                         is_carton_only: isCartonOnly,
                         units_per_carton_locked: isLocked,
                         major_unit_name: majorUnit,
@@ -3303,6 +3586,7 @@
                         category_id: this.productForm.category_id ? Number(this.productForm.category_id) : null,
                         sku: String(this.productForm.sku || '').trim() || null,
                         name: cleanName,
+                        currency_code: String(this.productForm.currency_code || 'SAR').toUpperCase(),
                         major_unit_name: majorUnit,
                         small_unit_name: String(this.productForm.small_unit_name || '').trim() || 'باكت',
                         large_unit_name: majorUnit,
@@ -3331,6 +3615,7 @@
                                 category_name: catObj ? catObj.name : 'أصناف',
                                 sku: payload.sku,
                                 name: payload.name,
+                                currency_code: payload.currency_code,
                                 major_unit_name: payload.major_unit_name,
                                 small_unit_name: payload.small_unit_name,
                                 large_unit_name: payload.large_unit_name,
@@ -3656,6 +3941,44 @@
                     this.openCycleAuditModal({ id: cycleId, distributor_name: 'الموزع', status: 'open', expected_cash_yer: 0, total_sales_yer: 0 });
                 },
 
+                syncCloseCycleCashBoxes: function (detail) {
+                    var sourceBoxes = [];
+                    if (detail && Array.isArray(detail.cash_boxes) && detail.cash_boxes.length > 0) {
+                        sourceBoxes = detail.cash_boxes;
+                    } else if (detail && detail.financial_summary && Array.isArray(detail.financial_summary.cash_boxes) && detail.financial_summary.cash_boxes.length > 0) {
+                        sourceBoxes = detail.financial_summary.cash_boxes;
+                    } else if (detail && detail.cycle && Array.isArray(detail.cycle.cash_boxes) && detail.cycle.cash_boxes.length > 0) {
+                        sourceBoxes = detail.cycle.cash_boxes;
+                    }
+                    var existingMap = {};
+                    ((this.closeCycleForm && Array.isArray(this.closeCycleForm.cash_boxes)) ? this.closeCycleForm.cash_boxes : []).forEach(function (b) {
+                        existingMap[String(b.currency_code || '').toUpperCase()] = b.delivered_amount;
+                    });
+                    this.closeCycleForm.cash_boxes = sourceBoxes.map(function (b) {
+                        var code = String(b.currency_code || 'SAR').toUpperCase();
+                        var existing = existingMap.hasOwnProperty(code) ? existingMap[code] : '';
+                        return {
+                            currency_code: code,
+                            expected_amount: Number(b.expected_amount || 0),
+                            delivered_amount: (existing !== '' && existing !== null && existing !== undefined) ? String(existing) : ''
+                        };
+                    });
+                },
+
+                fillAllCloseCycleCashBoxes: function () {
+                    var boxes = (this.closeCycleForm && Array.isArray(this.closeCycleForm.cash_boxes)) ? this.closeCycleForm.cash_boxes : [];
+                    boxes.forEach(function (box) {
+                        box.delivered_amount = String(Math.round((Number(box.expected_amount) || 0) * 100) / 100);
+                    });
+                },
+
+                boxVariance: function (box) {
+                    if (!box || box.delivered_amount === '' || box.delivered_amount === null || box.delivered_amount === undefined || isNaN(Number(box.delivered_amount))) {
+                        return null;
+                    }
+                    return Math.round((Number(box.delivered_amount) - Number(box.expected_amount || 0)) * 100) / 100;
+                },
+
                 openCycleAuditModal: function (cycle) {
                     var self = this;
                     if (!cycle || String(cycle.id).indexOf('offline_') === 0) {
@@ -3681,6 +4004,7 @@
 
                     this.cycleDetailsTab = 'overview';
                     this.closeCycleForm = {
+                        cash_boxes: [],
                         actual_cash_yer: '',
                         remaining_stock_action: '',
                         open_next_cycle_immediately: false,
@@ -3690,6 +4014,7 @@
                     this.cycleDetailOfflineMode = false;
                     this.selectedCycleDetail = {
                         cycle: cycle,
+                        cash_boxes: Array.isArray(cycle.cash_boxes) ? cycle.cash_boxes : [],
                         custodies: [],
                         van_stocks: fallbackStocks,
                         remaining_stock: fallbackStocks,
@@ -3714,11 +4039,13 @@
                             credit_sales_yer: 0,
                             payments_collected_yer: Number(cycle.total_collections_yer || 0),
                             expected_cash_yer: Number(cycle.expected_cash_yer || 0),
+                            cash_boxes: Array.isArray(cycle.cash_boxes) ? cycle.cash_boxes : [],
                             currency_breakdown: []
                         },
                         recent_invoices: offlineInvoices,
                         recent_payments: offlinePayments
                     };
+                    this.syncCloseCycleCashBoxes(this.selectedCycleDetail);
                     this.activeTab = 'cycle-details';
                     this.sidebarOpen = false;
                     this.lastAutoRefreshedTab = 'cycle-details';
@@ -3734,6 +4061,7 @@
                         self.loadingCycleDetail = false;
                         if (res.ok && res.data) {
                             self.selectedCycleDetail = res.data;
+                            self.syncCloseCycleCashBoxes(res.data);
                             self.cycleDetailOfflineMode = false;
                         } else if (res.isNetworkError) {
                             self.cycleDetailOfflineMode = true;
@@ -3756,8 +4084,24 @@
                     if (!this.selectedCycleDetail || !this.selectedCycleDetail.cycle) {
                         return;
                     }
+
+                    var boxes = (this.closeCycleForm && Array.isArray(this.closeCycleForm.cash_boxes)) ? this.closeCycleForm.cash_boxes : [];
+                    var deliveredCashBoxes = [];
                     var actualRaw = this.closeCycleForm.actual_cash_yer;
-                    if (actualRaw === '' || isNaN(Number(actualRaw)) || Number(actualRaw) < 0) {
+
+                    if (boxes.length > 0) {
+                        for (var bi = 0; bi < boxes.length; bi++) {
+                            var rawDelivered = boxes[bi].delivered_amount;
+                            if (rawDelivered === '' || rawDelivered === null || rawDelivered === undefined || isNaN(Number(rawDelivered)) || Number(rawDelivered) < 0) {
+                                this.closeCycleError = 'يرجى إدخال المبلغ المُسلّم لصندوق عملة ' + boxes[bi].currency_code + ' (0 أو أكثر).';
+                                return;
+                            }
+                            deliveredCashBoxes.push({
+                                currency_code: boxes[bi].currency_code,
+                                delivered_amount: Math.round(Number(rawDelivered) * 100) / 100
+                            });
+                        }
+                    } else if (actualRaw === '' || isNaN(Number(actualRaw)) || Number(actualRaw) < 0) {
                         this.closeCycleError = 'يرجى إدخال مبلغ النقد الفعلي المُسلّم (0 أو أكثر).';
                         return;
                     }
@@ -3773,9 +4117,13 @@
                     var cycleId = this.selectedCycleDetail.cycle.id;
 
                     var payload = {
-                        actual_cash_yer: Number(actualRaw),
                         notes: String(this.closeCycleForm.notes || '').trim() || null
                     };
+                    if (deliveredCashBoxes.length > 0) {
+                        payload.delivered_cash_boxes = deliveredCashBoxes;
+                    } else {
+                        payload.actual_cash_yer = Number(actualRaw);
+                    }
                     if (hasRemainingStock) {
                         payload.remaining_stock_action = this.closeCycleForm.remaining_stock_action;
                         payload.open_next_cycle_immediately = this.closeCycleForm.remaining_stock_action === 'carry_over'
@@ -3790,6 +4138,7 @@
                             return;
                         }
                         self.selectedCycleDetail = res.data;
+                        self.syncCloseCycleCashBoxes(res.data);
                         var toastMsg = (res.data && res.data.opened_cycle)
                             ? ('تم إغلاق الدورة وفتح الدورة الجديدة #' + res.data.opened_cycle.id + ' بالبضاعة المرحّلة ✓')
                             : 'تم اعتماد التصفية وإغلاق الدورة بنجاح ✓';
@@ -4522,13 +4871,14 @@
                 },
 
                 /* ---------------- Batch 3: Customers, Statement, Direct Office Payment ---------------- */
-                formatBalanceLabel: function (val) {
+                formatBalanceLabel: function (val, currencyCode) {
                     var n = Math.round((Number(val) || 0) * 100) / 100;
+                    var sym = this.currencySymbol(currencyCode || 'YER');
                     if (n > 0.009) {
-                        return 'عليه ' + this.formatMoney(n) + ' ر.ي';
+                        return 'عليه ' + this.formatMoney(n) + ' ' + sym;
                     }
                     if (n < -0.009) {
-                        return 'له ' + this.formatMoney(Math.abs(n)) + ' ر.ي';
+                        return 'له ' + this.formatMoney(Math.abs(n)) + ' ' + sym;
                     }
                     return 'خالص';
                 },
@@ -4560,14 +4910,16 @@
                         if (actFilter === 'inactive' && c.is_active) {
                             return false;
                         }
-                        var bal = Number(c.current_balance) || 0;
-                        if (balFilter === 'debt' && bal <= 0.009) {
+                        var accounts = Array.isArray(c.accounts) ? c.accounts : [];
+                        var hasDebt = Number(c.current_balance) > 0.009 || accounts.some(function (a) { return Number(a.current_balance) > 0.009; });
+                        var hasCredit = Number(c.current_balance) < -0.009 || accounts.some(function (a) { return Number(a.current_balance) < -0.009; });
+                        if (balFilter === 'debt' && !hasDebt) {
                             return false;
                         }
-                        if (balFilter === 'credit' && bal >= -0.009) {
+                        if (balFilter === 'credit' && !hasCredit) {
                             return false;
                         }
-                        if (balFilter === 'settled' && Math.abs(bal) > 0.009) {
+                        if (balFilter === 'settled' && (hasDebt || hasCredit)) {
                             return false;
                         }
                         if (q !== '') {
@@ -4858,32 +5210,237 @@
                     });
                 },
 
-                openOfficePaymentModal: function (cust) {
+                /* ---------------- Open Multi-Currency Customer Account ---------------- */
+                get availableCurrenciesToOpenForCustomer() {
+                    var cust = this.openAccountTarget;
+                    var existing = {};
+                    if (cust && Array.isArray(cust.accounts)) {
+                        cust.accounts.forEach(function (a) {
+                            existing[String(a.currency_code || '').toUpperCase()] = true;
+                        });
+                    }
+                    return (this.activeCurrenciesList || []).filter(function (c) {
+                        return !existing[String(c.code || '').toUpperCase()];
+                    });
+                },
+
+                openCustomerAccountModal: function (cust) {
+                    if (!cust || cust.pending_sync) {
+                        this.notify('يرجى مزامنة البقالة أولاً قبل فتح دفتر عملة إضافية.', 'warning');
+                        return;
+                    }
+                    this.openAccountTarget = cust;
+                    this.openAccountError = '';
+                    var available = this.availableCurrenciesToOpenForCustomer;
+                    var defaultCode = available.length > 0 ? String(available[0].code) : 'USD';
+                    this.openAccountForm = {
+                        currency_code: defaultCode,
+                        opening_balance: '0'
+                    };
+                    this.openAccountModalOpen = true;
+                },
+
+                submitOpenCustomerAccount: function () {
+                    var self = this;
+                    if (!this.isOnline) {
+                        this.openAccountError = 'فتح دفتر عملة إضافية يتطلب اتصالاً مباشراً بالإنترنت.';
+                        return;
+                    }
+                    if (!this.openAccountTarget) {
+                        return;
+                    }
+                    var code = String(this.openAccountForm.currency_code || '').trim().toUpperCase();
+                    if (!code) {
+                        this.openAccountError = 'يرجى اختيار العملة المطلوبة.';
+                        return;
+                    }
+                    var opening = Number(this.openAccountForm.opening_balance);
+                    if (isNaN(opening) || opening < 0) {
+                        this.openAccountError = 'الرصيد الافتتاحي يجب أن يكون صفراً أو أكبر.';
+                        return;
+                    }
+
+                    this.openAccountError = '';
+                    this.openAccountSubmitting = true;
+
+                    window.JawasAdminApi.openCustomerAccount(this.openAccountTarget.id, {
+                        currency_code: code,
+                        opening_balance: Math.round(opening * 100) / 100
+                    }).then(function (res) {
+                        self.openAccountSubmitting = false;
+                        if (!res.ok) {
+                            self.openAccountError = res.message || 'تعذر فتح حساب العملة.';
+                            return;
+                        }
+                        self.openAccountModalOpen = false;
+                        if (res.data && res.data.customer) {
+                            var idx = self.customers.findIndex(function (c) {
+                                return Number(c.id) === Number(res.data.customer.id);
+                            });
+                            if (idx >= 0) {
+                                self.customers.splice(idx, 1, res.data.customer);
+                            }
+                            if (self.statementCustomer && Number(self.statementCustomer.id) === Number(res.data.customer.id)) {
+                                self.statementCustomer = res.data.customer;
+                                if (res.data.account) {
+                                    self.statementFilters.customer_account_id = String(res.data.account.id);
+                                    self.statementFilters.currency_code = String(res.data.account.currency_code);
+                                }
+                                self.loadCustomerStatement({ silent: true });
+                            }
+                            self.persistLocalSnapshot();
+                        }
+                        self.notify('تم فتح دفتر العملة (' + code + ') للبقالة بنجاح ✓', 'success');
+                        self.refreshBootstrap(false);
+                    });
+                },
+
+                /* ---------------- Direct Office Payment (Multi-Currency) ---------------- */
+                get officePaymentCustomerAccounts() {
+                    if (!this.officePaymentTarget || !Array.isArray(this.officePaymentTarget.accounts)) {
+                        return [];
+                    }
+                    return this.officePaymentTarget.accounts;
+                },
+
+                get selectedOfficePaymentAccount() {
+                    var list = this.officePaymentCustomerAccounts;
+                    if (!list.length) {
+                        return null;
+                    }
+                    var targetId = this.officePaymentForm.customer_account_id ? String(this.officePaymentForm.customer_account_id) : '';
+                    var targetCode = String(this.officePaymentForm.account_currency_code || '').toUpperCase();
+                    var found = list.find(function (a) {
+                        return (targetId && String(a.id) === targetId)
+                            || (!targetId && targetCode && String(a.currency_code || '').toUpperCase() === targetCode);
+                    });
+                    return found || list[0];
+                },
+
+                get officePaymentAccountCurrency() {
+                    var acc = this.selectedOfficePaymentAccount;
+                    if (acc && acc.currency_code) {
+                        return String(acc.currency_code).toUpperCase();
+                    }
+                    return String(this.officePaymentForm.account_currency_code || this.officePaymentForm.currency_code || 'SAR').toUpperCase();
+                },
+
+                get officePaymentIsCrossCurrency() {
+                    return String(this.officePaymentForm.currency_code || '').toUpperCase() !== this.officePaymentAccountCurrency;
+                },
+
+                get officePaymentExactYerNeeded() {
+                    var acc = this.selectedOfficePaymentAccount;
+                    if (!acc || Number(acc.current_balance) <= 0.009) {
+                        return 0;
+                    }
+                    var accCode = this.officePaymentAccountCurrency;
+                    if (accCode === 'YER') {
+                        return Math.round(Number(acc.current_balance) * 100) / 100;
+                    }
+                    return this.fxConvert(Number(acc.current_balance), accCode, 'YER');
+                },
+
+                get officePaymentFullYerRoundedAmount() {
+                    return this.roundYerCashHalfDown(this.officePaymentExactYerNeeded);
+                },
+
+                get officePaymentCanFullSettleInYer() {
+                    var acc = this.selectedOfficePaymentAccount;
+                    return Boolean(
+                        acc
+                        && Number(acc.current_balance) > 0.009
+                        && this.officePaymentAccountCurrency !== 'YER'
+                        && String(this.officePaymentForm.currency_code || '').toUpperCase() === 'YER'
+                    );
+                },
+
+                get officePaymentAccountAmount() {
+                    var amt = Number(this.officePaymentForm.amount) || 0;
+                    if (amt <= 0) {
+                        return 0;
+                    }
+                    var paidCode = String(this.officePaymentForm.currency_code || '').toUpperCase();
+                    var accCode = this.officePaymentAccountCurrency;
+                    if (this.officePaymentForm.is_full_settlement && this.officePaymentCanFullSettleInYer && Math.abs(amt - this.officePaymentFullYerRoundedAmount) <= 0.01) {
+                        return Math.round(Number(this.selectedOfficePaymentAccount.current_balance) * 100) / 100;
+                    }
+                    return this.fxConvert(amt, paidCode, accCode);
+                },
+
+                get officePaymentReceiptPreview() {
+                    var amt = Number(this.officePaymentForm.amount) || 0;
+                    var paidCode = String(this.officePaymentForm.currency_code || '').toUpperCase();
+                    var accCode = this.officePaymentAccountCurrency;
+                    if (amt <= 0) {
+                        return '';
+                    }
+                    return 'استلمت ' + this.formatMoney(amt) + ' ' + this.currencySymbol(paidCode)
+                        + ' تعادل وتُقيّد بحساب ' + accCode + ': ' + this.formatMoney(this.officePaymentAccountAmount) + ' ' + this.currencySymbol(accCode);
+                },
+
+                selectOfficePaymentAccount: function (acc) {
+                    if (!acc) {
+                        return;
+                    }
+                    this.officePaymentForm.customer_account_id = acc.id ? String(acc.id) : '';
+                    this.officePaymentForm.account_currency_code = String(acc.currency_code || 'SAR').toUpperCase();
+                    this.officePaymentForm.currency_code = String(acc.currency_code || 'SAR').toUpperCase();
+                    this.officePaymentForm.is_full_settlement = false;
+                },
+
+                onOfficePaidCurrencyChanged: function () {
+                    this.officePaymentForm.is_full_settlement = false;
+                },
+
+                fillFullOfficePayment: function () {
+                    var acc = this.selectedOfficePaymentAccount;
+                    if (!acc || Number(acc.current_balance) <= 0.009) {
+                        return;
+                    }
+                    var accCode = this.officePaymentAccountCurrency;
+                    var paidCode = String(this.officePaymentForm.currency_code || accCode).toUpperCase();
+                    if (paidCode === 'YER' && accCode !== 'YER') {
+                        this.officePaymentForm.amount = String(this.officePaymentFullYerRoundedAmount);
+                        this.officePaymentForm.is_full_settlement = true;
+                    } else if (paidCode === accCode) {
+                        this.officePaymentForm.amount = String(Math.round(Number(acc.current_balance) * 100) / 100);
+                        this.officePaymentForm.is_full_settlement = true;
+                    } else {
+                        this.officePaymentForm.amount = String(this.fxConvert(Number(acc.current_balance), accCode, paidCode));
+                        this.officePaymentForm.is_full_settlement = false;
+                    }
+                },
+
+                openOfficePaymentModal: function (cust, preferredAccount) {
                     if (!cust || cust.pending_sync) {
                         this.notify('يرجى مزامنة البقالة أولاً قبل تسجيل تسديد مباشر.', 'warning');
                         return;
                     }
                     this.officePaymentTarget = cust;
                     this.officePaymentError = '';
-                    var defaultCurr = 'YER';
-                    var activeCurrencies = (this.currencies || []).filter(function (c) { return c.is_active; });
-                    if (activeCurrencies.length > 0 && !activeCurrencies.some(function (c) { return c.code === 'YER'; })) {
-                        defaultCurr = activeCurrencies[0].code;
+                    var accounts = Array.isArray(cust.accounts) ? cust.accounts : [];
+                    var initialAcc = preferredAccount || null;
+                    if (!initialAcc && accounts.length > 0) {
+                        initialAcc = accounts.find(function (a) { return Number(a.current_balance) > 0.009; })
+                            || accounts.find(function (a) { return String(a.currency_code).toUpperCase() === 'SAR'; })
+                            || accounts[0];
                     }
+                    var accCurr = initialAcc ? String(initialAcc.currency_code || 'SAR').toUpperCase() : 'SAR';
+                    var activeList = this.activeCurrenciesList;
+                    var defaultPaidCurr = activeList.some(function (c) { return String(c.code).toUpperCase() === accCurr; })
+                        ? accCurr
+                        : (activeList.length > 0 ? activeList[0].code : 'SAR');
+
                     this.officePaymentForm = {
+                        customer_account_id: initialAcc && initialAcc.id ? String(initialAcc.id) : '',
+                        account_currency_code: accCurr,
                         amount: '',
-                        currency_code: defaultCurr,
+                        currency_code: defaultPaidCurr,
+                        is_full_settlement: false,
                         notes: ''
                     };
                     this.officePaymentModalOpen = true;
-                },
-
-                get computedOfficePaymentYer() {
-                    var amount = Number(this.officePaymentForm.amount) || 0;
-                    var code = String(this.officePaymentForm.currency_code || 'YER').toUpperCase();
-                    var cur = (this.currencies || []).find(function (c) { return String(c.code).toUpperCase() === code; });
-                    var rate = cur ? (Number(cur.exchange_rate) || 1) : 1;
-                    return Math.round(amount * rate * 100) / 100;
                 },
 
                 submitOfficePayment: function () {
@@ -4901,14 +5458,33 @@
                         return;
                     }
 
+                    var paidCurr = String(this.officePaymentForm.currency_code || 'SAR').toUpperCase();
+                    var accCurr = this.officePaymentAccountCurrency;
+                    var sendFullSettle = Boolean(
+                        this.officePaymentForm.is_full_settlement
+                        && (
+                            (paidCurr === 'YER' && accCurr !== 'YER' && Math.abs(amount - this.officePaymentFullYerRoundedAmount) <= 0.01)
+                            || (paidCurr === accCurr && this.selectedOfficePaymentAccount && Math.abs(amount - Number(this.selectedOfficePaymentAccount.current_balance)) <= 0.01)
+                        )
+                    );
+
+                    var payload = {
+                        amount: amount,
+                        paid_amount: amount,
+                        currency_code: paidCurr,
+                        paid_currency_code: paidCurr,
+                        account_currency_code: accCurr,
+                        is_full_settlement: sendFullSettle,
+                        notes: this.officePaymentForm.notes || null
+                    };
+                    if (this.officePaymentForm.customer_account_id) {
+                        payload.customer_account_id = Number(this.officePaymentForm.customer_account_id);
+                    }
+
                     this.officePaymentError = '';
                     this.officePaymentSubmitting = true;
 
-                    window.JawasAdminApi.recordOfficePayment(this.officePaymentTarget.id, {
-                        amount: amount,
-                        currency_code: this.officePaymentForm.currency_code,
-                        notes: this.officePaymentForm.notes || null
-                    }).then(function (res) {
+                    window.JawasAdminApi.recordOfficePayment(this.officePaymentTarget.id, payload).then(function (res) {
                         self.officePaymentSubmitting = false;
                         if (!res.ok) {
                             self.officePaymentError = res.message || 'تعذر اعتماد سند التسديد المباشر.';
@@ -4956,6 +5532,25 @@
                     this.openCustomerStatementModal(found);
                 },
 
+                get statementVisibleAccountTabs() {
+                    if (this.statementData && Array.isArray(this.statementData.accounts) && this.statementData.accounts.length > 0) {
+                        return this.statementData.accounts;
+                    }
+                    if (this.statementCustomer && Array.isArray(this.statementCustomer.accounts) && this.statementCustomer.accounts.length > 0) {
+                        return this.statementCustomer.accounts;
+                    }
+                    return [];
+                },
+
+                selectStatementAccount: function (acc) {
+                    if (!acc) {
+                        return;
+                    }
+                    this.statementFilters.customer_account_id = acc.id ? String(acc.id) : '';
+                    this.statementFilters.currency_code = String(acc.currency_code || 'SAR').toUpperCase();
+                    this.loadCustomerStatement();
+                },
+
                 openCustomerStatementModal: function (cust) {
                     if (!cust) {
                         return;
@@ -4965,7 +5560,18 @@
                     }
                     this.statementCustomer = cust;
                     this.statementData = null;
-                    this.statementFilters = { type: '', from_date: '', to_date: '' };
+                    var accounts = Array.isArray(cust.accounts) ? cust.accounts : [];
+                    var initialAcc = accounts.find(function (a) { return String(a.currency_code || '').toUpperCase() === 'SAR'; })
+                        || accounts.find(function (a) { return Number(a.current_balance) > 0.009; })
+                        || accounts[0]
+                        || null;
+                    this.statementFilters = {
+                        customer_account_id: initialAcc && initialAcc.id ? String(initialAcc.id) : '',
+                        currency_code: initialAcc && initialAcc.currency_code ? String(initialAcc.currency_code).toUpperCase() : '',
+                        type: '',
+                        from_date: '',
+                        to_date: ''
+                    };
                     this.statementOfflineMode = false;
                     this.customerProfileTab = 'ledger';
                     this.activeTab = 'customer-profile';
@@ -4984,7 +5590,9 @@
                 },
 
                 resetCustomerStatementFilters: function () {
-                    this.statementFilters = { type: '', from_date: '', to_date: '' };
+                    this.statementFilters.type = '';
+                    this.statementFilters.from_date = '';
+                    this.statementFilters.to_date = '';
                     this.loadCustomerStatement();
                 },
 
@@ -5006,6 +5614,8 @@
                     this.statementOfflineMode = false;
 
                     return window.JawasAdminApi.fetchCustomerStatement(this.statementCustomer.id, {
+                        customer_account_id: this.statementFilters.customer_account_id || '',
+                        currency_code: this.statementFilters.currency_code || '',
                         type: this.statementFilters.type || '',
                         from_date: this.statementFilters.from_date || '',
                         to_date: this.statementFilters.to_date || ''
@@ -5019,6 +5629,10 @@
                             return;
                         }
                         self.statementData = res.data;
+                        if (res.data.selected_account) {
+                            self.statementFilters.customer_account_id = String(res.data.selected_account.id || '');
+                            self.statementFilters.currency_code = String(res.data.selected_account.currency_code || '');
+                        }
                         if (res.data.customer) {
                             self.statementCustomer = Object.assign({}, self.statementCustomer, res.data.customer);
                         }
@@ -5029,6 +5643,16 @@
 
                 buildOfflineCustomerStatement: function (cust) {
                     var cid = Number(cust.id);
+                    var accounts = Array.isArray(cust.accounts) ? cust.accounts : [];
+                    var targetAccId = this.statementFilters.customer_account_id ? String(this.statementFilters.customer_account_id) : '';
+                    var targetCurr = String(this.statementFilters.currency_code || '').toUpperCase();
+                    var selectedAcc = accounts.find(function (a) {
+                        return (targetAccId && String(a.id) === targetAccId)
+                            || (targetCurr && String(a.currency_code || '').toUpperCase() === targetCurr);
+                    }) || accounts[0] || null;
+                    var activeCurrency = selectedAcc ? String(selectedAcc.currency_code || 'SAR').toUpperCase() : (targetCurr || 'SAR');
+                    var activeBalance = selectedAcc ? Number(selectedAcc.current_balance || 0) : Number(cust.current_balance || 0);
+
                     var items = [];
                     var custInvoices = [];
                     var custPayments = [];
@@ -5040,9 +5664,13 @@
                         if (Number(inv.customer_id) !== cid) {
                             return;
                         }
+                        var invCurr = String(inv.account_currency_code || inv.currency_code || 'SAR').toUpperCase();
+                        if (selectedAcc && invCurr !== activeCurrency) {
+                            return;
+                        }
                         custInvoices.push(inv);
-                        var amt = Number(inv.total_amount) || 0;
-                        totalDebit += amt;
+                        var amtOrig = Number(inv.grand_total_original != null ? inv.grand_total_original : inv.total_amount) || 0;
+                        totalDebit += amtOrig;
                         if (typeFilter === '' || typeFilter === 'invoice') {
                             items.push({
                                 id: 'inv-' + inv.id,
@@ -5051,11 +5679,11 @@
                                 type_label: 'فاتورة مبيعات',
                                 reference_id: inv.id,
                                 reference_number: inv.invoice_number,
-                                debit: amt.toFixed(2),
+                                debit: amtOrig.toFixed(2),
                                 credit: '0.00',
-                                balance_after: cust.current_balance || '0.00',
-                                currency_code: inv.currency_code || 'YER',
-                                amount_original: amt.toFixed(2),
+                                balance_after: activeBalance.toFixed(2),
+                                currency_code: invCurr,
+                                amount_original: amtOrig.toFixed(2),
                                 description: 'فاتورة مبيعات رقم ' + (inv.invoice_number || '') + ' — ' + (inv.distributor_name || ''),
                                 actor_name: inv.distributor_name || '',
                                 note: inv.notes || '',
@@ -5069,9 +5697,13 @@
                         if (Number(pay.customer_id) !== cid) {
                             return;
                         }
+                        var payAccCurr = String(pay.account_currency_code || pay.currency_code || 'YER').toUpperCase();
+                        if (selectedAcc && payAccCurr !== activeCurrency) {
+                            return;
+                        }
                         custPayments.push(pay);
-                        var amtYer = Number(pay.amount_yer) || 0;
-                        totalCredit += amtYer;
+                        var amtAcc = Number(pay.account_amount != null ? pay.account_amount : pay.amount_yer) || 0;
+                        totalCredit += amtAcc;
                         if (typeFilter === '' || typeFilter === 'payment') {
                             items.push({
                                 id: 'pay-' + pay.id,
@@ -5081,11 +5713,13 @@
                                 reference_id: pay.id,
                                 reference_number: pay.receipt_number,
                                 debit: '0.00',
-                                credit: amtYer.toFixed(2),
-                                balance_after: cust.current_balance || '0.00',
-                                currency_code: pay.currency_code || 'YER',
-                                amount_original: String(pay.amount || 0),
-                                description: 'سند قبض رقم ' + (pay.receipt_number || ''),
+                                credit: amtAcc.toFixed(2),
+                                balance_after: activeBalance.toFixed(2),
+                                currency_code: String(pay.paid_currency_code || pay.currency_code || activeCurrency).toUpperCase(),
+                                account_currency_code: payAccCurr,
+                                amount_original: String(pay.paid_amount != null ? pay.paid_amount : (pay.amount || 0)),
+                                receipt_summary: pay.receipt_summary || null,
+                                description: pay.receipt_summary || ('سند قبض رقم ' + (pay.receipt_number || '')),
                                 actor_name: pay.collected_by_name || pay.distributor_name || '',
                                 note: pay.notes || '',
                                 created_at: pay.paid_at,
@@ -5100,12 +5734,15 @@
 
                     return {
                         customer: cust,
+                        accounts: accounts,
+                        selected_account: selectedAcc,
                         summary: {
-                            opening_balance: 0,
-                            closing_balance: Number(cust.current_balance || 0),
+                            currency_code: activeCurrency,
+                            opening_balance: selectedAcc ? Number(selectedAcc.opening_balance || 0) : 0,
+                            closing_balance: activeBalance,
                             total_debit: totalDebit.toFixed(2),
                             total_credit: totalCredit.toFixed(2),
-                            current_balance: cust.current_balance || '0.00',
+                            current_balance: activeBalance.toFixed(2),
                             entries_count: items.length,
                             invoices_count: custInvoices.length,
                             payments_count: custPayments.length
@@ -5509,6 +6146,10 @@
                     if (!this.statementCustomer || !this.statementData) {
                         return;
                     }
+                    var currCode = (this.statementData.summary && this.statementData.summary.currency_code)
+                        ? String(this.statementData.summary.currency_code).toUpperCase()
+                        : 'YER';
+                    var sym = this.currencySymbol(currCode);
                     var rows = (this.statementData.entries || []).map(function (e) {
                         return [
                             self.formatDateTime(e.device_created_at || e.created_at),
@@ -5516,13 +6157,13 @@
                             e.reference_number || '',
                             Number(e.debit || 0),
                             Number(e.credit || 0),
-                            self.formatBalanceLabel(e.balance_after),
-                            e.note || ''
+                            self.formatBalanceLabel(e.balance_after, e.account_currency_code || e.currency_code || currCode),
+                            e.receipt_summary || e.note || ''
                         ];
                     });
                     window.JawasAdminApi.exportCsv(
-                        'jawas-statement-' + this.statementCustomer.id + '.csv',
-                        ['التاريخ', 'النوع', 'المرجع', 'عليه (ر.ي)', 'له (ر.ي)', 'الرصيد بعد الحركة', 'ملاحظات'],
+                        'jawas-statement-' + this.statementCustomer.id + '-' + currCode + '.csv',
+                        ['التاريخ', 'النوع', 'المرجع', 'عليه (' + sym + ')', 'له (' + sym + ')', 'الرصيد بعد الحركة', 'ملاحظات'],
                         rows
                     );
                 },
@@ -5537,16 +6178,17 @@
                                 inv.region_name || '',
                                 inv.distributor_name || '',
                                 inv.payment_type === 'cash' ? 'نقدي' : (inv.payment_type === 'partial' ? 'دفع جزئي' : 'آجل'),
-                                Number(inv.total_amount || 0),
-                                Number(inv.paid_amount || 0),
-                                Number(inv.remaining_amount || 0),
+                                inv.account_currency_code || inv.currency_code || 'SAR',
+                                Number(inv.grand_total_original != null ? inv.grand_total_original : (inv.total_amount || 0)),
+                                Number(inv.paid_amount_original != null ? inv.paid_amount_original : (inv.paid_amount || 0)),
+                                Number(inv.remaining_amount_original != null ? inv.remaining_amount_original : Math.max(0, (Number(inv.grand_total_original || 0) - Number(inv.paid_amount_original || 0)))),
                                 Number(inv.print_count || 0),
                                 self.formatDateTime(inv.issued_at)
                             ];
                         });
                         window.JawasAdminApi.exportCsv(
                             'jawas-invoices.csv',
-                            ['رقم الفاتورة', 'البقالة', 'المنطقة', 'الموزع', 'طريقة الدفع', 'الإجمالي (ر.ي)', 'المدفوع (ر.ي)', 'المتبقي (ر.ي)', 'عدد الطباعات', 'التاريخ'],
+                            ['رقم الفاتورة', 'البقالة', 'المنطقة', 'الموزع', 'طريقة الدفع', 'العملة', 'الإجمالي', 'المدفوع', 'المتبقي', 'عدد الطباعات', 'التاريخ'],
                             invRows
                         );
                     } else {
@@ -5556,17 +6198,18 @@
                                 pay.customer_name || '',
                                 pay.region_name || '',
                                 pay.distributor_name || '',
-                                pay.currency_code || 'YER',
-                                Number(pay.amount || 0),
+                                pay.paid_currency_code || pay.currency_code || 'YER',
+                                Number(pay.paid_amount != null ? pay.paid_amount : (pay.amount || 0)),
                                 self.formatExchangeRate(pay.exchange_rate || 1),
-                                Number(pay.amount_yer || 0),
-                                pay.notes || '',
+                                (pay.account_currency_code || pay.currency_code || 'YER'),
+                                Number(pay.account_amount != null ? pay.account_amount : (pay.amount_yer || 0)),
+                                pay.receipt_summary || pay.notes || '',
                                 self.formatDateTime(pay.paid_at)
                             ];
                         });
                         window.JawasAdminApi.exportCsv(
                             'jawas-payments.csv',
-                            ['رقم السند', 'البقالة', 'المنطقة', 'جهة التحصيل', 'العملة', 'المبلغ', 'سعر الصرف', 'المعادل (ر.ي)', 'ملاحظات', 'التاريخ'],
+                            ['رقم السند', 'البقالة', 'المنطقة', 'جهة التحصيل', 'العملة المستلمة', 'المبلغ المستلم', 'سعر الصرف', 'عملة الحساب', 'المقيّد بالحساب', 'ملاحظات', 'التاريخ'],
                             payRows
                         );
                     }

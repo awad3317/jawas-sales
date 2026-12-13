@@ -666,8 +666,10 @@
             var smallQty = Number(it.small_units_qty) || 0;
             var cartonPrice = Number(it.carton_price != null ? it.carton_price : (it.carton_price_snapshot != null ? it.carton_price_snapshot : prod.carton_price)) || 0;
             var smallPrice = Number(it.small_unit_price != null ? it.small_unit_price : (it.small_unit_price_snapshot != null ? it.small_unit_price_snapshot : prod.small_unit_price)) || 0;
+            var prodCurrency = String(it.currency_code || prod.currency_code || 'SAR').trim().toUpperCase();
             return Object.assign({}, it, {
                 product_name: it.product_name || it.name || prod.name || ('صنف #' + it.product_id),
+                currency_code: prodCurrency,
                 major_unit_name: it.major_unit_name || prod.major_unit_name || it.large_unit_name || prod.large_unit_name || 'كرتون',
                 large_unit_name: it.major_unit_name || it.large_unit_name || prod.major_unit_name || prod.large_unit_name || 'كرتون',
                 small_unit_name: it.small_unit_name || prod.small_unit_name || 'حبة',
@@ -681,11 +683,23 @@
         });
     }
 
-    function getPendingCustomerEntries(customerId, customerClientUuid) {
+    function getPendingCustomerEntries(customerId, customerClientUuid, filterOptions) {
         var targetId = customerId && !isOfflineId(customerId) ? Number(customerId) : null;
         var targetUuid = customerClientUuid
             ? String(customerClientUuid).trim().toLowerCase()
             : (isOfflineId(customerId) ? extractClientUuid(customerId) : null);
+        var filterAccId = filterOptions && filterOptions.customer_account_id ? Number(filterOptions.customer_account_id) : null;
+        var filterCurrency = filterOptions && filterOptions.currency_code ? String(filterOptions.currency_code).trim().toUpperCase() : null;
+
+        function matchesAccountFilter(accId, accCurrency) {
+            if (filterAccId && accId !== undefined && accId !== null) {
+                return Number(accId) === filterAccId;
+            }
+            if (filterCurrency && accCurrency) {
+                return String(accCurrency).trim().toUpperCase() === filterCurrency;
+            }
+            return true;
+        }
 
         return getAll().then(function (items) {
             var entries = [];
@@ -703,23 +717,74 @@
                 }
 
                 if (item.entity_type === 'invoice') {
-                    var grand = Number(meta.grand_total_base != null ? meta.grand_total_base : 0) || 0;
-                    var paid = Number(meta.paid_amount_base != null ? meta.paid_amount_base : 0) || 0;
+                    if (Array.isArray(meta.split_receipts) && meta.split_receipts.length > 0) {
+                        meta.split_receipts.forEach(function (splitRec, splitIdx) {
+                            var recCurr = String((splitRec && (splitRec.account_currency_code || splitRec.currency_code)) || 'SAR').toUpperCase();
+                            var recAccId = splitRec && splitRec.customer_account_id ? Number(splitRec.customer_account_id) : null;
+                            if (!matchesAccountFilter(recAccId, recCurr)) {
+                                return;
+                            }
+                            var recGrand = Number(splitRec.grand_total_original != null ? splitRec.grand_total_original : (splitRec.grand_total_base || 0)) || 0;
+                            var recPaid = Number(splitRec.paid_amount_original != null ? splitRec.paid_amount_original : (splitRec.paid_amount_base || 0)) || 0;
+                            var recPaidAcc = Number(splitRec.paid_amount_account != null ? splitRec.paid_amount_account : recPaid) || 0;
+                            var sym = window.JawasApi && window.JawasApi.currencySymbol ? window.JawasApi.currencySymbol(recCurr) : recCurr;
+                            entries.push({
+                                id: 'offline-' + item.client_uuid + '-' + splitIdx,
+                                client_uuid: item.client_uuid,
+                                customer_account_id: recAccId,
+                                account_currency_code: recCurr,
+                                entry_type: 'invoice',
+                                type_label: 'فاتورة مبيعات (محلية)',
+                                reference_id: null,
+                                reference_number: splitRec.invoice_number || buildShortOfflineRef('OFF-INV', item.client_uuid),
+                                currency_code: recCurr,
+                                debit: recGrand,
+                                credit: recPaidAcc,
+                                running_balance: null,
+                                is_pending_sync: true,
+                                pending_sync: item.status === 'pending',
+                                sync_failed: item.status === 'failed',
+                                sync_error: item.error_message || null,
+                                note: recPaidAcc > 0 ? ('مدفوع فوري: ' + recPaidAcc.toLocaleString('en-US') + ' ' + sym) : ('فاتورة آجلة (' + recCurr + ')'),
+                                device_created_at: p.device_created_at || meta.device_created_at || item.created_at,
+                                created_at: p.device_created_at || meta.device_created_at || item.created_at,
+                                is_printable: true,
+                                has_receipt: true,
+                                invoice: splitRec,
+                                offline_receipt: splitRec
+                            });
+                        });
+                        return;
+                    }
+
+                    var invCurr = String(meta.invoice_currency_code || (meta.receipt && meta.receipt.currency_code) || p.currency_code || 'SAR').toUpperCase();
+                    var invAccId = meta.customer_account_id || (meta.receipt && meta.receipt.customer_account_id) || null;
+                    if (!matchesAccountFilter(invAccId, invCurr)) {
+                        return;
+                    }
+                    var grand = Number(meta.grand_total_original != null ? meta.grand_total_original : (meta.grand_total_base || 0)) || 0;
+                    var paidAcc = Number(meta.paid_amount_account != null ? meta.paid_amount_account : (meta.paid_amount_base || 0)) || 0;
+                    var symInv = window.JawasApi && window.JawasApi.currencySymbol ? window.JawasApi.currencySymbol(invCurr) : invCurr;
                     var receiptObj = meta.receipt ? Object.assign({}, meta.receipt) : {
                         id: 'offline_' + item.client_uuid,
                         client_uuid: item.client_uuid,
                         is_offline: true,
                         invoice_number: p.offline_number || meta.offline_number || buildShortOfflineRef('OFF-INV', item.client_uuid),
                         customer_id: p.customer_id || meta.customer_id,
+                        customer_account_id: invAccId,
+                        account_currency_code: invCurr,
                         customer_client_uuid: p.customer_client_uuid || meta.customer_client_uuid,
                         customer_name: meta.customer_name || '',
                         payment_type: meta.payment_type || 'credit',
-                        currency_code: p.currency_code || 'YER',
+                        currency_code: invCurr,
+                        paid_currency_code: meta.paid_currency_code || p.currency_code || invCurr,
                         exchange_rate: p.client_exchange_rate || 1,
-                        grand_total_base: grand,
-                        paid_amount_original: p.paid_amount || paid,
-                        paid_amount_base: paid,
-                        remaining_credit_base: Math.max(0, grand - paid),
+                        grand_total_original: grand,
+                        grand_total_base: Number(meta.grand_total_base != null ? meta.grand_total_base : grand) || 0,
+                        paid_amount_original: p.paid_amount || paidAcc,
+                        paid_amount_base: Number(meta.paid_amount_base != null ? meta.paid_amount_base : paidAcc) || 0,
+                        remaining_amount_original: Math.max(0, grand - paidAcc),
+                        remaining_credit_base: Math.max(0, (Number(meta.grand_total_base) || grand) - (Number(meta.paid_amount_base) || paidAcc)),
                         device_created_at: p.device_created_at || meta.device_created_at || item.created_at,
                         items: enrichOfflineInvoiceItems(p.items)
                     };
@@ -729,18 +794,21 @@
                     entries.push({
                         id: 'offline-' + item.client_uuid,
                         client_uuid: item.client_uuid,
+                        customer_account_id: invAccId,
+                        account_currency_code: invCurr,
                         entry_type: 'invoice',
                         type_label: 'فاتورة بيع (محلية)',
                         reference_id: null,
                         reference_number: p.offline_number || meta.offline_number || receiptObj.invoice_number || 'مسودة أوفلاين',
+                        currency_code: invCurr,
                         debit: grand,
-                        credit: paid,
+                        credit: paidAcc,
                         running_balance: null,
                         is_pending_sync: true,
                         pending_sync: item.status === 'pending',
                         sync_failed: item.status === 'failed',
                         sync_error: item.error_message || null,
-                        note: paid > 0 ? ('مدفوع فوري: ' + paid.toLocaleString('en-US') + ' ر.ي') : 'فاتورة آجلة',
+                        note: paidAcc > 0 ? ('مدفوع فوري: ' + paidAcc.toLocaleString('en-US') + ' ' + symInv) : ('فاتورة آجلة (' + invCurr + ')'),
                         device_created_at: p.device_created_at || meta.device_created_at || item.created_at,
                         created_at: p.device_created_at || meta.device_created_at || item.created_at,
                         is_printable: true,
@@ -749,36 +817,58 @@
                         offline_receipt: receiptObj
                     });
                 } else if (item.entity_type === 'payment') {
-                    var amtBase = Number(meta.amount_base != null ? meta.amount_base : (p.amount_yer != null ? p.amount_yer : (Number(p.amount) || 0) * (Number(p.client_exchange_rate) || 1))) || 0;
+                    var payAccId = p.customer_account_id || meta.customer_account_id || null;
+                    var payAccCurr = String(p.account_currency_code || meta.account_currency_code || meta.currency_code || p.paid_currency_code || p.currency_code || 'SAR').toUpperCase();
+                    if (!matchesAccountFilter(payAccId, payAccCurr)) {
+                        return;
+                    }
+                    var paidCurr = String(p.paid_currency_code || p.currency_code || payAccCurr).toUpperCase();
+                    var paidAmt = Number(p.paid_amount != null ? p.paid_amount : (p.amount != null ? p.amount : 0)) || 0;
+                    var accAmt = Number(meta.account_amount != null ? meta.account_amount : (meta.amount_base != null ? meta.amount_base : paidAmt)) || 0;
+                    var amtBase = Number(meta.amount_base != null ? meta.amount_base : accAmt) || 0;
                     var payReceipt = meta.receipt ? Object.assign({}, meta.receipt) : {
                         id: 'offline_' + item.client_uuid,
                         client_uuid: item.client_uuid,
                         is_offline: true,
                         receipt_number: p.offline_number || meta.offline_number || buildShortOfflineRef('OFF-PAY', item.client_uuid),
                         customer_id: p.customer_id || meta.customer_id,
+                        customer_account_id: payAccId,
+                        account_currency_code: payAccCurr,
                         customer_client_uuid: p.customer_client_uuid || meta.customer_client_uuid,
-                        currency_code: p.currency_code || 'YER',
+                        currency_code: paidCurr,
+                        paid_currency_code: paidCurr,
                         exchange_rate: p.client_exchange_rate || 1,
-                        amount_original: Number(p.amount) || amtBase,
+                        paid_amount: paidAmt,
+                        amount_original: paidAmt,
+                        account_amount: accAmt,
                         amount_base: amtBase,
+                        receipt_summary: meta.receipt_summary || '',
                         note: p.note || meta.note || '',
                         device_created_at: p.device_created_at || meta.device_created_at || item.created_at
                     };
                     entries.push({
                         id: 'offline-' + item.client_uuid,
                         client_uuid: item.client_uuid,
+                        customer_account_id: payAccId,
+                        account_currency_code: payAccCurr,
                         entry_type: 'payment',
                         type_label: 'سند قبض (محلي)',
                         reference_id: null,
                         reference_number: p.offline_number || meta.offline_number || payReceipt.receipt_number || 'مسودة أوفلاين',
+                        currency_code: paidCurr,
+                        paid_currency_code: paidCurr,
+                        paid_amount: paidAmt,
+                        account_amount: accAmt,
+                        amount_original: paidAmt,
                         debit: 0,
-                        credit: amtBase,
+                        credit: accAmt,
                         running_balance: null,
                         is_pending_sync: true,
                         pending_sync: item.status === 'pending',
                         sync_failed: item.status === 'failed',
                         sync_error: item.error_message || null,
-                        note: p.note || meta.note || '',
+                        receipt_summary: meta.receipt_summary || '',
+                        note: p.note || meta.note || meta.receipt_summary || '',
                         device_created_at: p.device_created_at || meta.device_created_at || item.created_at,
                         created_at: p.device_created_at || meta.device_created_at || item.created_at,
                         is_printable: true,

@@ -156,6 +156,88 @@
         }
     }
 
+    function currencySymbol(code) {
+        var c = String(code || 'SAR').trim().toUpperCase();
+        if (c === 'SAR') {
+            return 'ر.س';
+        }
+        if (c === 'YER') {
+            return 'ر.ي';
+        }
+        if (c === 'USD') {
+            return '$';
+        }
+        return c;
+    }
+
+    function roundYerCashHalfDown(exactYer) {
+        var val = Number(exactYer) || 0;
+        if (val <= 0) {
+            return 0;
+        }
+        return Math.floor((val + 49.9999) / 100) * 100;
+    }
+
+    function getCurrenciesList(currenciesList) {
+        if (Array.isArray(currenciesList) && currenciesList.length > 0) {
+            return currenciesList;
+        }
+        var snap = getBootstrap();
+        if (snap && Array.isArray(snap.currencies) && snap.currencies.length > 0) {
+            return snap.currencies;
+        }
+        return [
+            { code: 'SAR', name_ar: 'ريال سعودي', symbol: 'ر.س', is_base: false, exchange_rate: '530.0000' },
+            { code: 'YER', name_ar: 'ريال يمني', symbol: 'ر.ي', is_base: true, exchange_rate: '1.0000' }
+        ];
+    }
+
+    function getBaseRate(currencyCode, currenciesList) {
+        var target = String(currencyCode || 'YER').trim().toUpperCase();
+        var list = getCurrenciesList(currenciesList);
+        var match = list.find(function (c) {
+            return c && String(c.code || '').trim().toUpperCase() === target;
+        });
+        if (match && Number(match.exchange_rate) > 0) {
+            return Number(match.exchange_rate);
+        }
+        if (target === 'SAR') {
+            return 530;
+        }
+        if (target === 'USD') {
+            return 2000;
+        }
+        return 1;
+    }
+
+    function getRate(fromCurrency, toCurrency, currenciesList) {
+        var from = String(fromCurrency || 'SAR').trim().toUpperCase();
+        var to = String(toCurrency || 'SAR').trim().toUpperCase();
+        if (from === to) {
+            return 1;
+        }
+        return getBaseRate(from, currenciesList) / getBaseRate(to, currenciesList);
+    }
+
+    function resolveStoredExchangeRate(paidCurrency, accountCurrency, currenciesList) {
+        var from = String(paidCurrency || 'SAR').trim().toUpperCase();
+        var to = String(accountCurrency || 'SAR').trim().toUpperCase();
+        if (from === to) {
+            return 1;
+        }
+        var direct = getRate(from, to, currenciesList);
+        return direct >= 1 ? direct : (1 / direct);
+    }
+
+    function convertCurrency(amount, fromCurrency, toCurrency, currenciesList) {
+        var num = Number(amount) || 0;
+        if (num <= 0) {
+            return 0;
+        }
+        var rate = getRate(fromCurrency, toCurrency, currenciesList);
+        return Math.round(num * rate * 100) / 100;
+    }
+
     function getToken() {
         return safeGet(TOKEN_KEY) || '';
     }
@@ -190,11 +272,22 @@
         }
     }
 
-    function getCachedCustomerStatement(customerId) {
+    function getStatementCacheKey(customerId, accountKey) {
+        var baseKey = STATEMENT_CACHE_PREFIX + String(customerId);
+        if (accountKey !== undefined && accountKey !== null && String(accountKey).trim() !== '') {
+            return baseKey + '_acc_' + String(accountKey).trim().toUpperCase();
+        }
+        return baseKey;
+    }
+
+    function getCachedCustomerStatement(customerId, accountKey) {
         if (customerId === undefined || customerId === null || customerId === '') {
             return null;
         }
-        var raw = safeGet(STATEMENT_CACHE_PREFIX + String(customerId));
+        var raw = safeGet(getStatementCacheKey(customerId, accountKey));
+        if (!raw && accountKey !== undefined && accountKey !== null && String(accountKey).trim() !== '') {
+            raw = safeGet(getStatementCacheKey(customerId, null));
+        }
         if (!raw) {
             return null;
         }
@@ -205,20 +298,21 @@
         }
     }
 
-    function setCachedCustomerStatement(customerId, payload) {
+    function setCachedCustomerStatement(customerId, payload, accountKey) {
         if (customerId === undefined || customerId === null || customerId === '') {
             return;
         }
+        var key = getStatementCacheKey(customerId, accountKey);
         if (!payload) {
-            safeRemove(STATEMENT_CACHE_PREFIX + String(customerId));
+            safeRemove(key);
             return;
         }
         try {
-            safeSet(STATEMENT_CACHE_PREFIX + String(customerId), JSON.stringify(payload));
+            safeSet(key, JSON.stringify(payload));
         } catch (err) {}
     }
 
-    function buildStatementFromBootstrapCustomer(c, regionsList) {
+    function buildStatementFromBootstrapCustomer(c, regionsList, filters) {
         if (!c || c.id === undefined || c.id === null) {
             return null;
         }
@@ -231,7 +325,36 @@
                 regionName = matchReg.name;
             }
         }
+        var accountsPayload = Array.isArray(c.accounts) ? c.accounts.slice() : [];
+        var reqAccountId = filters && filters.customer_account_id ? Number(filters.customer_account_id) : null;
+        var reqCurrency = filters && filters.currency_code ? String(filters.currency_code).trim().toUpperCase() : null;
+        var selectedAccount = null;
+
+        if (reqAccountId) {
+            selectedAccount = accountsPayload.find(function (a) {
+                return Number(a.id) === reqAccountId;
+            }) || null;
+        } else if (reqCurrency) {
+            selectedAccount = accountsPayload.find(function (a) {
+                return String(a.currency_code || '').toUpperCase() === reqCurrency;
+            }) || null;
+        }
+
         var rawEntries = Array.isArray(c.recent_ledger_entries) ? c.recent_ledger_entries.slice() : [];
+        if (selectedAccount) {
+            var selAccId = Number(selectedAccount.id);
+            var selCurr = String(selectedAccount.currency_code || '').toUpperCase();
+            rawEntries = rawEntries.filter(function (e) {
+                if (!e) {
+                    return false;
+                }
+                if (e.customer_account_id !== undefined && e.customer_account_id !== null) {
+                    return Number(e.customer_account_id) === selAccId;
+                }
+                return String(e.currency_code || 'YER').toUpperCase() === selCurr;
+            });
+        }
+
         rawEntries.sort(function (a, b) {
             var aOpen = a && a.entry_type === 'opening_balance' ? 0 : 1;
             var bOpen = b && b.entry_type === 'opening_balance' ? 0 : 1;
@@ -241,8 +364,21 @@
             return (Number(a && a.id) || 0) - (Number(b && b.id) || 0);
         });
 
-        var totalDebit = Number(c.total_debit != null ? c.total_debit : 0) || 0;
-        var totalCredit = Number(c.total_credit != null ? c.total_credit : 0) || 0;
+        var totalDebit = 0;
+        var totalCredit = 0;
+        if (selectedAccount) {
+            rawEntries.forEach(function (e) {
+                totalDebit += Number(e && e.debit) || 0;
+                totalCredit += Number(e && e.credit) || 0;
+            });
+        } else {
+            totalDebit = Number(c.total_debit != null ? c.total_debit : 0) || 0;
+            totalCredit = Number(c.total_credit != null ? c.total_credit : 0) || 0;
+        }
+
+        var summaryBalance = selectedAccount
+            ? (selectedAccount.current_balance || '0.00')
+            : (c.current_balance || '0.00');
 
         return {
             customer: {
@@ -255,12 +391,16 @@
                 region_id: c.region_id || null,
                 region: regionName || null,
                 current_balance: c.current_balance || '0.00',
-                credit_limit: c.credit_limit || '0.00'
+                credit_limit: c.credit_limit || '0.00',
+                accounts: accountsPayload
             },
+            accounts: accountsPayload,
+            selected_account: selectedAccount,
             summary: {
+                currency_code: selectedAccount ? selectedAccount.currency_code : null,
                 total_debit: totalDebit.toFixed(2),
                 total_credit: totalCredit.toFixed(2),
-                current_balance: c.current_balance || '0.00',
+                current_balance: summaryBalance,
                 entries_count: rawEntries.length
             },
             entries: rawEntries,
@@ -283,10 +423,22 @@
             if (!c || c.id === undefined || c.id === null) {
                 return;
             }
-            if (Array.isArray(c.recent_ledger_entries) || c.total_debit !== undefined || c.total_credit !== undefined) {
-                var built = buildStatementFromBootstrapCustomer(c, regionsList);
+            if (Array.isArray(c.recent_ledger_entries) || c.total_debit !== undefined || c.total_credit !== undefined || Array.isArray(c.accounts)) {
+                var built = buildStatementFromBootstrapCustomer(c, regionsList, null);
                 if (built) {
                     setCachedCustomerStatement(c.id, built);
+                }
+                if (Array.isArray(c.accounts)) {
+                    c.accounts.forEach(function (acc) {
+                        var builtAcc = buildStatementFromBootstrapCustomer(c, regionsList, {
+                            customer_account_id: acc.id,
+                            currency_code: acc.currency_code
+                        });
+                        if (builtAcc) {
+                            setCachedCustomerStatement(c.id, builtAcc, acc.id);
+                            setCachedCustomerStatement(c.id, builtAcc, acc.currency_code);
+                        }
+                    });
                 }
             }
         });
@@ -611,21 +763,82 @@
         if (!statementPayload) {
             return null;
         }
-        var filterType = filters && filters.type ? String(filters.type).trim().toLowerCase() : '';
-        if (!filterType) {
-            return statementPayload;
+        var result = Object.assign({}, statementPayload);
+        var entries = Array.isArray(statementPayload.entries) ? statementPayload.entries.slice() : [];
+        var accountsList = Array.isArray(statementPayload.accounts)
+            ? statementPayload.accounts
+            : (statementPayload.customer && Array.isArray(statementPayload.customer.accounts) ? statementPayload.customer.accounts : []);
+
+        var reqAccId = filters && filters.customer_account_id ? Number(filters.customer_account_id) : null;
+        var reqCurr = filters && filters.currency_code ? String(filters.currency_code).trim().toUpperCase() : null;
+
+        if (reqAccId || reqCurr) {
+            var matchedAcc = accountsList.find(function (a) {
+                if (reqAccId && Number(a.id) === reqAccId) {
+                    return true;
+                }
+                if (!reqAccId && reqCurr && String(a.currency_code || '').toUpperCase() === reqCurr) {
+                    return true;
+                }
+                return false;
+            }) || null;
+
+            entries = entries.filter(function (e) {
+                if (!e) {
+                    return false;
+                }
+                if (reqAccId && e.customer_account_id !== undefined && e.customer_account_id !== null) {
+                    return Number(e.customer_account_id) === reqAccId;
+                }
+                var targetCurr = matchedAcc ? String(matchedAcc.currency_code || '').toUpperCase() : reqCurr;
+                if (targetCurr) {
+                    return String(e.currency_code || 'YER').toUpperCase() === targetCurr;
+                }
+                return true;
+            });
+
+            if (matchedAcc) {
+                result.selected_account = matchedAcc;
+                var dSum = 0;
+                var cSum = 0;
+                entries.forEach(function (e) {
+                    dSum += Number(e && e.debit) || 0;
+                    cSum += Number(e && e.credit) || 0;
+                });
+                result.summary = Object.assign({}, result.summary || {}, {
+                    currency_code: matchedAcc.currency_code,
+                    current_balance: matchedAcc.current_balance,
+                    total_debit: statementPayload.selected_account && Number(statementPayload.selected_account.id) === Number(matchedAcc.id)
+                        ? statementPayload.summary.total_debit
+                        : dSum.toFixed(2),
+                    total_credit: statementPayload.selected_account && Number(statementPayload.selected_account.id) === Number(matchedAcc.id)
+                        ? statementPayload.summary.total_credit
+                        : cSum.toFixed(2)
+                });
+            }
         }
-        var entries = Array.isArray(statementPayload.entries) ? statementPayload.entries : [];
-        var filteredEntries = entries.filter(function (e) {
-            return String(e && e.entry_type || '').toLowerCase() === filterType;
-        });
-        return Object.assign({}, statementPayload, {
-            entries: filteredEntries
-        });
+
+        var filterType = filters && filters.type ? String(filters.type).trim().toLowerCase() : '';
+        if (filterType) {
+            entries = entries.filter(function (e) {
+                var et = String(e && e.entry_type || '').toLowerCase();
+                if (filterType === 'debit') {
+                    return (Number(e && e.debit) || 0) > 0;
+                }
+                if (filterType === 'credit') {
+                    return (Number(e && e.credit) || 0) > 0;
+                }
+                return et === filterType;
+            });
+        }
+
+        result.entries = entries;
+        return result;
     }
 
     function resolveOfflineStatementFallback(customerId, filters) {
-        var cached = getCachedCustomerStatement(customerId);
+        var accountKey = (filters && filters.customer_account_id) || (filters && filters.currency_code) || null;
+        var cached = getCachedCustomerStatement(customerId, accountKey);
         if (!cached) {
             var snap = getBootstrap();
             if (snap && Array.isArray(snap.customers)) {
@@ -633,7 +846,7 @@
                     return Number(c.id) === Number(customerId);
                 });
                 if (found) {
-                    cached = buildStatementFromBootstrapCustomer(found, snap.regions);
+                    cached = buildStatementFromBootstrapCustomer(found, snap.regions, filters);
                 }
             }
         }
@@ -644,7 +857,8 @@
     }
 
     function fetchCustomerStatement(customerId, filters) {
-        var qs = buildQueryString(filters, ['type', 'from_date', 'to_date', 'per_page', 'page']);
+        var qs = buildQueryString(filters, ['customer_account_id', 'currency_code', 'type', 'from_date', 'to_date', 'per_page', 'page']);
+        var cacheAccKey = (filters && filters.customer_account_id) || (filters && filters.currency_code) || null;
 
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
             var offlinePayload = resolveOfflineStatementFallback(customerId, filters);
@@ -665,8 +879,12 @@
             method: 'GET'
         }).then(function (res) {
             if (res.ok && res.data) {
-                if (!filters || !filters.type) {
-                    setCachedCustomerStatement(customerId, res.data);
+                if (!filters || (!filters.type && !filters.from_date && !filters.to_date)) {
+                    setCachedCustomerStatement(customerId, res.data, cacheAccKey);
+                    if (res.data.selected_account) {
+                        setCachedCustomerStatement(customerId, res.data, res.data.selected_account.id);
+                        setCachedCustomerStatement(customerId, res.data, res.data.selected_account.currency_code);
+                    }
                 }
                 var snap = getBootstrap();
                 if (snap && Array.isArray(snap.customers) && res.data.customer) {
@@ -675,14 +893,22 @@
                         if (Number(c.id) !== cid) {
                             return c;
                         }
-                        return Object.assign({}, c, {
-                            current_balance: res.data.customer.current_balance,
-                            total_debit: res.data.summary ? Number(res.data.summary.total_debit) : c.total_debit,
-                            total_credit: res.data.summary ? Number(res.data.summary.total_credit) : c.total_credit,
-                            recent_ledger_entries: (!filters || !filters.type) && Array.isArray(res.data.entries)
-                                ? res.data.entries.slice(-30).reverse()
-                                : c.recent_ledger_entries
+                        var nextCust = Object.assign({}, c, {
+                            current_balance: res.data.customer.current_balance
                         });
+                        if (Array.isArray(res.data.customer.accounts)) {
+                            nextCust.accounts = res.data.customer.accounts;
+                        } else if (Array.isArray(res.data.accounts)) {
+                            nextCust.accounts = res.data.accounts;
+                        }
+                        if (!cacheAccKey && (!filters || !filters.type)) {
+                            nextCust.total_debit = res.data.summary ? Number(res.data.summary.total_debit) : c.total_debit;
+                            nextCust.total_credit = res.data.summary ? Number(res.data.summary.total_credit) : c.total_credit;
+                            if (Array.isArray(res.data.entries)) {
+                                nextCust.recent_ledger_entries = res.data.entries.slice(-30).reverse();
+                            }
+                        }
+                        return nextCust;
                     });
                     safeSet(BOOTSTRAP_KEY, JSON.stringify(snap));
                 }
@@ -794,6 +1020,12 @@
         getLastSyncLabel: getLastSyncLabel,
         generateUuid: generateUuid,
         nowTimestamp: nowTimestamp,
+        currencySymbol: currencySymbol,
+        roundYerCashHalfDown: roundYerCashHalfDown,
+        getBaseRate: getBaseRate,
+        getRate: getRate,
+        resolveStoredExchangeRate: resolveStoredExchangeRate,
+        convertCurrency: convertCurrency,
         request: request,
         login: login,
         logout: logout,

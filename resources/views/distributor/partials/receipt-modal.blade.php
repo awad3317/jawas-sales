@@ -24,7 +24,9 @@
                 </svg>
                 <h3
                     class="text-sm font-extrabold truncate"
-                    x-text="$store.ui.activeReceipt && $store.ui.activeReceipt.type === 'payment' ? 'معاينة وطباعة سند القبض' : 'معاينة وطباعة فاتورة المبيعات'"
+                    x-text="$store.ui.activeSplitReceipts.length > 1
+                        ? ('تم إصدار ' + $store.ui.activeSplitReceipts.length + ' فواتير مبيعات حسب العملة')
+                        : ($store.ui.activeReceipt && $store.ui.activeReceipt.type === 'payment' ? 'معاينة وطباعة سند القبض' : 'معاينة وطباعة فاتورة المبيعات')"
                 >
                     معاينة وطباعة الإيصال
                 </h3>
@@ -40,6 +42,46 @@
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
             </button>
+        </div>
+
+        {{-- Split Checkout Invoice Cards Strip (Shown only when 2+ currency invoices generated) --}}
+        <div
+            x-cloak
+            x-show="$store.ui.activeSplitReceipts.length > 1"
+            class="no-print border-b border-light-outline-variant dark:border-dark-outline bg-light-surface dark:bg-dark-surface p-2.5 space-y-1.5 shrink-0"
+        >
+            <template x-for="(sRec, sIdx) in $store.ui.activeSplitReceipts" :key="'srec-' + (sRec.number || sIdx)">
+                <div
+                    class="rounded-xl border p-2 flex items-center justify-between gap-2 transition cursor-pointer"
+                    @click="$store.ui.selectSplitReceipt(sIdx, false)"
+                    :class="$store.ui.activeSplitIndex === sIdx
+                        ? 'bg-light-success-bg dark:bg-dark-success-bg border-primary'
+                        : 'bg-light-surface-container dark:bg-dark-surface-container border-light-outline-variant dark:border-dark-outline'"
+                >
+                    <div class="min-w-0 tabular-nums">
+                        <div class="text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface truncate">
+                            <span dir="ltr" x-text="sRec.number"></span> •
+                            <span class="text-primary dark:text-dark-success-text" x-text="sRec.currency_code"></span>
+                        </div>
+                        <div class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                            <span x-text="$store.ui.formatMoney(sRec.grand_total_original) + ' ' + sRec.currency_symbol"></span>
+                            (<span x-text="sRec.payment_type_label"></span>)
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0" @click.stop>
+                        <button
+                            type="button"
+                            @click="$store.ui.selectSplitReceipt(sIdx, true)"
+                            class="px-2.5 py-1 rounded-lg bg-primary text-on-primary text-[11px] font-extrabold"
+                        >طباعة</button>
+                        <button
+                            type="button"
+                            @click="$store.ui.shareReceiptWhatsApp(sRec)"
+                            class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold"
+                        >واتساب</button>
+                    </div>
+                </div>
+            </template>
         </div>
 
         {{-- Scrollable Preview Viewport --}}
@@ -111,14 +153,14 @@
                             <div class="tr-section">
                                 <div class="tr-items-head">
                                     <span>الصنف والكمية</span>
-                                    <span>الإجمالي (ر.ي)</span>
+                                    <span>الإجمالي (<span x-text="$store.ui.activeReceipt.currency_symbol"></span>)</span>
                                 </div>
 
                                 <template x-for="(item, idx) in ($store.ui.activeReceipt.items || [])" :key="idx">
                                     <div class="tr-item">
                                         <div class="tr-item-top">
                                             <span x-text="item.name"></span>
-                                            <span class="shrink-0"><span x-text="$store.ui.formatMoney(item.line_total)"></span> ر.ي</span>
+                                            <span class="shrink-0"><span x-text="$store.ui.formatMoney(item.line_total)"></span> <span x-text="item.currency_symbol || $store.ui.activeReceipt.currency_symbol"></span></span>
                                         </div>
                                         <div
                                             x-show="item.breakdown_text"
@@ -129,7 +171,7 @@
                                             x-show="Number(item.discount_amount) > 0"
                                             class="tr-item-discount"
                                         >
-                                            خصم تصفية: −<span x-text="$store.ui.formatMoney(item.discount_amount)"></span> ر.ي
+                                            خصم تصفية: −<span x-text="$store.ui.formatMoney(item.discount_amount)"></span> <span x-text="$store.ui.activeReceipt.currency_symbol"></span>
                                         </div>
                                     </div>
                                 </template>
@@ -137,25 +179,30 @@
 
                             {{-- Invoice Totals & Balances --}}
                             <div class="tr-totals">
-                                <div
-                                    x-show="Number($store.ui.activeReceipt.discount_total_base) > 0"
-                                    class="tr-row"
-                                >
-                                    <span>الإجمالي قبل الخصم:</span>
-                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.subtotal_base)"></span> ر.ي</span>
+                                <div class="tr-row">
+                                    <span>عملة الفاتورة:</span>
+                                    <span class="tr-val" dir="ltr" x-text="$store.ui.activeReceipt.currency_code"></span>
                                 </div>
 
                                 <div
-                                    x-show="Number($store.ui.activeReceipt.discount_total_base) > 0"
+                                    x-show="Number($store.ui.activeReceipt.discount_total_original) > 0"
+                                    class="tr-row"
+                                >
+                                    <span>الإجمالي قبل الخصم:</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.subtotal_original)"></span> <span x-text="$store.ui.activeReceipt.currency_symbol"></span></span>
+                                </div>
+
+                                <div
+                                    x-show="Number($store.ui.activeReceipt.discount_total_original) > 0"
                                     class="tr-row"
                                 >
                                     <span>إجمالي خصم التصفية:</span>
-                                    <span class="tr-val">− <span x-text="$store.ui.formatMoney($store.ui.activeReceipt.discount_total_base)"></span> ر.ي</span>
+                                    <span class="tr-val">− <span x-text="$store.ui.formatMoney($store.ui.activeReceipt.discount_total_original)"></span> <span x-text="$store.ui.activeReceipt.currency_symbol"></span></span>
                                 </div>
 
                                 <div class="tr-row">
                                     <span class="tr-label">صافي فاتورة المبيعات:</span>
-                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.grand_total_base)"></span> ر.ي</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.grand_total_original)"></span> <span x-text="$store.ui.activeReceipt.currency_symbol"></span></span>
                                 </div>
 
                                 <div class="tr-row">
@@ -164,38 +211,43 @@
                                 </div>
 
                                 <div class="tr-row">
-                                    <span>المدفوع (باليمني):</span>
-                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.paid_amount_base)"></span> ر.ي</span>
+                                    <span>المدفوع (<span x-text="$store.ui.activeReceipt.currency_code"></span>):</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.paid_amount_account)"></span> <span x-text="$store.ui.activeReceipt.currency_symbol"></span></span>
                                 </div>
 
                                 <div
-                                    x-show="$store.ui.activeReceipt.is_foreign_currency && Number($store.ui.activeReceipt.paid_amount_original) > 0"
+                                    x-show="$store.ui.activeReceipt.is_cross_currency_payment && Number($store.ui.activeReceipt.paid_amount_original) > 0"
                                     class="tr-sub-box"
                                 >
                                     <div class="tr-row">
-                                        <span>المدفوع بالعملة:</span>
+                                        <span>المدفوع فعلياً:</span>
                                         <span class="tr-val">
                                             <span x-text="$store.ui.formatMoney($store.ui.activeReceipt.paid_amount_original)"></span>
-                                            <span x-text="$store.ui.activeReceipt.currency_code"></span>
+                                            <span x-text="$store.ui.activeReceipt.paid_currency_symbol"></span>
                                         </span>
                                     </div>
                                     <div class="tr-row">
                                         <span>سعر الصرف المعتمد:</span>
-                                        <span class="tr-val"><span x-text="$store.ui.formatExchangeRate($store.ui.activeReceipt.exchange_rate)"></span> ر.ي</span>
+                                        <span class="tr-val" x-text="$store.ui.formatExchangeRate($store.ui.activeReceipt.exchange_rate)"></span>
                                     </div>
+                                    <div
+                                        x-show="$store.ui.activeReceipt.receipt_summary"
+                                        style="font-size: 10px; font-weight: 700; margin-top: 2px;"
+                                        x-text="$store.ui.activeReceipt.receipt_summary"
+                                    ></div>
                                 </div>
 
                                 <div class="tr-row">
                                     <span class="tr-label">المتبقي آجل بهذه الفاتورة:</span>
-                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.remaining_credit_base)"></span> ر.ي</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.remaining_amount_original)"></span> <span x-text="$store.ui.activeReceipt.currency_symbol"></span></span>
                                 </div>
 
                                 <div
                                     x-show="$store.ui.activeReceipt.customer_balance !== null && $store.ui.activeReceipt.customer_balance !== undefined"
                                     class="tr-grand-row"
                                 >
-                                    <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance).label"></span>
-                                    <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance).value"></span>
+                                    <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance, $store.ui.activeReceipt.customer_balance_currency).label"></span>
+                                    <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance, $store.ui.activeReceipt.customer_balance_currency).value"></span>
                                 </div>
                             </div>
                         </div>
@@ -207,26 +259,32 @@
                             <div class="tr-box">
                                 <div class="tr-muted" style="font-size: 10px; font-weight: 700;">المبلغ المستلم</div>
                                 <div style="font-size: 15px; font-weight: 800; margin-top: 2px;">
-                                    <span x-text="$store.ui.formatMoney($store.ui.activeReceipt.amount_original)"></span>
-                                    <span x-text="$store.ui.activeReceipt.is_foreign_currency ? $store.ui.activeReceipt.currency_code : 'ر.ي'"></span>
+                                    <span x-text="$store.ui.formatMoney($store.ui.activeReceipt.paid_amount)"></span>
+                                    <span x-text="$store.ui.activeReceipt.paid_currency_symbol"></span>
                                 </div>
                             </div>
 
                             <div
-                                x-show="$store.ui.activeReceipt.is_foreign_currency"
+                                x-show="$store.ui.activeReceipt.receipt_summary"
+                                style="font-size: 11px; font-weight: 700; text-align: center; padding: 4px 0;"
+                                x-text="$store.ui.activeReceipt.receipt_summary"
+                            ></div>
+
+                            <div
+                                x-show="$store.ui.activeReceipt.is_cross_currency"
                                 class="tr-section"
                             >
                                 <div class="tr-row">
                                     <span>العملة المستلمة:</span>
-                                    <span class="tr-val" x-text="$store.ui.activeReceipt.currency_code"></span>
+                                    <span class="tr-val" x-text="$store.ui.activeReceipt.paid_currency_code"></span>
                                 </div>
                                 <div class="tr-row">
                                     <span>سعر الصرف المعتمد:</span>
-                                    <span class="tr-val"><span x-text="$store.ui.formatExchangeRate($store.ui.activeReceipt.exchange_rate)"></span> ر.ي</span>
+                                    <span class="tr-val" x-text="$store.ui.formatExchangeRate($store.ui.activeReceipt.exchange_rate)"></span>
                                 </div>
                                 <div class="tr-row">
-                                    <span class="tr-label">المعادل المقيد بالريال اليمني:</span>
-                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.amount_base)"></span> ر.ي</span>
+                                    <span class="tr-label">المقيد في الحساب (<span x-text="$store.ui.activeReceipt.account_currency_code"></span>):</span>
+                                    <span class="tr-val"><span x-text="$store.ui.formatMoney($store.ui.activeReceipt.account_amount)"></span> <span x-text="$store.ui.activeReceipt.account_currency_symbol"></span></span>
                                 </div>
                             </div>
 
@@ -250,8 +308,8 @@
                                 x-show="$store.ui.activeReceipt.customer_balance !== null && $store.ui.activeReceipt.customer_balance !== undefined"
                                 class="tr-grand-row"
                             >
-                                <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance).label"></span>
-                                <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance).value"></span>
+                                <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance, $store.ui.activeReceipt.customer_balance_currency).label"></span>
+                                <span x-text="$store.ui.balance.receiptLine($store.ui.activeReceipt.customer_balance, $store.ui.activeReceipt.customer_balance_currency).value"></span>
                             </div>
                         </div>
                     </template>
@@ -265,24 +323,32 @@
             </template>
         </div>
 
-        {{-- Bottom Print & Close Buttons (Hidden during @media print) --}}
-        <div class="no-print flex items-center gap-2.5 p-3.5 border-t border-light-outline-variant dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container shrink-0">
+        {{-- Bottom Print, WhatsApp Share & Close Buttons (Hidden during @media print) --}}
+        <div class="no-print flex items-center gap-2 p-3.5 border-t border-light-outline-variant dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container shrink-0">
             <button
                 type="button"
                 @click="$store.ui.printActiveReceipt()"
                 :disabled="$store.ui.printingReceipt"
-                class="w-[70%] h-11 rounded-xl bg-primary text-on-primary text-sm font-extrabold shadow-sm hover:opacity-95 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-60"
+                class="flex-1 h-11 rounded-xl bg-primary text-on-primary text-sm font-extrabold shadow-sm hover:opacity-95 active:scale-[0.99] transition flex items-center justify-center gap-1.5 disabled:opacity-60"
             >
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
                 </svg>
-                <span>طباعة الإيصال</span>
+                <span>طباعة</span>
+            </button>
+
+            <button
+                type="button"
+                @click="$store.ui.shareReceiptWhatsApp()"
+                class="px-3.5 h-11 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-sm hover:opacity-95 active:scale-[0.99] transition shrink-0"
+            >
+                واتساب
             </button>
 
             <button
                 type="button"
                 @click="$store.ui.closeReceiptModal()"
-                class="w-[30%] h-11 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-sm font-bold hover:opacity-90 transition"
+                class="px-3.5 h-11 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-xs font-bold hover:opacity-90 transition shrink-0"
             >
                 إغلاق
             </button>

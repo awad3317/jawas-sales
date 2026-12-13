@@ -199,11 +199,20 @@
                                 <div x-show="cust.address" class="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5 truncate max-w-[200px]" x-text="cust.address"></div>
                             </td>
                             <td class="py-3.5 px-4">
-                                <span
-                                    class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums"
-                                    :class="formatBalanceBadgeClass(cust.current_balance)"
-                                    x-text="formatBalanceLabel(cust.current_balance)"
-                                ></span>
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <template x-if="customerCurrencyBadges(cust).length === 0">
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981]">خالص</span>
+                                    </template>
+                                    <template x-for="badge in customerCurrencyBadges(cust)" :key="'cb-' + cust.id + '-' + badge.id">
+                                        <span
+                                            class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums"
+                                            :class="badge.status === 'debt'
+                                                ? 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300'
+                                                : 'bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300'"
+                                            x-text="badge.text"
+                                        ></span>
+                                    </template>
+                                </div>
                             </td>
                             <td class="py-3.5 px-4 text-center tabular-nums font-bold text-[#64748B] dark:text-slate-300">
                                 <span x-text="cust.invoices_count || 0">0</span> فاتورة مبيعات • <span x-text="cust.payments_count || 0">0</span> سند
@@ -229,6 +238,12 @@
                                         @click="openOfficePaymentModal(cust)"
                                         class="admin-tap h-8 px-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 hover:bg-[#059669] hover:text-white text-[#059669] dark:text-[#10B981] text-[11px] font-extrabold"
                                     >تسديد مباشر</button>
+                                    <button
+                                        type="button"
+                                        x-show="!cust.pending_sync"
+                                        @click="openCustomerAccountModal(cust)"
+                                        class="admin-tap h-8 px-2.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 hover:bg-[#3C50E0] hover:text-white text-[#3C50E0] dark:text-indigo-300 text-[11px] font-extrabold"
+                                    >+ فتح دفتر</button>
                                     <button
                                         type="button"
                                         @click="openEditCustomerModal(cust)"
@@ -275,12 +290,21 @@
                     ></span>
                 </div>
 
-                <div class="flex items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
-                    <span
-                        class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-extrabold tabular-nums"
-                        :class="formatBalanceBadgeClass(cust.current_balance)"
-                        x-text="formatBalanceLabel(cust.current_balance)"
-                    ></span>
+                <div class="flex items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47] flex-wrap">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <template x-if="customerCurrencyBadges(cust).length === 0">
+                            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981]">خالص</span>
+                        </template>
+                        <template x-for="badge in customerCurrencyBadges(cust)" :key="'cbm-' + cust.id + '-' + badge.id">
+                            <span
+                                class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums"
+                                :class="badge.status === 'debt'
+                                    ? 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300'
+                                    : 'bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300'"
+                                x-text="badge.text"
+                            ></span>
+                        </template>
+                    </div>
                     <span class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] tabular-nums">
                         <span x-text="cust.invoices_count || 0">0</span> فاتورة مبيعات • <span x-text="cust.payments_count || 0">0</span> سند
                     </span>

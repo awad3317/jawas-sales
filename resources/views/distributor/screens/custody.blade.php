@@ -54,7 +54,7 @@
             </button>
             <button
                 type="button"
-                @click="activeTab = 'history'; loadHistory();"
+                @click="activeTab = 'history'; loadHistory(true);"
                 :class="activeTab === 'history'
                     ? 'bg-white text-brand-header shadow-sm'
                     : 'text-emerald-100 hover:bg-white/10'"
@@ -238,6 +238,7 @@
                         inputmode="search"
                         enterkeyhint="search"
                         x-model="productSearch"
+                        @input.debounce.120ms="resetVisibleLimit()"
                         placeholder="ابحث باسم الصنف أو الرمز..."
                         class="jawas-custody-search-input w-full h-10 rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline dark:border-dark-outline pr-9 pl-9 text-xs font-bold text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/70 focus:outline-none focus:border-primary"
                     >
@@ -256,7 +257,7 @@
                 <div class="flex items-center gap-2 flex-wrap">
                     <button
                         type="button"
-                        @click="qtyFilter = 'all'"
+                        @click="qtyFilter = 'all'; resetVisibleLimit()"
                         class="jawas-tap px-3 py-1 rounded-full text-xs font-extrabold border transition tabular-nums"
                         :class="qtyFilter === 'all'
                             ? 'bg-primary text-on-primary border-primary shadow-2xs'
@@ -266,7 +267,7 @@
                     </button>
                     <button
                         type="button"
-                        @click="qtyFilter = 'entered'"
+                        @click="qtyFilter = 'entered'; resetVisibleLimit()"
                         class="jawas-tap px-3 py-1 rounded-full text-xs font-extrabold border transition tabular-nums"
                         :class="qtyFilter === 'entered'
                             ? 'bg-primary text-on-primary border-primary shadow-2xs'
@@ -294,7 +295,7 @@
                 >
                     <button
                         type="button"
-                        @click="selectedCategoryId = 'all'"
+                        @click="selectedCategoryId = 'all'; resetVisibleLimit()"
                         class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition"
                         :class="selectedCategoryId === 'all'
                             ? 'bg-emerald-600 text-white border-emerald-600'
@@ -305,7 +306,7 @@
                     <template x-for="cat in custodyCategories" :key="cat.id">
                         <button
                             type="button"
-                            @click="selectedCategoryId = cat.id"
+                            @click="selectedCategoryId = cat.id; resetVisibleLimit()"
                             class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition"
                             :class="selectedCategoryId === cat.id
                                 ? 'bg-emerald-600 text-white border-emerald-600'
@@ -352,31 +353,34 @@
                 </button>
             </div>
 
-            {{-- Compact High-Density Mixed-Unit Product Rows --}}
+            {{-- Compact High-Density Mixed-Unit Product Rows (Capped at visibleLimit = 20 initially) --}}
             <div class="space-y-2">
-                <template x-for="line in filteredLines" :key="line.product_id">
+                <template x-for="line in displayedLines" :key="line.product_id">
                     <div
                         class="jawas-custody-row rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline px-3 py-2.5 shadow-2xs space-y-1.5"
                         :class="{ 'jawas-custody-row-active': isLineActive(line) }"
                     >
                         <div class="flex items-center justify-between gap-2">
-                            <div class="text-[13px] font-extrabold text-light-on-surface dark:text-dark-on-surface leading-snug truncate min-w-0" x-text="line.name"></div>
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="text-[13px] font-extrabold text-light-on-surface dark:text-dark-on-surface leading-snug truncate" x-text="line.name"></span>
+                                <span class="px-1.5 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-[10px] font-extrabold shrink-0" x-text="line.currency_symbol"></span>
+                            </div>
                             <span
                                 class="px-2 py-0.5 rounded-lg text-[11px] font-extrabold tabular-nums shrink-0 transition"
                                 :class="lineTotal(line) > 0
                                     ? 'bg-light-success-bg dark:bg-dark-success-bg text-light-success-text dark:text-dark-success-text'
                                     : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant'"
                             >
-                                <span x-text="formatMoney(lineTotal(line))">0</span> ر.ي
+                                <span x-text="formatMoney(lineTotal(line))">0</span> <span x-text="line.currency_symbol"></span>
                             </span>
                         </div>
 
                         <div class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums leading-tight truncate">
-                            <span x-text="formatMoney(line.carton_price)"></span> ر.ي/<span x-text="line.large_unit_name"></span>
+                            <span x-text="formatMoney(line.carton_price)"></span> <span x-text="line.currency_symbol"></span>/<span x-text="line.large_unit_name"></span>
                             <template x-if="!Boolean(line.is_carton_only) && Number(line.units_per_carton) > 1">
                                 <span>
                                     •
-                                    <span x-text="formatMoney(line.small_unit_price)"></span> ر.ي/<span x-text="line.small_unit_name"></span>
+                                    <span x-text="formatMoney(line.small_unit_price)"></span> <span x-text="line.currency_symbol"></span>/<span x-text="line.small_unit_name"></span>
                                 </span>
                             </template>
                             <span x-show="Boolean(line.is_carton_only) || Number(line.units_per_carton) === 1" class="text-primary dark:text-dark-success-text font-bold"> • <span x-text="line.large_unit_name"></span> فقط</span>
@@ -433,6 +437,16 @@
                         </div>
                     </div>
                 </template>
+
+                <button
+                    type="button"
+                    x-cloak
+                    x-show="hasMoreLines"
+                    @click="loadMoreLines()"
+                    class="jawas-tap w-full h-10 rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline text-xs font-extrabold text-primary dark:text-dark-success-text hover:opacity-90 transition tabular-nums"
+                >
+                    عرض المزيد (+20) • المتبقي (<span x-text="filteredLines.length - displayedLines.length">0</span>)
+                </button>
             </div>
         </section>
 
@@ -447,12 +461,15 @@
             <div class="text-xs font-extrabold">
                 <span x-show="isMatched">✓ مطابق للفاتورة الورقية</span>
                 <span x-show="!isMatched">
-                    يوجد فارق بمقدار <span class="tabular-nums" x-text="formatMoney(absDifference)"></span> ر.ي — سيتم تسجيل ملاحظة للمراجعة
+                    يوجد فارق بمقدار <span class="tabular-nums" x-text="formatMoney(absDifference)"></span> <span x-text="custodyDisplayCurrencySymbol"></span> — سيتم تسجيل ملاحظة للمراجعة
                 </span>
             </div>
-            <div class="text-[11px] font-semibold tabular-nums">
-                مجموع الأصناف المحسوب: <span x-text="formatMoney(itemsTotal)"></span> ر.ي •
-                إجمالي الورقية: <span x-text="formatMoney(paperTotalNumber)"></span> ر.ي
+            <div class="text-[11px] font-semibold tabular-nums flex flex-wrap gap-x-2">
+                <span>مجموع الأصناف: <strong x-text="formatMoney(itemsTotal) + ' ' + custodyDisplayCurrencySymbol"></strong></span>
+                <template x-if="custodyTotalsByCurrency.length > 1">
+                    <span x-text="'(' + custodyTotalsByCurrency.map(function(t){ return formatMoney(t.total) + ' ' + t.symbol; }).join(' + ') + ')'"></span>
+                </template>
+                <span>• إجمالي الورقية: <strong x-text="formatMoney(paperTotalNumber) + ' ' + custodyDisplayCurrencySymbol"></strong></span>
             </div>
         </section>
     </main>
@@ -465,7 +482,7 @@
             </h2>
             <button
                 type="button"
-                @click="$store.ui.refreshData(true).then(() => loadHistory())"
+                @click="$store.ui.refreshData(true).then(() => loadHistory(true))"
                 :disabled="loadingHistory || $store.ui.syncing"
                 class="text-xs font-extrabold text-primary dark:text-dark-success-text hover:underline disabled:opacity-60"
             >
@@ -529,13 +546,15 @@
                     <div>
                         <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">إجمالي الورقية:</span>
                         <div class="font-extrabold text-light-on-surface dark:text-dark-on-surface mt-0.5">
-                            <span x-text="formatMoney(custody.paper_invoice_total)"></span> ر.ي
+                            <span x-text="formatMoney(custody.paper_invoice_total)"></span>
+                            <span x-text="$store.ui.currencySymbol(custody.currency_code || custodyDisplayCurrencyCode)"></span>
                         </div>
                     </div>
                     <div>
                         <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">إجمالي الأصناف:</span>
                         <div class="font-extrabold text-light-on-surface dark:text-dark-on-surface mt-0.5">
-                            <span x-text="formatMoney(custody.calculated_total)"></span> ر.ي
+                            <span x-text="formatMoney(custody.calculated_total)"></span>
+                            <span x-text="$store.ui.currencySymbol(custody.currency_code || custodyDisplayCurrencyCode)"></span>
                         </div>
                     </div>
                 </div>
@@ -548,7 +567,8 @@
                             <div class="flex items-center gap-2 shrink-0 tabular-nums">
                                 <span class="px-2 py-0.5 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high font-bold text-[11px]" x-text="formatCustodyItemUnits(item)"></span>
                                 <span class="font-extrabold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                                    <span x-text="formatMoney(item.line_total)"></span> ر.ي
+                                    <span x-text="formatMoney(item.line_total)"></span>
+                                    <span x-text="$store.ui.currencySymbol(item.currency_code || custody.currency_code || custodyDisplayCurrencyCode)"></span>
                                 </span>
                             </div>
                         </div>
@@ -574,11 +594,11 @@
             >
                 <div class="text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     مجموع الأصناف:
-                    <strong class="text-light-on-surface dark:text-dark-on-surface font-extrabold" x-text="formatMoney(itemsTotal) + ' ر.ي'">0 ر.ي</strong>
+                    <strong class="text-light-on-surface dark:text-dark-on-surface font-extrabold" x-text="formatMoney(itemsTotal) + ' ' + custodyDisplayCurrencySymbol">0</strong>
                 </div>
                 <div class="text-light-on-surface-variant dark:text-dark-on-surface-variant">
                     الفاتورة الورقية:
-                    <strong class="text-light-on-surface dark:text-dark-on-surface font-extrabold" x-text="formatMoney(paperTotalNumber) + ' ر.ي'">0 ر.ي</strong>
+                    <strong class="text-light-on-surface dark:text-dark-on-surface font-extrabold" x-text="formatMoney(paperTotalNumber) + ' ' + custodyDisplayCurrencySymbol">0</strong>
                 </div>
             </button>
 
@@ -603,7 +623,7 @@
                     class="inline-flex items-center px-3 py-1.5 rounded-xl bg-light-warning-bg dark:bg-dark-warning-bg border border-warning text-light-warning-text dark:text-dark-warning-text text-xs font-extrabold"
                     :class="qtyFilter === 'entered' ? 'ring-2 ring-amber-500/40' : ''"
                 >
-                    فارق: <span class="mx-1" dir="ltr" x-text="formatMoney(absDifference)"></span> ر.ي
+                    فارق: <span class="mx-1" dir="ltr" x-text="formatMoney(absDifference)"></span> <span x-text="custodyDisplayCurrencySymbol"></span>
                 </span>
             </button>
         </div>

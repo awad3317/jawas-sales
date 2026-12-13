@@ -326,7 +326,7 @@
                                 <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5" x-text="inv.customer_name + ' • ' + formatDateTime(inv.issued_at)"></div>
                             </div>
                             <div class="text-left shrink-0 tabular-nums">
-                                <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(inv.total_amount) + ' ر.ي'"></div>
+                                <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(inv.grand_total_original != null ? inv.grand_total_original : inv.total_amount) + ' ' + currencySymbol(inv.account_currency_code || inv.currency_code || 'SAR')"></div>
                                 <div class="text-[10.5px] font-bold" :class="inv.payment_type === 'cash' ? 'text-[#059669]' : (inv.payment_type === 'partial' ? 'text-[#D97706]' : 'text-[#E11D48]')" x-text="inv.payment_type === 'cash' ? 'نقدي' : (inv.payment_type === 'partial' ? 'جزئي' : 'آجل')"></div>
                             </div>
                         </div>
@@ -348,7 +348,7 @@
                                 <div class="font-extrabold text-[#1C2434] dark:text-white tabular-nums" dir="ltr" x-text="pay.receipt_number"></div>
                                 <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5" x-text="pay.customer_name + ' • ' + formatDateTime(pay.paid_at)"></div>
                             </div>
-                            <div class="text-left font-extrabold tabular-nums shrink-0 text-[#059669] dark:text-[#10B981]" x-text="formatMoney(pay.amount_yer) + ' ر.ي'"></div>
+                            <div class="text-left font-extrabold tabular-nums shrink-0 text-[#059669] dark:text-[#10B981]" x-text="formatMoney(pay.account_amount != null ? pay.account_amount : pay.amount_yer) + ' ' + currencySymbol(pay.account_currency_code || pay.currency_code || 'YER')"></div>
                         </div>
                     </template>
                 </div>

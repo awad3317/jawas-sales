@@ -101,18 +101,39 @@
     </header>
 
     <main class="flex-1 px-4 pt-4 pb-28 space-y-3.5">
+        {{-- Currency Account Switcher Tabs (دفتر السعودي / دفتر اليمني / دفتر الدولار إن وجد) --}}
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <template x-for="tab in visibleAccountTabs" :key="'acct-' + tab.currency_code">
+                <button
+                    type="button"
+                    @click="selectAccountTab(tab)"
+                    class="jawas-tap px-3.5 py-2 rounded-xl border text-xs font-extrabold whitespace-nowrap transition shrink-0 flex items-center gap-1.5 tabular-nums"
+                    :class="currentAccountCurrencyCode === tab.currency_code
+                        ? 'bg-primary text-on-primary border-primary shadow-xs'
+                        : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
+                >
+                    <span x-text="tab.label"></span>
+                    <span
+                        class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold"
+                        :class="currentAccountCurrencyCode === tab.currency_code ? 'bg-white/20 text-white' : $store.ui.balance.badgeClass(tab.balance)"
+                        x-text="Math.abs(Number(tab.balance) || 0) <= 0.009 ? 'خالص' : $store.ui.balance.absFormatted(tab.balance) + ' ' + tab.symbol"
+                    ></span>
+                </button>
+            </template>
+        </div>
+
         {{-- Live Balance & Period Totals Summary Card --}}
         <section class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline shadow-sm overflow-hidden tabular-nums">
             <div class="p-4 text-center border-b border-light-outline-variant dark:border-dark-outline">
                 <div class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    الرصيد الحالي
+                    الرصيد الحالي (<span x-text="currentAccountCurrencyCode"></span>)
                 </div>
                 <div
                     class="text-xl font-extrabold mt-1"
                     :class="$store.ui.balance.textClass(balance)"
-                    x-text="$store.ui.balance.text(balance)"
+                    x-text="$store.ui.balance.text(balance, currentAccountCurrencyCode)"
                 >
-                    خالص 0 ر.ي
+                    خالص 0 ر.س
                 </div>
             </div>
 
@@ -122,7 +143,7 @@
                         إجمالي عليه
                     </div>
                     <div class="text-sm font-extrabold text-light-danger-text dark:text-dark-danger-text mt-0.5">
-                        <span x-text="formatMoney(totalDebit)">0</span> ر.ي
+                        <span x-text="formatMoney(totalDebit)">0</span> <span x-text="currentCurrencySymbol"></span>
                     </div>
                 </div>
 
@@ -131,7 +152,7 @@
                         إجمالي له
                     </div>
                     <div class="text-sm font-extrabold text-light-success-text dark:text-dark-success-text mt-0.5">
-                        <span x-text="formatMoney(totalCredit)">0</span> ر.ي
+                        <span x-text="formatMoney(totalCredit)">0</span> <span x-text="currentCurrencySymbol"></span>
                     </div>
                 </div>
             </div>
@@ -299,9 +320,9 @@
                                 </div>
 
                                 <div
-                                    x-show="entry.note"
+                                    x-show="entry.note || (entry.payment && entry.payment.receipt_summary) || entry.receipt_summary"
                                     class="text-[11px] text-light-on-surface-variant/85 dark:text-dark-on-surface-variant/85 truncate"
-                                    x-text="entry.note"
+                                    x-text="(entry.payment && entry.payment.receipt_summary) || entry.receipt_summary || entry.note"
                                 ></div>
                             </div>
 
@@ -312,11 +333,12 @@
                                         ? 'text-light-danger-text dark:text-dark-danger-text'
                                         : 'text-light-success-text dark:text-dark-success-text'"
                                 >
-                                    <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span> ر.ي
+                                    <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span>
+                                    <span x-text="currentCurrencySymbol"></span>
                                 </div>
                                 <div
                                     class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                                    x-text="'الرصيد: ' + $store.ui.balance.text(entry.running_balance)"
+                                    x-text="'الرصيد: ' + $store.ui.balance.text(entry.running_balance, currentAccountCurrencyCode)"
                                 ></div>
                                 <div class="text-[10px] font-bold text-primary dark:text-dark-success-text">
                                     <span x-show="loadingEntryId !== entry.id">معاينة / طباعة</span>
@@ -355,11 +377,12 @@
                                         ? 'text-light-danger-text dark:text-dark-danger-text'
                                         : 'text-light-success-text dark:text-dark-success-text'"
                                 >
-                                    <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span> ر.ي
+                                    <span x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit)) : ('له ' + formatMoney(entry.credit))"></span>
+                                    <span x-text="currentCurrencySymbol"></span>
                                 </div>
                                 <div
                                     class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
-                                    x-text="'الرصيد: ' + $store.ui.balance.text(entry.running_balance)"
+                                    x-text="'الرصيد: ' + $store.ui.balance.text(entry.running_balance, currentAccountCurrencyCode)"
                                 ></div>
                             </div>
                         </div>

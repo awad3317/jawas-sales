@@ -46,7 +46,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=20">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=21">
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
@@ -829,11 +829,7 @@
 
                         this.reloadOutbox();
 
-                        if (this.regions.length > 0 && !this.newStore.region_id) {
-                            this.newStore.region_id = String(
-                                (this.distributor && this.distributor.region_id) || this.regions[0].id
-                            );
-                        }
+                        this.syncNewStoreDefaultRegion(true);
 
                         if (window.JawasApi && window.JawasApi.getToken() && window.location.pathname !== window.JawasApi.LOGIN_PATH) {
                             this.refreshData(true);
@@ -1327,22 +1323,7 @@
                         this.customers = window.sortCustomersArabic(Array.isArray(data.customers) ? data.customers : []);
                         this.lastSyncTime = window.JawasApi ? window.JawasApi.getLastSyncLabel() : 'الآن';
 
-                        if (this.regions.length === 1) {
-                            this.newStore.region_id = String(this.regions[0].id);
-                        } else if (this.regions.length > 0) {
-                            var regionExists = this.regions.some(function (r) {
-                                return String(r.id) === String(this.newStore.region_id);
-                            }, this);
-                            if (!this.newStore.region_id || !regionExists) {
-                                var distRegId = this.distributor && this.distributor.region_id ? String(this.distributor.region_id) : '';
-                                var distRegAllowed = this.regions.some(function (r) {
-                                    return String(r.id) === distRegId;
-                                });
-                                this.newStore.region_id = distRegAllowed ? distRegId : String(this.regions[0].id);
-                            }
-                        } else {
-                            this.newStore.region_id = '';
-                        }
+                        this.syncNewStoreDefaultRegion(true);
                     },
 
                     applyOptimisticCustodyStock: function (displayItems) {
@@ -2643,26 +2624,43 @@
                         });
                     },
 
+                    get activeAddStoreRegions() {
+                        return (Array.isArray(this.regions) ? this.regions : []).filter(function (reg) {
+                            return reg && reg.is_active !== false;
+                        });
+                    },
+
+                    syncNewStoreDefaultRegion: function (preserveValid) {
+                        var regs = this.activeAddStoreRegions;
+                        if (regs.length === 1) {
+                            this.newStore.region_id = String(regs[0].id);
+                            return;
+                        }
+                        if (regs.length === 0) {
+                            this.newStore.region_id = '';
+                            return;
+                        }
+                        if (preserveValid) {
+                            var currentId = String(this.newStore.region_id || '');
+                            var selectedValid = currentId !== '' && regs.some(function (r) {
+                                return String(r.id) === currentId;
+                            });
+                            if (selectedValid) {
+                                return;
+                            }
+                        }
+                        var distRegId = this.distributor && this.distributor.region_id ? String(this.distributor.region_id) : '';
+                        var distRegAllowed = regs.some(function (r) {
+                            return String(r.id) === distRegId;
+                        });
+                        this.newStore.region_id = distRegAllowed ? distRegId : String(regs[0].id);
+                    },
+
                     openAddStore: function () {
                         if (!this.newStore.client_uuid && window.JawasApi) {
                             this.newStore.client_uuid = window.JawasApi.generateUuid();
                         }
-                        if (this.regions.length === 1) {
-                            this.newStore.region_id = String(this.regions[0].id);
-                        } else if (this.regions.length > 0) {
-                            var selectedValid = this.regions.some(function (r) {
-                                return String(r.id) === String(this.newStore.region_id);
-                            }, this);
-                            if (!this.newStore.region_id || !selectedValid) {
-                                var distRegId = this.distributor && this.distributor.region_id ? String(this.distributor.region_id) : '';
-                                var distRegAllowed = this.regions.some(function (r) {
-                                    return String(r.id) === distRegId;
-                                });
-                                this.newStore.region_id = distRegAllowed ? distRegId : String(this.regions[0].id);
-                            }
-                        } else {
-                            this.newStore.region_id = '';
-                        }
+                        this.syncNewStoreDefaultRegion(true);
                         this.newStore.errorMessage = '';
                         this.addStoreOpen = true;
                     },
@@ -2741,7 +2739,9 @@
                         }
 
                         if (!this.newStore.region_id) {
-                            this.newStore.errorMessage = 'يرجى اختيار المنطقة / خط السير.';
+                            this.newStore.errorMessage = this.activeAddStoreRegions.length === 0
+                                ? 'لم يتم تعيين خط سير لحسابك بعد — تواصل مع الإدارة لتعيين منطقتك ثم اضغط تحديث.'
+                                : 'يرجى اختيار المنطقة / خط السير.';
                             return;
                         }
 
@@ -2765,6 +2765,7 @@
                             self.newStore.client_uuid = window.JawasApi.generateUuid();
                             self.newStore.name = '';
                             self.newStore.phone_local = '';
+                            self.syncNewStoreDefaultRegion(false);
                             self.newStore.address = '';
                             self.newStore.errorMessage = '';
                             self.newStore.submitting = false;

@@ -98,11 +98,20 @@
 
                             <td class="py-3.5 px-4">
                                 <div class="flex items-center gap-1.5 flex-wrap max-w-xs">
-                                    <template x-if="!dist.assigned_regions || dist.assigned_regions.length === 0">
-                                        <span class="text-[11px] font-bold text-[#E11D48] dark:text-rose-400">غير معين</span>
+                                    <template x-if="!distributorHasActiveRoute(dist)">
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-300/80 dark:border-amber-500/35 text-[#D97706] dark:text-amber-300 text-[11px] font-extrabold">
+                                            <span class="w-1.5 h-1.5 rounded-full bg-[#D97706] dark:bg-amber-300"></span>
+                                            <span>بدون خط سير</span>
+                                        </span>
                                     </template>
                                     <template x-for="reg in (dist.assigned_regions || [])" :key="reg.id">
-                                        <span class="px-2.5 py-0.5 rounded-md bg-[#F1F5F9] dark:bg-[#313D4A] text-[#1C2434] dark:text-slate-200 text-[11px] font-bold border border-[#E2E8F0] dark:border-[#2E3A47]" x-text="reg.name"></span>
+                                        <span
+                                            class="px-2.5 py-0.5 rounded-md text-[11px] font-bold border"
+                                            :class="reg.is_active === false
+                                                ? 'bg-slate-100 dark:bg-[#1A222C] text-[#64748B] dark:text-[#94A3B8] border-[#E2E8F0] dark:border-[#2E3A47] opacity-70'
+                                                : 'bg-[#F1F5F9] dark:bg-[#313D4A] text-[#1C2434] dark:text-slate-200 border-[#E2E8F0] dark:border-[#2E3A47]'"
+                                            x-text="reg.is_active === false ? (reg.name + ' (معطّلة)') : reg.name"
+                                        ></span>
                                     </template>
                                 </div>
                             </td>
@@ -247,11 +256,20 @@
                 </div>
 
                 <div class="flex items-center gap-1.5 flex-wrap">
-                    <template x-if="!dist.assigned_regions || dist.assigned_regions.length === 0">
-                        <span class="text-[11px] font-bold text-[#E11D48] dark:text-rose-400">لم تُعيّن مناطق بعد</span>
+                    <template x-if="!distributorHasActiveRoute(dist)">
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-300/80 dark:border-amber-500/35 text-[#D97706] dark:text-amber-300 text-[11px] font-extrabold">
+                            <span class="w-1.5 h-1.5 rounded-full bg-[#D97706] dark:bg-amber-300"></span>
+                            <span>بدون خط سير</span>
+                        </span>
                     </template>
                     <template x-for="reg in (dist.assigned_regions || [])" :key="reg.id">
-                        <span class="px-2.5 py-0.5 rounded-md bg-[#F1F5F9] dark:bg-[#313D4A] text-[#1C2434] dark:text-slate-200 text-[11px] font-bold border border-[#E2E8F0] dark:border-[#2E3A47]" x-text="reg.name"></span>
+                        <span
+                            class="px-2.5 py-0.5 rounded-md text-[11px] font-bold border"
+                            :class="reg.is_active === false
+                                ? 'bg-slate-100 dark:bg-[#1A222C] text-[#64748B] dark:text-[#94A3B8] border-[#E2E8F0] dark:border-[#2E3A47] opacity-70'
+                                : 'bg-[#F1F5F9] dark:bg-[#313D4A] text-[#1C2434] dark:text-slate-200 border-[#E2E8F0] dark:border-[#2E3A47]'"
+                            x-text="reg.is_active === false ? (reg.name + ' (معطّلة)') : reg.name"
+                        ></span>
                     </template>
                 </div>
 

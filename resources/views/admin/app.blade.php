@@ -39,7 +39,7 @@
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=16">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=17">
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
@@ -1430,14 +1430,31 @@
                     <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">الموزع الميداني</label>
                     <select
                         x-model="openCycleForm.distributor_id"
+                        @change="openCycleFormError = ''"
                         required
                         class="w-full h-11 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3 text-xs font-bold text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
                     >
                         <option value="">اختر الموزع...</option>
                         <template x-for="d in eligibleDistributorsForNewCycle" :key="d.id">
-                            <option :value="String(d.id)" x-text="d.name + ' (' + (d.phone_local || d.phone) + ')'"></option>
+                            <option :value="String(d.id)" x-text="d.name + ' (' + (d.phone_local || d.phone) + ')' + (distributorHasActiveRoute(d) ? '' : ' — بدون خط سير')"></option>
                         </template>
                     </select>
+                </div>
+
+                <div
+                    x-cloak
+                    x-show="openCycleDistributorMissingRoute"
+                    class="rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/35 px-3.5 py-2.5 text-xs space-y-1.5"
+                >
+                    <div class="font-extrabold text-[#D97706] dark:text-amber-300">
+                        لا يمكن فتح دورة لهذا الموزع قبل تعيين خط سير (منطقة) له أولاً.
+                    </div>
+                    <button
+                        type="button"
+                        x-show="selectedOpenCycleDistributor"
+                        @click="var targetDist = selectedOpenCycleDistributor; openCycleModalOpen = false; if (activeTab === 'distributor-profile') { openEditDistributorModal(targetDist); } else { openDistributorProfile(targetDist); }"
+                        class="font-extrabold text-[#1C2434] dark:text-white underline hover:text-[#059669] dark:hover:text-[#10B981]"
+                    >تعيين خط السير من ملف الموزع ←</button>
                 </div>
 
                 <div class="space-y-1.5">
@@ -1453,8 +1470,8 @@
                 <div class="flex items-center gap-2.5 pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
                     <button
                         type="submit"
-                        :disabled="openCycleSubmitting"
-                        class="admin-tap flex-1 h-11 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold disabled:opacity-60"
+                        :disabled="openCycleSubmitting || openCycleDistributorMissingRoute"
+                        class="admin-tap flex-1 h-11 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold disabled:opacity-50"
                         x-text="openCycleSubmitting ? 'جاري الفتح...' : 'فتح الدورة الآن'"
                     ></button>
                     <button
@@ -3813,14 +3830,49 @@
                 },
 
                 /* ---------------- Settlement Cycles & Custodies ---------------- */
+                distributorActiveRegions: function (dist) {
+                    if (!dist || !Array.isArray(dist.assigned_regions)) {
+                        return [];
+                    }
+                    return dist.assigned_regions.filter(function (reg) {
+                        return reg && reg.is_active !== false;
+                    });
+                },
+
+                distributorHasActiveRoute: function (dist) {
+                    return this.distributorActiveRegions(dist).length > 0;
+                },
+
+                get selectedOpenCycleDistributor() {
+                    var distId = this.openCycleForm ? String(this.openCycleForm.distributor_id || '') : '';
+                    if (!distId) {
+                        return null;
+                    }
+                    return (this.distributors || []).find(function (d) {
+                        return String(d.id) === distId;
+                    }) || null;
+                },
+
+                get openCycleDistributorMissingRoute() {
+                    var dist = this.selectedOpenCycleDistributor;
+                    if (!dist) {
+                        return false;
+                    }
+                    return !this.distributorHasActiveRoute(dist);
+                },
+
                 openNewCycleModal: function (preselectedDistributorId) {
+                    var self = this;
                     this.openCycleFormError = '';
                     var eligible = this.eligibleDistributorsForNewCycle;
                     var initialId = '';
                     if (preselectedDistributorId) {
                         initialId = String(preselectedDistributorId);
                     } else if (eligible.length > 0) {
-                        initialId = String(eligible[0].id);
+                        var withRoute = eligible.find(function (d) {
+                            return self.distributorHasActiveRoute(d);
+                        });
+                        initialId = String((withRoute || eligible[0]).id);
                     }
                     this.openCycleForm = {
                         distributor_id: initialId,
@@ -3834,6 +3886,11 @@
                     var distId = this.openCycleForm.distributor_id;
                     if (!distId) {
                         this.openCycleFormError = 'يرجى اختيار الموزع الميداني.';
+                        return;
+                    }
+
+                    if (this.openCycleDistributorMissingRoute) {
+                        this.openCycleFormError = 'لا يمكن فتح دورة لهذا الموزع قبل تعيين خط سير (منطقة) له أولاً.';
                         return;
                     }
 

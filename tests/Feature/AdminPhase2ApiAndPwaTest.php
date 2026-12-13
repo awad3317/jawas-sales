@@ -9,6 +9,7 @@ use App\Models\Currency;
 use App\Models\Customer;
 use App\Models\ExchangeRateLog;
 use App\Models\Product;
+use App\Models\Region;
 use App\Models\SettlementCycle;
 use App\Models\StockMovement;
 use App\Models\User;
@@ -513,7 +514,7 @@ class AdminPhase2ApiAndPwaTest extends TestCase
     {
         $shellRes = $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=16', false)
+            ->assertSee('assets/css/admin-overrides.css?v=17', false)
             ->assertSee('المنتجات والأسعار', false)
             ->assertSee('العملات وأسعار الصرف', false)
             ->assertSee('الدورات والعُهد', false)
@@ -522,12 +523,15 @@ class AdminPhase2ApiAndPwaTest extends TestCase
             ->assertSee('اعتماد التصفية وإغلاق الدورة', false)
             ->assertSee('عرض صورة الفاتورة الورقية', false)
             ->assertSee('تحديث سعر الصرف', false)
+            ->assertSee('بدون خط سير', false)
+            ->assertSee('openCycleDistributorMissingRoute', false)
+            ->assertSee('لا يمكن فتح دورة لهذا الموزع قبل تعيين خط سير (منطقة) له أولاً.', false)
             ->assertDontSee('المنتجات والعُهد', false);
 
         $this->assertNotEmpty($shellRes->getContent());
 
         $swRes = $this->get('/admin/sw.js')->assertOk();
-        $this->assertStringContainsString('jawas-admin-pwa-v16', (string) $swRes->getContent());
+        $this->assertStringContainsString('jawas-admin-pwa-v17', (string) $swRes->getContent());
 
         $offlineJs = (string) file_get_contents(public_path('js/jawas-admin-offline.js'));
         $this->assertStringContainsString('products', $offlineJs);
@@ -537,5 +541,103 @@ class AdminPhase2ApiAndPwaTest extends TestCase
         $auditLogCount = AuditLog::query()->count();
         $this->assertGreaterThanOrEqual(0, $auditLogCount);
         $this->assertSame(0, StockMovement::query()->count());
+    }
+
+    public function test_distributor_route_guardrail_allows_unassigned_creation_blocks_cycle_without_active_region_and_unlocks_on_assignment(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        /** @var User $admin */
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+        $adminToken = $admin->createToken('admin-route-guard')->plainTextToken;
+
+        // 1. Creating a distributor with empty region_ids MUST still succeed
+        $createRes = $this->withToken($adminToken)
+            ->postJson('/api/v1/admin/distributors', [
+                'client_uuid' => (string) Str::uuid(),
+                'name' => 'موزع مرن بدون خط سير',
+                'phone' => '775554433',
+                'password' => 'secret123',
+                'is_active' => true,
+                'region_ids' => [],
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.assigned_regions', []);
+
+        $distributorId = (int) $createRes->json('data.id');
+
+        // 2. Attempting to open a cycle with zero assigned regions -> 422
+        $this->withToken($adminToken)
+            ->postJson('/api/v1/admin/cycles/open', [
+                'distributor_id' => $distributorId,
+                'notes' => 'محاولة قبل تعيين الخط',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'لا يمكن فتح دورة لهذا الموزع قبل تعيين خط سير (منطقة) له أولاً.')
+            ->assertJsonStructure(['success', 'message', 'errors' => ['distributor_id']]);
+
+        // 3. Offline sync cycle.open for unassigned distributor -> failed result with exact message
+        $this->withToken($adminToken)
+            ->postJson('/api/v1/admin/sync', [
+                'include_bootstrap' => false,
+                'operations' => [
+                    [
+                        'client_uuid' => (string) Str::uuid(),
+                        'action_type' => 'cycle.open',
+                        'payload' => [
+                            'distributor_id' => $distributorId,
+                        ],
+                    ],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.summary.failed', 1)
+            ->assertJsonPath('data.results.0.status', 'failed')
+            ->assertJsonPath('data.results.0.message', 'لا يمكن فتح دورة لهذا الموزع قبل تعيين خط سير (منطقة) له أولاً.');
+
+        // 4. Assigning only an INACTIVE region still blocks opening a cycle -> 422
+        $inactiveRegion = Region::query()->create([
+            'name' => 'منطقة موقوفة للاختبار',
+            'is_active' => false,
+        ]);
+        $this->withToken($adminToken)
+            ->putJson("/api/v1/admin/distributors/{$distributorId}", [
+                'name' => 'موزع مرن بدون خط سير',
+                'phone' => '775554433',
+                'is_active' => true,
+                'region_ids' => [$inactiveRegion->id],
+            ])
+            ->assertOk();
+
+        $this->withToken($adminToken)
+            ->postJson('/api/v1/admin/cycles/open', [
+                'distributor_id' => $distributorId,
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'لا يمكن فتح دورة لهذا الموزع قبل تعيين خط سير (منطقة) له أولاً.');
+
+        // 5. Assigning an ACTIVE region immediately allows opening the settlement cycle -> 201
+        $activeRegion = Region::query()->where('is_active', true)->orderBy('id')->firstOrFail();
+        $this->withToken($adminToken)
+            ->putJson("/api/v1/admin/distributors/{$distributorId}", [
+                'name' => 'موزع مرن بدون خط سير',
+                'phone' => '775554433',
+                'is_active' => true,
+                'region_ids' => [$activeRegion->id],
+            ])
+            ->assertOk();
+
+        $this->withToken($adminToken)
+            ->postJson('/api/v1/admin/cycles/open', [
+                'distributor_id' => $distributorId,
+                'notes' => 'دورة بعد تعيين المنطقة النشطة',
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.status', 'open')
+            ->assertJsonPath('data.distributor_id', $distributorId);
     }
 }

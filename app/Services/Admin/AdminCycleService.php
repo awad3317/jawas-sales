@@ -316,6 +316,17 @@ class AdminCycleService
                 );
             }
 
+            $hasActiveAssignedRegions = $distributor->assignedRegions()
+                ->where('regions.is_active', true)
+                ->exists();
+
+            if (! $hasActiveAssignedRegions) {
+                throw DomainValidationException::withMessage(
+                    'distributor_id',
+                    'لا يمكن فتح دورة لهذا الموزع قبل تعيين خط سير (منطقة) له أولاً.'
+                );
+            }
+
             $alreadyOpen = SettlementCycle::query()
                 ->where('distributor_id', $distributor->id)
                 ->where('status', 'open')

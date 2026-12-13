@@ -129,14 +129,21 @@
                 </label>
                 <select
                     x-model="$store.ui.newStore.region_id"
-                    :disabled="$store.ui.newStore.submitting"
+                    :disabled="$store.ui.newStore.submitting || $store.ui.activeAddStoreRegions.length === 0"
                     class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-sm font-medium text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary disabled:opacity-60"
                 >
                     <option value="">اختر المنطقة</option>
-                    <template x-for="reg in $store.ui.regions" :key="reg.id">
+                    <template x-for="reg in $store.ui.activeAddStoreRegions" :key="reg.id">
                         <option :value="String(reg.id)" x-text="reg.name" :selected="String($store.ui.newStore.region_id) === String(reg.id)"></option>
                     </template>
                 </select>
+                <p
+                    x-cloak
+                    x-show="$store.ui.activeAddStoreRegions.length === 0"
+                    class="mt-1.5 text-[11px] font-bold text-light-warning-text dark:text-dark-warning-text leading-relaxed"
+                >
+                    لم يتم تعيين خط سير لحسابك بعد — تواصل مع الإدارة لتعيين منطقتك ثم اضغط تحديث.
+                </p>
             </div>
 
             {{-- 4. وصف المكان / المعلم القريب --}}

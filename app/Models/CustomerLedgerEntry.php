@@ -11,6 +11,7 @@ class CustomerLedgerEntry extends Model
 
     protected $fillable = [
         'customer_id',
+        'customer_account_id',
         'distributor_id',
         'settlement_cycle_id',
         'entry_type',
@@ -46,6 +47,11 @@ class CustomerLedgerEntry extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function customerAccount(): BelongsTo
+    {
+        return $this->belongsTo(CustomerAccount::class);
     }
 
     public function distributor(): BelongsTo

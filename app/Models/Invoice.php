@@ -10,9 +10,11 @@ class Invoice extends Model
 {
     protected $fillable = [
         'client_uuid',
+        'checkout_group_uuid',
         'invoice_number',
         'distributor_id',
         'customer_id',
+        'customer_account_id',
         'settlement_cycle_id',
         'payment_type',
         'currency_code',
@@ -63,6 +65,11 @@ class Invoice extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function customerAccount(): BelongsTo
+    {
+        return $this->belongsTo(CustomerAccount::class);
     }
 
     public function settlementCycle(): BelongsTo

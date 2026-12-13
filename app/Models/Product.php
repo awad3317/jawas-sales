@@ -22,6 +22,7 @@ class Product extends Model
         'is_carton_only',
         'small_unit_price',
         'carton_price',
+        'currency_code',
         'is_active',
     ];
 
@@ -171,6 +172,11 @@ class Product extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    public function currency(): BelongsTo
+    {
+        return $this->belongsTo(Currency::class, 'currency_code', 'code');
     }
 
     public function clearanceDiscounts(): HasMany

@@ -42,6 +42,109 @@ class Customer extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::created(function (Customer $customer): void {
+            $customer->ensureDefaultAccounts();
+        });
+    }
+
+    /**
+     * Retrieve the customer's account for a specific 3-letter currency code.
+     */
+    public function accountFor(string $currencyCode): ?CustomerAccount
+    {
+        $normalized = strtoupper(trim($currencyCode));
+        if ($normalized === '') {
+            return null;
+        }
+
+        if ($this->relationLoaded('accounts')) {
+            return $this->accounts->first(
+                fn (CustomerAccount $account): bool => strtoupper((string) $account->currency_code) === $normalized
+            );
+        }
+
+        return $this->accounts()->where('currency_code', $normalized)->first();
+    }
+
+    /**
+     * Ensure default SAR and YER ledger accounts exist (never auto-creates optional currencies such as USD).
+     */
+    public function ensureDefaultAccounts(): void
+    {
+        if (! $this->exists) {
+            return;
+        }
+
+        $sarOpening = $this->getAttribute('opening_balance') !== null
+            ? number_format((float) $this->getAttribute('opening_balance'), 2, '.', '')
+            : '0.00';
+        $sarCurrent = $this->getAttribute('current_balance') !== null
+            ? number_format((float) $this->getAttribute('current_balance'), 2, '.', '')
+            : '0.00';
+
+        $now = now();
+
+        $inserted = $this->accounts()->getModel()->newQuery()->insertOrIgnore([
+            [
+                'customer_id' => $this->id,
+                'currency_code' => 'SAR',
+                'opening_balance' => $sarOpening,
+                'current_balance' => $sarCurrent,
+                'is_active' => true,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ],
+            [
+                'customer_id' => $this->id,
+                'currency_code' => 'YER',
+                'opening_balance' => '0.00',
+                'current_balance' => '0.00',
+                'is_active' => true,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ],
+        ]);
+
+        if ($inserted > 0 && $this->relationLoaded('accounts')) {
+            $this->unsetRelation('accounts');
+        }
+    }
+
+    /**
+     * Open (or reactivate) an optional currency account such as USD for this customer.
+     */
+    public function openCurrencyAccount(string $currencyCode, float $openingBalance = 0.0): CustomerAccount
+    {
+        $normalized = strtoupper(trim($currencyCode));
+        if (strlen($normalized) !== 3) {
+            throw new \InvalidArgumentException("Invalid currency code: {$currencyCode}");
+        }
+
+        $formattedBalance = number_format($openingBalance, 2, '.', '');
+
+        /** @var CustomerAccount $account */
+        $account = $this->accounts()->firstOrCreate(
+            ['currency_code' => $normalized],
+            [
+                'opening_balance' => $formattedBalance,
+                'current_balance' => $formattedBalance,
+                'is_active' => true,
+            ]
+        );
+
+        if (! $account->is_active) {
+            $account->forceFill(['is_active' => true])->save();
+        }
+
+        if ($account->wasRecentlyCreated && $this->relationLoaded('accounts')) {
+            $this->unsetRelation('accounts');
+        }
+
+        return $account;
+    }
+
     /**
      * Normalize a Yemeni phone number into canonical 12-digit international format (967XXXXXXXXX).
      */
@@ -125,6 +228,11 @@ class Customer extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function accounts(): HasMany
+    {
+        return $this->hasMany(CustomerAccount::class);
     }
 
     public function ledgerEntries(): HasMany

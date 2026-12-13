@@ -101,4 +101,9 @@ class SettlementCycle extends Model
     {
         return $this->hasMany(CustomerLedgerEntry::class);
     }
+
+    public function cashBoxes(): HasMany
+    {
+        return $this->hasMany(CycleCashBox::class);
+    }
 }

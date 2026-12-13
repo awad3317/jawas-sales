@@ -531,8 +531,9 @@ class DatabaseSeeder extends Seeder
                 ]);
             }
 
-            // 10. Ensure every seeded customer with non-zero current_balance has a matching opening_balance ledger row
+            // 10. Ensure every seeded customer has default currency accounts and an opening_balance ledger row
             foreach ($seededCustomers as $seededCustomer) {
+                $seededCustomer->ensureDefaultAccounts();
                 StatementService::reconcileCustomerOpeningBalance($seededCustomer, $distributor->id);
             }
         });

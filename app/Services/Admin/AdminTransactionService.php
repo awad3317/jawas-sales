@@ -6,11 +6,14 @@ use App\Http\Resources\Distributor\InvoiceItemResource;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Services\CurrencyExchangeService;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
 class AdminTransactionService
 {
+    public function __construct(public ?CurrencyExchangeService $exchangeService = null) {}
+
     /**
      * Return latest N invoices with full items for offline snapshot bootstrap & Bell notifications.
      *
@@ -24,8 +27,9 @@ class AdminTransactionService
             ->with([
                 'customer:id,name,phone,region_id,address,current_balance',
                 'customer.region:id,name',
+                'customerAccount:id,customer_id,currency_code',
                 'distributor:id,name',
-                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code',
             ])
             ->orderByDesc('id')
             ->limit($limit)
@@ -47,6 +51,7 @@ class AdminTransactionService
             ->with([
                 'customer:id,name,phone,region_id,address,current_balance',
                 'customer.region:id,name',
+                'customerAccount:id,customer_id,currency_code',
                 'distributor:id,name',
                 'currency:code,name_ar,symbol',
                 'invoice:id,invoice_number',
@@ -70,8 +75,9 @@ class AdminTransactionService
             ->with([
                 'customer:id,name,phone,region_id,address,current_balance',
                 'customer.region:id,name',
+                'customerAccount:id,customer_id,currency_code',
                 'distributor:id,name',
-                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code',
             ]);
 
         if (isset($filters['distributor_id']) && is_numeric($filters['distributor_id']) && (int) $filters['distributor_id'] > 0) {
@@ -176,6 +182,7 @@ class AdminTransactionService
             ->with([
                 'customer:id,name,phone,region_id,address,current_balance',
                 'customer.region:id,name',
+                'customerAccount:id,customer_id,currency_code',
                 'distributor:id,name',
                 'currency:code,name_ar,symbol',
                 'invoice:id,invoice_number',
@@ -335,10 +342,15 @@ class AdminTransactionService
             'region_id' => $invoice->customer?->region_id !== null ? (int) $invoice->customer->region_id : null,
             'region_name' => $invoice->customer?->region?->name,
             'settlement_cycle_id' => (int) $invoice->settlement_cycle_id,
+            'customer_account_id' => $invoice->customer_account_id !== null ? (int) $invoice->customer_account_id : null,
+            'account_currency_code' => $invoice->relationLoaded('customerAccount') ? $invoice->customerAccount?->currency_code : null,
+            'checkout_group_uuid' => $invoice->checkout_group_uuid,
             'currency_code' => (string) ($invoice->currency_code ?: 'YER'),
             'exchange_rate' => round((float) $invoice->exchange_rate, 4),
             'subtotal_base' => round((float) $invoice->subtotal_base, 2),
             'discount_total_base' => round((float) $invoice->discount_total_base, 2),
+            'grand_total_original' => round((float) $invoice->grand_total_original, 2),
+            'paid_amount_original' => round((float) $invoice->paid_amount_original, 2),
             'total_amount' => $totalAmount,
             'paid_amount' => $paidAmount,
             'remaining_amount' => $remainingAmount,
@@ -380,13 +392,19 @@ class AdminTransactionService
             'region_id' => $payment->customer?->region_id !== null ? (int) $payment->customer->region_id : null,
             'region_name' => $payment->customer?->region?->name,
             'settlement_cycle_id' => $payment->settlement_cycle_id !== null ? (int) $payment->settlement_cycle_id : null,
+            'customer_account_id' => $payment->customer_account_id !== null ? (int) $payment->customer_account_id : null,
+            'account_currency_code' => $payment->relationLoaded('customerAccount') ? $payment->customerAccount?->currency_code : null,
             'invoice_id' => $payment->invoice_id !== null ? (int) $payment->invoice_id : null,
             'invoice_number' => $payment->invoice?->invoice_number,
             'amount' => round((float) $payment->amount_original, 2),
+            'paid_amount' => round((float) ($payment->paid_amount ?? $payment->amount_original), 2),
             'currency_code' => (string) ($payment->currency_code ?: 'YER'),
+            'paid_currency_code' => (string) ($payment->paid_currency_code ?: $payment->currency_code ?: 'YER'),
             'currency_symbol' => $payment->currency?->symbol ?? 'ر.ي',
             'exchange_rate' => round((float) $payment->exchange_rate, 4),
             'amount_yer' => round((float) $payment->amount_base, 2),
+            'account_amount' => round((float) ($payment->account_amount ?? $payment->amount_base), 2),
+            'receipt_summary' => ($this->exchangeService ?? app(CurrencyExchangeService::class))->formatReceiptNote($payment),
             'print_count' => (int) ($payment->print_count ?? 0),
             'notes' => $payment->note,
             'paid_at' => $paidAt,

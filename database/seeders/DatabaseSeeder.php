@@ -189,6 +189,7 @@ class DatabaseSeeder extends Seeder
                     'units_per_carton' => 12,
                     'small_unit_price' => '500.00',
                     'carton_price' => '5800.00',
+                    'currency_code' => 'YER',
                     'stock_base_units' => 105, // 8 cartons + 9 packets
                 ],
                 'rani' => [
@@ -200,6 +201,7 @@ class DatabaseSeeder extends Seeder
                     'units_per_carton' => 12,
                     'small_unit_price' => '400.00',
                     'carton_price' => '4200.00',
+                    'currency_code' => 'YER',
                     'stock_base_units' => 134, // 11 cartons + 2 packets
                 ],
                 'galaxy' => [
@@ -211,6 +213,7 @@ class DatabaseSeeder extends Seeder
                     'units_per_carton' => 12,
                     'small_unit_price' => '550.00',
                     'carton_price' => '6000.00',
+                    'currency_code' => 'YER',
                     'stock_base_units' => 64, // 5 cartons + 4 packets
                 ],
                 'tiffany' => [
@@ -222,6 +225,7 @@ class DatabaseSeeder extends Seeder
                     'units_per_carton' => 12,
                     'small_unit_price' => '350.00',
                     'carton_price' => '4000.00',
+                    'currency_code' => 'YER',
                     'stock_base_units' => 25, // 2 cartons + 1 packet
                 ],
             ];
@@ -531,9 +535,45 @@ class DatabaseSeeder extends Seeder
                 ]);
             }
 
-            // 10. Ensure every seeded customer has default currency accounts and an opening_balance ledger row
+            // 10. Place seeded YER sample balances cleanly into their YER accounts and link sample ledger/invoice/payment rows
             foreach ($seededCustomers as $seededCustomer) {
                 $seededCustomer->ensureDefaultAccounts();
+                $yerAcc = $seededCustomer->accountFor('YER');
+                $sarAcc = $seededCustomer->accountFor('SAR');
+
+                if ($yerAcc !== null && $sarAcc !== null) {
+                    $yerAcc->update([
+                        'opening_balance' => '0.00',
+                        'current_balance' => $seededCustomer->current_balance,
+                    ]);
+                    $sarAcc->update([
+                        'opening_balance' => '0.00',
+                        'current_balance' => '0.00',
+                    ]);
+
+                    Invoice::query()
+                        ->where('customer_id', $seededCustomer->id)
+                        ->whereNull('customer_account_id')
+                        ->where('currency_code', 'YER')
+                        ->update(['customer_account_id' => $yerAcc->id]);
+
+                    Payment::query()
+                        ->where('customer_id', $seededCustomer->id)
+                        ->whereNull('customer_account_id')
+                        ->update([
+                            'customer_account_id' => $yerAcc->id,
+                            'paid_currency_code' => 'YER',
+                            'paid_amount' => DB::raw('amount_original'),
+                            'account_amount' => DB::raw('amount_base'),
+                        ]);
+
+                    CustomerLedgerEntry::query()
+                        ->where('customer_id', $seededCustomer->id)
+                        ->whereNull('customer_account_id')
+                        ->where('currency_code', 'YER')
+                        ->update(['customer_account_id' => $yerAcc->id]);
+                }
+
                 StatementService::reconcileCustomerOpeningBalance($seededCustomer, $distributor->id);
             }
         });

@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Exceptions\DomainValidationException;
 use App\Http\Resources\Distributor\LedgerEntryResource;
 use App\Models\Customer;
+use App\Models\CustomerAccount;
 use App\Models\CustomerLedgerEntry;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -54,6 +56,27 @@ class StatementService
                 return false;
             }
 
+            $hasMultiAccountEntries = CustomerLedgerEntry::query()
+                ->where('customer_id', $lockedCustomer->id)
+                ->where(function ($sub): void {
+                    $sub->whereNotNull('customer_account_id')
+                        ->where('entry_type', '!=', 'opening_balance');
+                })
+                ->exists();
+
+            if ($hasMultiAccountEntries) {
+                return false;
+            }
+
+            $accountsCountWithBalance = CustomerAccount::query()
+                ->where('customer_id', $lockedCustomer->id)
+                ->where('current_balance', '!=', '0.00')
+                ->count();
+
+            if ($accountsCountWithBalance > 1) {
+                return false;
+            }
+
             $sums = CustomerLedgerEntry::query()
                 ->where('customer_id', $lockedCustomer->id)
                 ->selectRaw('COALESCE(SUM(debit), 0) as total_debit, COALESCE(SUM(credit), 0) as total_credit')
@@ -97,8 +120,14 @@ class StatementService
             $debit = $diff > 0 ? number_format($diff, 2, '.', '') : '0.00';
             $credit = $diff < 0 ? number_format(abs($diff), 2, '.', '') : '0.00';
 
+            $yerAccountId = CustomerAccount::query()
+                ->where('customer_id', $lockedCustomer->id)
+                ->where('currency_code', 'YER')
+                ->value('id');
+
             CustomerLedgerEntry::query()->create([
                 'customer_id' => $lockedCustomer->id,
+                'customer_account_id' => $yerAccountId,
                 'distributor_id' => $distributorId,
                 'settlement_cycle_id' => $cycleId,
                 'entry_type' => 'opening_balance',
@@ -139,7 +168,7 @@ class StatementService
     /**
      * Build a customer's account statement with period totals and paginated chronological ledger entries (zero N+1 queries).
      *
-     * @param  array{from_date?: mixed, to_date?: mixed, type?: mixed, per_page?: mixed, page?: mixed}  $filters
+     * @param  array{from_date?: mixed, to_date?: mixed, type?: mixed, per_page?: mixed, page?: mixed, customer_account_id?: mixed, currency_code?: mixed}  $filters
      * @return array<string, mixed>
      */
     public function getCustomerStatement(Customer $customer, array $filters = [], ?User $distributor = null): array
@@ -150,10 +179,45 @@ class StatementService
 
         self::reconcileCustomerOpeningBalance($customer);
         $customer->refresh();
-        $customer->loadMissing(['region:id,name']);
+        $customer->loadMissing([
+            'region:id,name',
+            'accounts' => fn ($q) => $q->orderBy('id'),
+        ]);
+
+        $selectedAccount = null;
+        $requestedAccountId = isset($filters['customer_account_id']) && is_numeric($filters['customer_account_id'])
+            ? (int) $filters['customer_account_id']
+            : null;
+        $requestedCurrency = isset($filters['currency_code']) && is_string($filters['currency_code']) && trim($filters['currency_code']) !== ''
+            ? strtoupper(trim($filters['currency_code']))
+            : null;
+
+        if ($requestedAccountId !== null) {
+            $selectedAccount = $customer->accounts->firstWhere('id', $requestedAccountId);
+            if ($selectedAccount === null) {
+                throw DomainValidationException::withMessage('customer_account_id', 'حساب البقالة المحدد غير موجود أو لا يخص هذا العميل.');
+            }
+        } elseif ($requestedCurrency !== null) {
+            $selectedAccount = $customer->accounts->firstWhere('currency_code', $requestedCurrency);
+            if ($selectedAccount === null) {
+                throw DomainValidationException::withMessage('currency_code', "لا يوجد حساب مفتوح للبقالة بعملة ({$requestedCurrency}).");
+            }
+        }
 
         $baseQuery = CustomerLedgerEntry::query()
             ->where('customer_id', $customer->id);
+
+        if ($selectedAccount !== null) {
+            $baseQuery->where(function ($sub) use ($selectedAccount): void {
+                $sub->where('customer_account_id', $selectedAccount->id);
+                if (strtoupper((string) $selectedAccount->currency_code) === 'YER') {
+                    $sub->orWhere(function ($legacy): void {
+                        $legacy->whereNull('customer_account_id')
+                            ->where('currency_code', 'YER');
+                    });
+                }
+            });
+        }
 
         if (! empty($filters['from_date']) && is_string($filters['from_date'])) {
             $from = Carbon::parse($filters['from_date'], 'Asia/Aden')->startOfDay();
@@ -193,6 +257,18 @@ class StatementService
 
         self::hydrateLedgerEntriesRelations($entries);
 
+        $accountsPayload = $customer->accounts->map(static fn (CustomerAccount $acc): array => [
+            'id' => (int) $acc->id,
+            'currency_code' => (string) $acc->currency_code,
+            'opening_balance' => number_format((float) $acc->opening_balance, 2, '.', ''),
+            'current_balance' => number_format((float) $acc->current_balance, 2, '.', ''),
+            'is_active' => (bool) $acc->is_active,
+        ])->values()->all();
+
+        $summaryCurrentBalance = $selectedAccount !== null
+            ? number_format((float) $selectedAccount->current_balance, 2, '.', '')
+            : $customer->current_balance;
+
         return [
             'customer' => [
                 'id' => $customer->id,
@@ -205,11 +281,21 @@ class StatementService
                 'region' => $customer->region?->name,
                 'current_balance' => $customer->current_balance,
                 'credit_limit' => $customer->credit_limit,
+                'accounts' => $accountsPayload,
             ],
+            'accounts' => $accountsPayload,
+            'selected_account' => $selectedAccount !== null ? [
+                'id' => (int) $selectedAccount->id,
+                'currency_code' => (string) $selectedAccount->currency_code,
+                'opening_balance' => number_format((float) $selectedAccount->opening_balance, 2, '.', ''),
+                'current_balance' => number_format((float) $selectedAccount->current_balance, 2, '.', ''),
+                'is_active' => (bool) $selectedAccount->is_active,
+            ] : null,
             'summary' => [
+                'currency_code' => $selectedAccount !== null ? (string) $selectedAccount->currency_code : null,
                 'total_debit' => $totalDebit,
                 'total_credit' => $totalCredit,
-                'current_balance' => $customer->current_balance,
+                'current_balance' => $summaryCurrentBalance,
                 'entries_count' => $paginator->total(),
             ],
             'entries' => LedgerEntryResource::collection($entries)->resolve(),
@@ -254,6 +340,7 @@ class StatementService
                 ->with([
                     'items.product',
                     'customer.region:id,name',
+                    'customerAccount:id,customer_id,currency_code',
                     'distributor:id,name',
                 ])
                 ->get()
@@ -266,6 +353,7 @@ class StatementService
                 ->with([
                     'currency:code,name_ar,symbol',
                     'customer.region:id,name',
+                    'customerAccount:id,customer_id,currency_code',
                     'distributor:id,name',
                     'invoice:id,invoice_number',
                 ])

@@ -8,6 +8,7 @@ use App\Models\AuditLog;
 use App\Models\Currency;
 use App\Models\Custody;
 use App\Models\Customer;
+use App\Models\CycleCashBox;
 use App\Models\DistributorProductClearance;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -15,6 +16,7 @@ use App\Models\SettlementCycle;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Models\VanStock;
+use App\Services\CurrencyExchangeService;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -152,8 +154,9 @@ class AdminCycleService
             ->with([
                 'customer:id,name,phone,region_id,address,current_balance',
                 'customer.region:id,name',
+                'customerAccount:id,customer_id,currency_code',
                 'distributor:id,name',
-                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code',
             ])
             ->where('settlement_cycle_id', $cycle->id)
             ->orderByDesc('id')
@@ -163,6 +166,7 @@ class AdminCycleService
             ->with([
                 'customer:id,name,phone,region_id,address,current_balance',
                 'customer.region:id,name',
+                'customerAccount:id,customer_id,currency_code',
                 'distributor:id,name',
                 'currency:code,name_ar,symbol',
                 'invoice:id,invoice_number',
@@ -253,8 +257,10 @@ class AdminCycleService
                 'expected_cash_yer' => $summary['expected_cash_yer'],
                 'actual_cash_yer' => $summary['actual_cash_yer'],
                 'cash_variance_yer' => $summary['cash_variance_yer'],
+                'cash_boxes' => $summary['cash_boxes'],
                 'currency_breakdown' => $currencyBuckets,
             ],
+            'cash_boxes' => $summary['cash_boxes'],
             'recent_invoices' => array_slice($formattedInvoices, 0, 30),
             'recent_payments' => array_slice($formattedPayments, 0, 30),
         ];
@@ -509,7 +515,91 @@ class AdminCycleService
                 ->sum('amount_base');
 
             $expectedCashYer = round(max($invoicePaidSum, $linkedPaymentsSum) + $standalonePaymentsSum, 2);
-            $actualCashYer = round((float) $data['actual_cash_yer'], 2);
+
+            /** @var CurrencyExchangeService $exchangeService */
+            $exchangeService = app(CurrencyExchangeService::class);
+            $cyclePayments = Payment::query()
+                ->where('settlement_cycle_id', $lockedCycle->id)
+                ->get(['paid_currency_code', 'currency_code', 'paid_amount', 'amount_original']);
+
+            $expectedByCurrency = [];
+            foreach ($cyclePayments as $cyclePay) {
+                $boxCode = strtoupper(trim((string) ($cyclePay->paid_currency_code ?: $cyclePay->currency_code ?: 'YER')));
+                $boxAmt = round((float) ($cyclePay->paid_amount ?? $cyclePay->amount_original ?? 0.0), 2);
+                $expectedByCurrency[$boxCode] = round(($expectedByCurrency[$boxCode] ?? 0.0) + $boxAmt, 2);
+            }
+
+            $existingBoxes = CycleCashBox::query()
+                ->where('settlement_cycle_id', $lockedCycle->id)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy(static fn (CycleCashBox $box): string => strtoupper(trim((string) $box->currency_code)));
+
+            $deliveredMap = [];
+            $hasDeliveredBoxes = is_array($data['delivered_cash_boxes'] ?? null) && $data['delivered_cash_boxes'] !== [];
+            if ($hasDeliveredBoxes) {
+                foreach ($data['delivered_cash_boxes'] as $boxInput) {
+                    $code = strtoupper(trim((string) ($boxInput['currency_code'] ?? '')));
+                    if ($code === '') {
+                        continue;
+                    }
+                    $exchangeService->getBaseRate($code);
+                    $deliveredMap[$code] = round((float) ($boxInput['delivered_amount'] ?? 0.0), 2);
+                }
+            }
+
+            $allBoxCurrencies = array_values(array_unique(array_merge(
+                $existingBoxes->keys()->all(),
+                array_keys($expectedByCurrency),
+                array_keys($deliveredMap)
+            )));
+
+            $boxVarianceDetected = false;
+            $boxesAuditSummary = [];
+            $computedDeliveredYer = 0.0;
+
+            foreach ($allBoxCurrencies as $boxCurr) {
+                $boxExpected = round((float) ($expectedByCurrency[$boxCurr] ?? ($existingBoxes->get($boxCurr)?->expected_amount ?? 0.0)), 2);
+
+                if ($hasDeliveredBoxes) {
+                    $boxDelivered = round((float) ($deliveredMap[$boxCurr] ?? 0.0), 2);
+                    $computedDeliveredYer = round($computedDeliveredYer + ($boxDelivered * $exchangeService->getBaseRate($boxCurr)), 2);
+                } elseif (count($allBoxCurrencies) === 1 && $boxCurr === 'YER' && isset($data['actual_cash_yer'])) {
+                    $boxDelivered = round((float) $data['actual_cash_yer'], 2);
+                } else {
+                    $boxDelivered = round((float) ($existingBoxes->get($boxCurr)?->delivered_amount ?? 0.0), 2);
+                }
+
+                if ($hasDeliveredBoxes && abs($boxDelivered - $boxExpected) > 0.009) {
+                    $boxVarianceDetected = true;
+                }
+
+                $existingBox = $existingBoxes->get($boxCurr);
+                if ($existingBox === null) {
+                    CycleCashBox::query()->create([
+                        'settlement_cycle_id' => $lockedCycle->id,
+                        'currency_code' => $boxCurr,
+                        'expected_amount' => number_format($boxExpected, 2, '.', ''),
+                        'delivered_amount' => number_format($boxDelivered, 2, '.', ''),
+                    ]);
+                } else {
+                    $existingBox->update([
+                        'expected_amount' => number_format($boxExpected, 2, '.', ''),
+                        'delivered_amount' => number_format($boxDelivered, 2, '.', ''),
+                    ]);
+                }
+
+                $boxesAuditSummary[] = [
+                    'currency_code' => $boxCurr,
+                    'expected_amount' => $boxExpected,
+                    'delivered_amount' => $boxDelivered,
+                    'variance' => round($boxDelivered - $boxExpected, 2),
+                ];
+            }
+
+            $actualCashYer = ($hasDeliveredBoxes && ! isset($data['actual_cash_yer']))
+                ? $computedDeliveredYer
+                : round((float) ($data['actual_cash_yer'] ?? $computedDeliveredYer), 2);
             $cashVarianceYer = round($actualCashYer - $expectedCashYer, 2);
 
             // Inspect remaining van stock with explicit return_to_warehouse vs carry_over resolution
@@ -607,7 +697,7 @@ class AdminCycleService
                     'deactivated_at' => $now,
                 ]);
 
-            $hasVariance = abs($cashVarianceYer) > 0.009;
+            $hasVariance = abs($cashVarianceYer) > 0.009 || $boxVarianceDetected;
             $varianceText = 'مطابق (0 ر.ي)';
             if ($cashVarianceYer < -0.009) {
                 $varianceText = 'عجز نقدي بمبلغ '.number_format(abs($cashVarianceYer), 2).' ر.ي';
@@ -634,6 +724,7 @@ class AdminCycleService
                     'expected_cash_yer' => $expectedCashYer,
                     'actual_cash_yer' => $actualCashYer,
                     'cash_variance_yer' => $cashVarianceYer,
+                    'cash_boxes' => $boxesAuditSummary,
                     'remaining_stock_action' => $stockAction,
                     'remaining_stock_value_yer' => $snapshot['total_value_yer'],
                     'remaining_van_stocks' => $snapshot['items'],
@@ -707,11 +798,18 @@ class AdminCycleService
             ->get()
             ->keyBy('settlement_cycle_id');
 
+        $cashBoxesByCycle = CycleCashBox::query()
+            ->whereIn('settlement_cycle_id', $cycleIds)
+            ->orderBy('id')
+            ->get()
+            ->groupBy('settlement_cycle_id');
+
         return $cycles->map(function (SettlementCycle $cycle) use (
             $now,
             $custodyAggs,
             $invoiceAggs,
             $paymentAggs,
+            $cashBoxesByCycle,
         ): array {
             $distributor = $cycle->distributor;
 
@@ -753,6 +851,13 @@ class AdminCycleService
                 : $totalCollections;
 
             $isClosed = $cycle->status === 'closed';
+            $cycleBoxes = ($cashBoxesByCycle->get($cycle->id) ?? collect())->map(static fn (CycleCashBox $box): array => [
+                'id' => (int) $box->id,
+                'currency_code' => (string) $box->currency_code,
+                'expected_amount' => round((float) $box->expected_amount, 2),
+                'delivered_amount' => round((float) $box->delivered_amount, 2),
+                'variance' => $isClosed ? round((float) $box->delivered_amount - (float) $box->expected_amount, 2) : null,
+            ])->values()->all();
 
             return [
                 'id' => (int) $cycle->id,
@@ -786,6 +891,7 @@ class AdminCycleService
                 'remaining_stock_snapshot' => is_array($cycle->remaining_stock_snapshot) ? $cycle->remaining_stock_snapshot : [],
                 'carried_over_from_cycle_id' => $cycle->carried_over_from_cycle_id !== null ? (int) $cycle->carried_over_from_cycle_id : null,
                 'carried_over_to_cycle_id' => $cycle->carried_over_to_cycle_id !== null ? (int) $cycle->carried_over_to_cycle_id : null,
+                'cash_boxes' => $cycleBoxes,
                 'notes' => $cycle->notes,
             ];
         })->values()->all();

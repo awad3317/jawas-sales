@@ -26,6 +26,7 @@ class LedgerEntryResource extends JsonResource
 
         return [
             'id' => $this->id,
+            'customer_account_id' => $this->customer_account_id !== null ? (int) $this->customer_account_id : null,
             'entry_type' => $this->entry_type,
             'reference_type' => $this->entry_type,
             'type_label' => $arabicLabel,

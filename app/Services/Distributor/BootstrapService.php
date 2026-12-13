@@ -4,9 +4,12 @@ namespace App\Services\Distributor;
 
 use App\Http\Resources\Distributor\BootstrapResource;
 use App\Models\Category;
+use App\Models\ClearanceDiscount;
 use App\Models\Currency;
 use App\Models\Customer;
+use App\Models\CustomerAccount;
 use App\Models\CustomerLedgerEntry;
+use App\Models\CycleCashBox;
 use App\Models\DistributorProductClearance;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
@@ -57,10 +60,19 @@ class BootstrapService
                 'cash_variance',
                 'notes',
             ])
+            ->selectRaw("(SELECT JSON_ARRAYAGG(JSON_OBJECT('id', cb.id, 'settlement_cycle_id', cb.settlement_cycle_id, 'currency_code', cb.currency_code, 'expected_amount', CAST(cb.expected_amount AS CHAR), 'delivered_amount', CAST(cb.delivered_amount AS CHAR))) FROM cycle_cash_boxes cb WHERE cb.settlement_cycle_id = settlement_cycles.id) AS _cash_boxes_json")
             ->where('distributor_id', $distributor->id)
             ->where('status', 'open')
             ->latest('opened_at')
             ->first();
+
+        if ($openCycle !== null) {
+            $rawBoxesJson = $openCycle->getAttribute('_cash_boxes_json');
+            $decodedBoxes = is_string($rawBoxesJson) ? json_decode($rawBoxesJson, true) : null;
+            $boxesList = is_array($decodedBoxes) ? $decodedBoxes : [];
+            usort($boxesList, static fn (array $a, array $b): int => ((int) ($a['id'] ?? 0)) <=> ((int) ($b['id'] ?? 0)));
+            $openCycle->setRelation('cashBoxes', CycleCashBox::query()->hydrate($boxesList));
+        }
 
         $currencies = Currency::query()
             ->select([
@@ -91,6 +103,7 @@ class BootstrapService
             ->orderBy('id')
             ->get();
 
+        $nowFormatted = $now->copy()->format('Y-m-d H:i:s');
         $products = Product::query()
             ->select([
                 'id',
@@ -104,36 +117,23 @@ class BootstrapService
                 'is_carton_only',
                 'small_unit_price',
                 'carton_price',
+                'currency_code',
             ])
+            ->selectRaw(
+                "(SELECT JSON_ARRAYAGG(JSON_OBJECT('id', cd.id, 'product_id', cd.product_id, 'distributor_id', cd.distributor_id, 'clearance_carton_price', CAST(cd.clearance_carton_price AS CHAR), 'max_base_units', cd.max_base_units, 'used_base_units', cd.used_base_units, 'starts_at', CAST(cd.starts_at AS CHAR), 'ends_at', CAST(cd.ends_at AS CHAR))) FROM clearance_discounts cd WHERE cd.product_id = products.id AND cd.is_active = 1 AND cd.used_base_units < cd.max_base_units AND cd.starts_at <= ? AND (cd.distributor_id IS NULL OR cd.distributor_id = ?) AND (cd.ends_at IS NULL OR cd.ends_at >= ?)) AS _clearance_discounts_json",
+                [$nowFormatted, (int) $distributor->id, $nowFormatted]
+            )
             ->where('is_active', true)
-            ->with([
-                'clearanceDiscounts' => function ($query) use ($distributor, $now): void {
-                    $query->select([
-                        'id',
-                        'product_id',
-                        'distributor_id',
-                        'clearance_carton_price',
-                        'max_base_units',
-                        'used_base_units',
-                        'starts_at',
-                        'ends_at',
-                    ])
-                        ->where('is_active', true)
-                        ->whereColumn('used_base_units', '<', 'max_base_units')
-                        ->where('starts_at', '<=', $now)
-                        ->where(function ($sub) use ($distributor): void {
-                            $sub->whereNull('distributor_id')
-                                ->orWhere('distributor_id', $distributor->id);
-                        })
-                        ->where(function ($sub) use ($now): void {
-                            $sub->whereNull('ends_at')
-                                ->orWhere('ends_at', '>=', $now);
-                        })
-                        ->orderBy('id');
-                },
-            ])
             ->orderBy('id')
             ->get();
+
+        foreach ($products as $product) {
+            $rawCdJson = $product->getAttribute('_clearance_discounts_json');
+            $decodedCd = is_string($rawCdJson) ? json_decode($rawCdJson, true) : null;
+            $cdList = is_array($decodedCd) ? $decodedCd : [];
+            usort($cdList, static fn (array $a, array $b): int => ((int) ($a['id'] ?? 0)) <=> ((int) ($b['id'] ?? 0)));
+            $product->setRelation('clearanceDiscounts', ClearanceDiscount::query()->hydrate($cdList));
+        }
 
         $distributorClearancesByProduct = DistributorProductClearance::query()
             ->activeAvailable()
@@ -192,7 +192,7 @@ class BootstrapService
         $missingVanProductIds = $vanStocks->pluck('product_id')->diff($productsById->keys())->unique()->values();
         if ($missingVanProductIds->isNotEmpty()) {
             Product::query()
-                ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'major_unit_name', 'units_per_carton', 'is_carton_only', 'small_unit_price', 'carton_price'])
+                ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'major_unit_name', 'units_per_carton', 'is_carton_only', 'small_unit_price', 'carton_price', 'currency_code'])
                 ->whereIn('id', $missingVanProductIds)
                 ->get()
                 ->each(fn (Product $p) => $productsById->put($p->id, $p));
@@ -215,6 +215,7 @@ class BootstrapService
                 'credit_limit',
                 'last_transaction_at',
             ])
+            ->selectRaw("(SELECT JSON_ARRAYAGG(JSON_OBJECT('id', ca.id, 'customer_id', ca.customer_id, 'currency_code', ca.currency_code, 'opening_balance', CAST(ca.opening_balance AS CHAR), 'current_balance', CAST(ca.current_balance AS CHAR), 'is_active', ca.is_active)) FROM customer_accounts ca WHERE ca.customer_id = customers.id) AS _accounts_json")
             ->where('is_active', true)
             ->orderBy('name', 'asc')
             ->orderBy('id', 'asc')
@@ -222,6 +223,11 @@ class BootstrapService
 
         $customersById = $customers->keyBy('id');
         foreach ($customers as $customer) {
+            $rawAccountsJson = $customer->getAttribute('_accounts_json');
+            $decodedAccounts = is_string($rawAccountsJson) ? json_decode($rawAccountsJson, true) : null;
+            $accountsList = is_array($decodedAccounts) ? $decodedAccounts : [];
+            usort($accountsList, static fn (array $a, array $b): int => ((int) ($a['id'] ?? 0)) <=> ((int) ($b['id'] ?? 0)));
+            $customer->setRelation('accounts', CustomerAccount::query()->hydrate($accountsList));
             $customer->setRelation('region', $regionsById->get($customer->region_id));
             $customer->setAttribute('ledger_total_debit', 0.0);
             $customer->setAttribute('ledger_total_credit', 0.0);
@@ -285,8 +291,10 @@ class BootstrapService
         $rows = DB::select(
             "SELECT
                 t.*,
-                inv.id AS _inv_id, inv.client_uuid AS _inv_client_uuid, inv.invoice_number AS _inv_invoice_number,
+                inv.id AS _inv_id, inv.client_uuid AS _inv_client_uuid, inv.checkout_group_uuid AS _inv_checkout_group_uuid,
+                inv.invoice_number AS _inv_invoice_number,
                 inv.distributor_id AS _inv_distributor_id, inv.customer_id AS _inv_customer_id,
+                inv.customer_account_id AS _inv_customer_account_id,
                 inv.settlement_cycle_id AS _inv_settlement_cycle_id, inv.payment_type AS _inv_payment_type,
                 inv.currency_code AS _inv_currency_code, inv.exchange_rate AS _inv_exchange_rate,
                 inv.subtotal_base AS _inv_subtotal_base, inv.discount_total_base AS _inv_discount_total_base,
@@ -295,11 +303,28 @@ class BootstrapService
                 inv.remaining_credit_base AS _inv_remaining_credit_base, inv.print_count AS _inv_print_count,
                 inv.reprint_count AS _inv_reprint_count, inv.gps_lat AS _inv_gps_lat, inv.gps_lng AS _inv_gps_lng,
                 inv.device_created_at AS _inv_device_created_at, inv.synced_at AS _inv_synced_at, inv.created_at AS _inv_created_at,
+                (SELECT JSON_ARRAYAGG(JSON_OBJECT(
+                    'id', ii.id, 'invoice_id', ii.invoice_id, 'product_id', ii.product_id,
+                    'unit_type', ii.unit_type, 'quantity', ii.quantity,
+                    'cartons_qty', ii.cartons_qty, 'small_units_qty', ii.small_units_qty,
+                    'base_units_deducted', ii.base_units_deducted,
+                    'unit_price_snapshot', CAST(ii.unit_price_snapshot AS CHAR),
+                    'carton_price_snapshot', CAST(ii.carton_price_snapshot AS CHAR),
+                    'small_unit_price_snapshot', CAST(ii.small_unit_price_snapshot AS CHAR),
+                    'is_clearance', ii.is_clearance,
+                    'clearance_discount_id', ii.clearance_discount_id,
+                    'distributor_clearance_id', ii.distributor_clearance_id,
+                    'discount_amount_base', CAST(ii.discount_amount_base AS CHAR),
+                    'line_total_base', CAST(ii.line_total_base AS CHAR)
+                )) FROM invoice_items ii WHERE ii.invoice_id = inv.id) AS _inv_items_json,
                 pay.id AS _pay_id, pay.client_uuid AS _pay_client_uuid, pay.receipt_number AS _pay_receipt_number,
                 pay.distributor_id AS _pay_distributor_id, pay.customer_id AS _pay_customer_id,
+                pay.customer_account_id AS _pay_customer_account_id,
                 pay.settlement_cycle_id AS _pay_settlement_cycle_id, pay.invoice_id AS _pay_invoice_id,
-                pay.currency_code AS _pay_currency_code, pay.exchange_rate AS _pay_exchange_rate,
+                pay.currency_code AS _pay_currency_code, pay.paid_currency_code AS _pay_paid_currency_code,
+                pay.paid_amount AS _pay_paid_amount, pay.exchange_rate AS _pay_exchange_rate,
                 pay.amount_original AS _pay_amount_original, pay.amount_base AS _pay_amount_base,
+                pay.account_amount AS _pay_account_amount,
                 pay.note AS _pay_note, pay.print_count AS _pay_print_count,
                 pay.device_created_at AS _pay_device_created_at, pay.synced_at AS _pay_synced_at, pay.created_at AS _pay_created_at
             FROM (
@@ -321,10 +346,10 @@ class BootstrapService
             return;
         }
 
-        $invoiceIds = [];
         $invoicesById = [];
         $paymentsById = [];
         $entriesByCustomer = [];
+        $allInvoiceItems = new EloquentCollection;
 
         foreach ($rows as $rowObj) {
             $raw = (array) $rowObj;
@@ -336,7 +361,7 @@ class BootstrapService
             }
 
             $entryAttrs = [];
-            foreach (['id', 'customer_id', 'distributor_id', 'settlement_cycle_id', 'entry_type', 'reference_id', 'currency_code', 'exchange_rate', 'amount_original', 'debit', 'credit', 'balance_after', 'note', 'device_created_at', 'created_at'] as $col) {
+            foreach (['id', 'customer_id', 'customer_account_id', 'distributor_id', 'settlement_cycle_id', 'entry_type', 'reference_id', 'currency_code', 'exchange_rate', 'amount_original', 'debit', 'credit', 'balance_after', 'note', 'device_created_at', 'created_at'] as $col) {
                 $entryAttrs[$col] = $raw[$col] ?? null;
             }
 
@@ -348,18 +373,35 @@ class BootstrapService
                 if (! isset($invoicesById[$invId])) {
                     $invAttrs = [];
                     foreach ($raw as $k => $v) {
-                        if (str_starts_with($k, '_inv_')) {
+                        if (str_starts_with($k, '_inv_') && $k !== '_inv_items_json') {
                             $invAttrs[substr($k, 5)] = $v;
                         }
                     }
                     /** @var Invoice $invoice */
                     $invoice = Invoice::query()->hydrate([$invAttrs])->first();
-                    $invoice->setRelation('customer', $customersById->get($invoice->customer_id));
+                    $invCustomer = $customersById->get($invoice->customer_id);
+                    $invoice->setRelation('customer', $invCustomer);
+                    if ($invCustomer !== null && $invoice->customer_account_id !== null && $invCustomer->relationLoaded('accounts')) {
+                        $invoice->setRelation('customerAccount', $invCustomer->accounts->firstWhere('id', $invoice->customer_account_id));
+                    } else {
+                        $invoice->setRelation('customerAccount', null);
+                    }
                     if ((int) $invoice->distributor_id === (int) $distributor->id) {
                         $invoice->setRelation('distributor', $distributor);
                     }
+
+                    $decodedItems = is_string($raw['_inv_items_json'] ?? null)
+                        ? json_decode($raw['_inv_items_json'], true)
+                        : null;
+                    $itemsList = is_array($decodedItems) ? $decodedItems : [];
+                    usort($itemsList, static fn (array $a, array $b): int => ((int) ($a['id'] ?? 0)) <=> ((int) ($b['id'] ?? 0)));
+                    $hydratedInvItems = InvoiceItem::query()->hydrate($itemsList);
+                    $invoice->setRelation('items', $hydratedInvItems);
+                    foreach ($hydratedInvItems as $hydratedInvItem) {
+                        $allInvoiceItems->push($hydratedInvItem);
+                    }
+
                     $invoicesById[$invId] = $invoice;
-                    $invoiceIds[] = $invId;
                 }
                 $entry->setAttribute('resolved_reference_number', $invoicesById[$invId]->invoice_number);
                 $entry->setRelation('invoice', $invoicesById[$invId]);
@@ -374,7 +416,13 @@ class BootstrapService
                     }
                     /** @var Payment $payment */
                     $payment = Payment::query()->hydrate([$payAttrs])->first();
-                    $payment->setRelation('customer', $customersById->get($payment->customer_id));
+                    $payCustomer = $customersById->get($payment->customer_id);
+                    $payment->setRelation('customer', $payCustomer);
+                    if ($payCustomer !== null && $payment->customer_account_id !== null && $payCustomer->relationLoaded('accounts')) {
+                        $payment->setRelation('customerAccount', $payCustomer->accounts->firstWhere('id', $payment->customer_account_id));
+                    } else {
+                        $payment->setRelation('customerAccount', null);
+                    }
                     if ($currenciesByCode->has($payment->currency_code)) {
                         $payment->setRelation('currency', $currenciesByCode->get($payment->currency_code));
                     }
@@ -392,29 +440,18 @@ class BootstrapService
             $entriesByCustomer[$customerId][] = $entry;
         }
 
-        if ($invoiceIds !== []) {
-            $items = InvoiceItem::query()
-                ->whereIn('invoice_id', array_values(array_unique($invoiceIds)))
-                ->orderBy('id')
-                ->get();
-
-            $missingProductIds = $items->pluck('product_id')->diff($productsById->keys())->unique()->values();
+        if ($allInvoiceItems->isNotEmpty()) {
+            $missingProductIds = $allInvoiceItems->pluck('product_id')->diff($productsById->keys())->unique()->values();
             if ($missingProductIds->isNotEmpty()) {
                 Product::query()
-                    ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'major_unit_name', 'units_per_carton', 'is_carton_only', 'small_unit_price', 'carton_price'])
+                    ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'major_unit_name', 'units_per_carton', 'is_carton_only', 'small_unit_price', 'carton_price', 'currency_code'])
                     ->whereIn('id', $missingProductIds)
                     ->get()
                     ->each(fn (Product $p) => $productsById->put($p->id, $p));
             }
 
-            $groupedItems = $items
-                ->each(function (InvoiceItem $item) use ($productsById): void {
-                    $item->setRelation('product', $productsById->get($item->product_id));
-                })
-                ->groupBy('invoice_id');
-
-            foreach ($invoicesById as $invId => $invoice) {
-                $invoice->setRelation('items', $groupedItems->get($invId, new EloquentCollection));
+            foreach ($allInvoiceItems as $invItem) {
+                $invItem->setRelation('product', $productsById->get($invItem->product_id));
             }
         }
 

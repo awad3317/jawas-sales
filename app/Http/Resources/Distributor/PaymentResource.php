@@ -4,6 +4,7 @@ namespace App\Http\Resources\Distributor;
 
 use App\Models\Customer;
 use App\Models\Payment;
+use App\Services\CurrencyExchangeService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -34,15 +35,21 @@ class PaymentResource extends JsonResource
                 fn (): ?string => $this->distributor?->name ?? ($this->distributor_id === null ? 'الإدارة (مباشر)' : null)
             ),
             'settlement_cycle_id' => $this->settlement_cycle_id,
+            'customer_account_id' => $this->customer_account_id !== null ? (int) $this->customer_account_id : null,
+            'account_currency_code' => $this->whenLoaded('customerAccount', fn (): ?string => $this->customerAccount?->currency_code),
             'invoice_id' => $this->invoice_id,
             'invoice_number' => $this->whenLoaded('invoice', fn (): ?string => $this->invoice?->invoice_number),
             'currency_code' => $this->currency_code,
+            'paid_currency_code' => $this->paid_currency_code ?: $this->currency_code,
             'exchange_rate' => $this->exchange_rate,
             'exchange_rate_snapshot' => $this->exchange_rate,
+            'paid_amount' => $this->paid_amount ?? $this->amount_original,
             'amount_original' => $this->amount_original,
             'amount' => $this->amount_original,
             'amount_base' => $this->amount_base,
             'base_amount' => $this->amount_base,
+            'account_amount' => $this->account_amount ?? $this->amount_base,
+            'receipt_summary' => app(CurrencyExchangeService::class)->formatReceiptNote($this->resource),
             'note' => $this->note,
             'notes' => $this->note,
             'print_count' => (int) $this->print_count,

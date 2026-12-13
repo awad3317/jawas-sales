@@ -537,6 +537,44 @@ class SyncService
             $normalized['currency_code'] = $trimmedCode !== '' ? $trimmedCode : 'YER';
         }
 
+        if (array_key_exists('is_full_settlement', $normalized)) {
+            $normalized['is_full_settlement'] = filter_var(
+                $normalized['is_full_settlement'],
+                FILTER_VALIDATE_BOOLEAN,
+                FILTER_NULL_ON_FAILURE
+            ) ?? $normalized['is_full_settlement'];
+        }
+
+        if (isset($normalized['payments_by_currency']) && is_array($normalized['payments_by_currency'])) {
+            $normMap = [];
+            foreach ($normalized['payments_by_currency'] as $code => $entry) {
+                $upperCode = strtoupper(trim((string) $code));
+                if (is_array($entry)) {
+                    $paidAmt = $entry['paid_amount'] ?? $entry['amount'] ?? 0;
+                    $rawCurr = $entry['paid_currency_code'] ?? $entry['currency_code'] ?? $upperCode;
+                    $cleanCurr = strtoupper(trim((string) $rawCurr));
+                    $entry['paid_amount'] = $paidAmt !== '' ? $paidAmt : 0;
+                    $entry['paid_currency_code'] = $cleanCurr !== '' ? $cleanCurr : $upperCode;
+                    $entry['currency_code'] = $entry['paid_currency_code'];
+                    if (array_key_exists('is_full_settlement', $entry)) {
+                        $entry['is_full_settlement'] = filter_var(
+                            $entry['is_full_settlement'],
+                            FILTER_VALIDATE_BOOLEAN,
+                            FILTER_NULL_ON_FAILURE
+                        ) ?? $entry['is_full_settlement'];
+                    }
+                    $normMap[$upperCode] = $entry;
+                } else {
+                    $normMap[$upperCode] = [
+                        'paid_amount' => $entry !== '' && $entry !== null ? $entry : 0,
+                        'paid_currency_code' => $upperCode,
+                        'currency_code' => $upperCode,
+                    ];
+                }
+            }
+            $normalized['payments_by_currency'] = $normMap;
+        }
+
         if (isset($normalized['items']) && is_array($normalized['items'])) {
             foreach ($normalized['items'] as $idx => $line) {
                 if (! is_array($line)) {
@@ -595,31 +633,65 @@ class SyncService
         }
 
         $invoice = $result['invoice'];
-        $lowerUuid = strtolower($invoice->client_uuid);
-        $invoiceUuidToId[$lowerUuid] = (int) $invoice->id;
-
-        foreach ($invoice->payments as $linkedPayment) {
-            $paymentUuidToId[strtolower($linkedPayment->client_uuid)] = (int) $linkedPayment->id;
-        }
-
+        $invoicesList = $result['invoices'] ?? [$invoice];
+        $isSplit = (bool) ($result['is_split'] ?? false);
         $status = $result['created'] ? 'synced' : 'duplicate';
-        if ($status === 'duplicate') {
-            $duplicateInvoiceUuids[$lowerUuid] = true;
-            foreach ($invoice->payments as $linkedPayment) {
-                $duplicatePaymentUuids[strtolower($linkedPayment->client_uuid)] = true;
+
+        if ($clientUuid !== null) {
+            $invoiceUuidToId[strtolower($clientUuid)] = (int) $invoice->id;
+            if ($status === 'duplicate') {
+                $duplicateInvoiceUuids[strtolower($clientUuid)] = true;
             }
         }
 
-        return [
-            'client_uuid' => $invoice->client_uuid,
+        foreach ($invoicesList as $createdInv) {
+            $invLowerUuid = strtolower($createdInv->client_uuid);
+            $invoiceUuidToId[$invLowerUuid] = (int) $createdInv->id;
+            if ($status === 'duplicate') {
+                $duplicateInvoiceUuids[$invLowerUuid] = true;
+            }
+
+            foreach ($createdInv->payments as $linkedPayment) {
+                $payLowerUuid = strtolower($linkedPayment->client_uuid);
+                $paymentUuidToId[$payLowerUuid] = (int) $linkedPayment->id;
+                if ($status === 'duplicate') {
+                    $duplicatePaymentUuids[$payLowerUuid] = true;
+                }
+            }
+        }
+
+        $responseRow = [
+            'client_uuid' => $isSplit ? ($result['checkout_group_uuid'] ?? $clientUuid ?? $invoice->client_uuid) : $invoice->client_uuid,
             'status' => $status,
             'server_id' => $invoice->id,
             'invoice_number' => $invoice->invoice_number,
             'payment_type' => $invoice->payment_type,
+            'grand_total_original' => $invoice->grand_total_original,
             'grand_total_base' => $invoice->grand_total_base,
             'paid_amount_base' => $invoice->paid_amount_base,
             'remaining_credit_base' => $invoice->remaining_credit_base,
         ];
+
+        if ($isSplit) {
+            $responseRow['is_split'] = true;
+            $responseRow['checkout_group_uuid'] = $result['checkout_group_uuid'];
+            $responseRow['invoices_count'] = count($invoicesList);
+            $responseRow['invoices'] = array_map(static fn (Invoice $inv): array => [
+                'server_id' => $inv->id,
+                'client_uuid' => $inv->client_uuid,
+                'invoice_number' => $inv->invoice_number,
+                'currency_code' => $inv->currency_code,
+                'customer_account_id' => $inv->customer_account_id,
+                'payment_type' => $inv->payment_type,
+                'grand_total_original' => $inv->grand_total_original,
+                'grand_total_base' => $inv->grand_total_base,
+                'paid_amount_original' => $inv->paid_amount_original,
+                'paid_amount_base' => $inv->paid_amount_base,
+                'remaining_credit_base' => $inv->remaining_credit_base,
+            ], $invoicesList);
+        }
+
+        return $responseRow;
     }
 
     /**
@@ -674,9 +746,31 @@ class SyncService
             $normalized['invoice_id'] = $resolvedInvoiceId;
         }
 
-        if (isset($normalized['currency_code']) && is_string($normalized['currency_code'])) {
-            $trimmedCode = strtoupper(trim($normalized['currency_code']));
-            $normalized['currency_code'] = $trimmedCode !== '' ? $trimmedCode : 'YER';
+        $rawPaidCurrency = $normalized['paid_currency_code'] ?? $normalized['currency_code'] ?? null;
+        if (is_string($rawPaidCurrency)) {
+            $trimmedCode = strtoupper(trim($rawPaidCurrency));
+            $effective = $trimmedCode !== '' ? $trimmedCode : 'YER';
+            $normalized['currency_code'] = $effective;
+            $normalized['paid_currency_code'] = $effective;
+        }
+
+        if (isset($normalized['account_currency_code']) && is_string($normalized['account_currency_code'])) {
+            $trimmedAcc = strtoupper(trim($normalized['account_currency_code']));
+            $normalized['account_currency_code'] = $trimmedAcc !== '' ? $trimmedAcc : null;
+        }
+
+        if (! array_key_exists('amount', $normalized) && array_key_exists('paid_amount', $normalized)) {
+            $normalized['amount'] = $normalized['paid_amount'];
+        } elseif (array_key_exists('amount', $normalized) && ! array_key_exists('paid_amount', $normalized)) {
+            $normalized['paid_amount'] = $normalized['amount'];
+        }
+
+        if (array_key_exists('is_full_settlement', $normalized)) {
+            $normalized['is_full_settlement'] = filter_var(
+                $normalized['is_full_settlement'],
+                FILTER_VALIDATE_BOOLEAN,
+                FILTER_NULL_ON_FAILURE
+            ) ?? $normalized['is_full_settlement'];
         }
 
         $formRequest = new StorePaymentRequest;
@@ -714,9 +808,13 @@ class SyncService
             'status' => $status,
             'server_id' => $payment->id,
             'receipt_number' => $payment->receipt_number,
+            'customer_account_id' => $payment->customer_account_id,
             'currency_code' => $payment->currency_code,
+            'paid_currency_code' => $payment->paid_currency_code ?: $payment->currency_code,
+            'paid_amount' => $payment->paid_amount ?? $payment->amount_original,
             'amount_original' => $payment->amount_original,
             'amount_base' => $payment->amount_base,
+            'account_amount' => $payment->account_amount ?? $payment->amount_base,
         ];
     }
 
@@ -946,11 +1044,26 @@ class SyncService
             return false;
         }
 
+        $requestedCurrency = isset($item['account_currency_code']) && is_string($item['account_currency_code']) && trim($item['account_currency_code']) !== ''
+            ? strtoupper(trim($item['account_currency_code']))
+            : null;
+
+        if ($requestedCurrency !== null) {
+            $splitId = Invoice::query()
+                ->where('checkout_group_uuid', $cleanUuid)
+                ->where('currency_code', $requestedCurrency)
+                ->value('id');
+            if ($splitId !== null) {
+                return (int) $splitId;
+            }
+        }
+
         if (isset($invoiceUuidToId[$cleanUuid])) {
             return $invoiceUuidToId[$cleanUuid];
         }
 
-        $dbId = Invoice::query()->where('client_uuid', $cleanUuid)->value('id');
+        $dbId = Invoice::query()->where('client_uuid', $cleanUuid)->value('id')
+            ?? Invoice::query()->where('checkout_group_uuid', $cleanUuid)->orderBy('id')->value('id');
         if ($dbId !== null) {
             $invoiceUuidToId[$cleanUuid] = (int) $dbId;
 

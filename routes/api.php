@@ -91,6 +91,7 @@ Route::prefix('v1/admin')->name('api.v1.admin.')->group(function (): void {
         Route::put('/customers/{customer}', [AdminCustomerController::class, 'update'])->name('customers.update');
         Route::patch('/customers/{customer}/toggle', [AdminCustomerController::class, 'toggle'])->name('customers.toggle');
         Route::get('/customers/{customer}/statement', [AdminCustomerController::class, 'statement'])->name('customers.statement');
+        Route::post('/customers/{customer}/accounts', [AdminCustomerController::class, 'openAccount'])->name('customers.accounts.store');
         Route::post('/customers/{customer}/office-payment', [AdminCustomerController::class, 'officePayment'])->name('customers.office-payment');
 
         Route::get('/invoices', [AdminTransactionController::class, 'invoices'])->name('invoices.index');

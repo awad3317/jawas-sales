@@ -24,6 +24,11 @@ class StoreProductRequest extends FormRequest
             }
         }
 
+        if ($this->has('currency_code') && is_string($this->input('currency_code'))) {
+            $trimmedCurr = strtoupper(trim($this->input('currency_code')));
+            $this->merge(['currency_code' => $trimmedCurr !== '' ? $trimmedCurr : 'SAR']);
+        }
+
         $majorUnit = trim((string) ($this->input('major_unit_name') ?: $this->input('large_unit_name') ?: '')) ?: 'كرتون';
         $this->merge([
             'major_unit_name' => $majorUnit,
@@ -62,6 +67,7 @@ class StoreProductRequest extends FormRequest
             'is_carton_only' => ['nullable', 'boolean'],
             'carton_price' => ['required', 'numeric', 'gt:0'],
             'small_unit_price' => ['required', 'numeric', 'gt:0'],
+            'currency_code' => ['nullable', 'string', 'size:3', 'exists:currencies,code'],
             'is_active' => ['nullable', 'boolean'],
             'has_clearance' => ['nullable', 'boolean'],
             'clearance_carton_price' => ['nullable', 'numeric', 'gt:0'],

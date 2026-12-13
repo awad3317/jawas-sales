@@ -5,9 +5,10 @@ namespace App\Services;
 use App\Exceptions\DomainValidationException;
 use App\Models\AuditLog;
 use App\Models\ClearanceDiscount;
-use App\Models\Currency;
 use App\Models\Customer;
+use App\Models\CustomerAccount;
 use App\Models\CustomerLedgerEntry;
+use App\Models\CycleCashBox;
 use App\Models\DistributorProductClearance;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
@@ -26,6 +27,8 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class InvoiceService
 {
+    public function __construct(public CurrencyExchangeService $exchangeService) {}
+
     /**
      * List invoices belonging to the authenticated distributor, latest first, with optional filters.
      *
@@ -79,8 +82,9 @@ class InvoiceService
     }
 
     /**
-     * Idempotently create a mixed-unit invoice with server-side pricing, clearance discounts,
-     * pessimistic van-stock deduction, optional immediate multi-currency payment, and customer ledger entries.
+     * Idempotently create one or more mixed-unit invoices (auto-split by product currency_code)
+     * with server-side pricing, clearance discounts, pessimistic van-stock deduction,
+     * optional immediate multi-currency payments, CycleCashBox updates, and account-scoped ledgers.
      *
      * @param  array{
      *     client_uuid: string,
@@ -95,12 +99,20 @@ class InvoiceService
      *     currency_code?: ?string,
      *     client_exchange_rate?: float|int|string|null,
      *     payment_client_uuid?: ?string,
+     *     is_full_settlement?: bool|int|string|null,
+     *     payments_by_currency?: array<string, mixed>|null,
      *     gps_lat?: float|string|null,
      *     gps_lng?: float|string|null,
      *     note?: ?string,
      *     device_created_at?: ?string
      * }  $data
-     * @return array{invoice: Invoice, created: bool}
+     * @return array{
+     *     invoice: Invoice,
+     *     invoices: list<Invoice>,
+     *     is_split: bool,
+     *     checkout_group_uuid: ?string,
+     *     created: bool
+     * }
      */
     public function createOrGet(User $distributor, array $data): array
     {
@@ -110,24 +122,10 @@ class InvoiceService
             throw DomainValidationException::withMessage('client_uuid', 'المعرف المحلي للفاتورة (client_uuid) مطلوب.');
         }
 
-        // 1. Idempotency Check FIRST
-        $existing = Invoice::query()
-            ->where('client_uuid', $clientUuid)
-            ->with($this->defaultInvoiceRelations())
-            ->first();
-
-        if ($existing !== null) {
-            if ((int) $existing->distributor_id !== (int) $distributor->id) {
-                throw DomainValidationException::withMessage(
-                    'client_uuid',
-                    'المعرف المحلي للفاتورة (client_uuid) مستخدم مسبقاً.'
-                );
-            }
-
-            return [
-                'invoice' => $existing,
-                'created' => false,
-            ];
+        // 1. Idempotency Check FIRST (matches single invoice OR split checkout_group_uuid)
+        $idempotentHit = $this->findExistingCheckout($distributor, $clientUuid);
+        if ($idempotentHit !== null) {
+            return $idempotentHit;
         }
 
         // 2. Pre-Flight Validation on Items, Currency, and Payment Inputs
@@ -186,36 +184,68 @@ class InvoiceService
             ];
         }
 
-        $currencyCode = strtoupper(trim((string) ($data['currency_code'] ?? 'YER')));
-        if ($currencyCode === '') {
-            $currencyCode = 'YER';
-        }
-
-        $currency = Currency::query()
-            ->where('code', $currencyCode)
-            ->where('is_active', true)
-            ->first();
-
-        if ($currency === null) {
-            throw DomainValidationException::withMessage('currency_code', 'العملة المحددة غير صالحة أو غير مفعلة.');
-        }
-
-        $paidAmountOriginal = isset($data['paid_amount']) && $data['paid_amount'] !== '' && $data['paid_amount'] !== null
+        $flatPaidAmount = isset($data['paid_amount']) && $data['paid_amount'] !== '' && $data['paid_amount'] !== null
             ? round((float) $data['paid_amount'], 2)
             : 0.0;
 
-        if ($paidAmountOriginal < 0) {
+        if ($flatPaidAmount < 0.0) {
             throw DomainValidationException::withMessage('paid_amount', 'المبلغ المدفوع لا يمكن أن يكون سالباً.');
         }
 
-        $hasClientRate = isset($data['client_exchange_rate'])
+        $flatCurrencyCode = isset($data['currency_code']) && trim((string) $data['currency_code']) !== ''
+            ? strtoupper(trim((string) $data['currency_code']))
+            : null;
+        if ($flatCurrencyCode !== null) {
+            $this->exchangeService->getBaseRate($flatCurrencyCode);
+        }
+
+        $hasFlatClientRate = isset($data['client_exchange_rate'])
             && $data['client_exchange_rate'] !== ''
             && is_numeric($data['client_exchange_rate']);
-        $clientRate = $hasClientRate ? round((float) $data['client_exchange_rate'], 4) : null;
+        $flatClientRate = $hasFlatClientRate ? round((float) $data['client_exchange_rate'], 4) : null;
+        $flatIsFullSettlement = filter_var($data['is_full_settlement'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
-        $paymentClientUuid = ! empty($data['payment_client_uuid'])
-            ? strtolower(trim((string) $data['payment_client_uuid']))
-            : $this->derivePaymentUuid($clientUuid);
+        $rawPaymentsMap = is_array($data['payments_by_currency'] ?? null)
+            ? $data['payments_by_currency']
+            : [];
+        $normalizedPaymentsMap = [];
+        foreach ($rawPaymentsMap as $mapCode => $mapEntry) {
+            $upperMapCode = strtoupper(trim((string) $mapCode));
+            if ($upperMapCode === '') {
+                continue;
+            }
+            $this->exchangeService->getBaseRate($upperMapCode);
+            $entryArr = is_array($mapEntry)
+                ? $mapEntry
+                : ['paid_amount' => $mapEntry, 'paid_currency_code' => $upperMapCode];
+
+            $paidAmt = isset($entryArr['paid_amount']) && $entryArr['paid_amount'] !== '' && $entryArr['paid_amount'] !== null
+                ? round((float) $entryArr['paid_amount'], 2)
+                : (isset($entryArr['amount']) && $entryArr['amount'] !== '' && $entryArr['amount'] !== null
+                    ? round((float) $entryArr['amount'], 2)
+                    : 0.0);
+            if ($paidAmt < 0.0) {
+                throw DomainValidationException::withMessage("payments_by_currency.{$upperMapCode}.paid_amount", 'المبلغ المدفوع لا يمكن أن يكون سالباً.');
+            }
+
+            $paidCurr = strtoupper(trim((string) ($entryArr['paid_currency_code'] ?? $entryArr['currency_code'] ?? $upperMapCode)));
+            if ($paidCurr === '') {
+                $paidCurr = $upperMapCode;
+            }
+            $this->exchangeService->getBaseRate($paidCurr);
+
+            $normalizedPaymentsMap[$upperMapCode] = [
+                'paid_amount' => $paidAmt,
+                'paid_currency_code' => $paidCurr,
+                'client_exchange_rate' => isset($entryArr['client_exchange_rate']) && is_numeric($entryArr['client_exchange_rate'])
+                    ? round((float) $entryArr['client_exchange_rate'], 4)
+                    : null,
+                'payment_client_uuid' => ! empty($entryArr['payment_client_uuid'])
+                    ? strtolower(trim((string) $entryArr['payment_client_uuid']))
+                    : null,
+                'is_full_settlement' => filter_var($entryArr['is_full_settlement'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            ];
+        }
 
         $deviceCreatedAt = $this->parseDeviceTimestamp(
             isset($data['device_created_at']) ? (string) $data['device_created_at'] : null
@@ -223,17 +253,19 @@ class InvoiceService
 
         // 3. Atomic DB Transaction with Pessimistic Row Locking
         try {
-            $invoice = DB::transaction(function () use (
+            /** @var list<Invoice> $createdInvoices */
+            $createdInvoices = DB::transaction(function () use (
                 $distributor,
                 $data,
                 $clientUuid,
-                $paymentClientUuid,
                 $normalizedItems,
-                $currency,
-                $paidAmountOriginal,
-                $clientRate,
+                $flatPaidAmount,
+                $flatCurrencyCode,
+                $flatClientRate,
+                $flatIsFullSettlement,
+                $normalizedPaymentsMap,
                 $deviceCreatedAt
-            ): Invoice {
+            ): array {
                 $now = now('Asia/Aden');
 
                 // A. Lock Active Customer and verify route authorization BEFORE checking cycle state
@@ -269,6 +301,8 @@ class InvoiceService
                     );
                 }
 
+                $this->exchangeService->syncLegacyZeroedYerAccountIfNeeded($customer);
+
                 // C. Sort items by product_id ascending to prevent deadlocks during row locking
                 $sortedItems = $normalizedItems;
                 usort(
@@ -288,12 +322,9 @@ class InvoiceService
                     ->get()
                     ->keyBy('id');
 
-                $subtotalBase = 0.0;
-                $discountTotalBase = 0.0;
-                $grandTotalBase = 0.0;
                 $preparedLines = [];
 
-                // D. Lock VanStock & ClearanceDiscount rows, validate stock/discounts, and compute server prices
+                // D. Lock VanStock & ClearanceDiscount rows in deterministic product_id order across the entire cart
                 foreach ($sortedItems as $item) {
                     $productId = $item['product_id'];
                     $origIndex = $item['original_index'];
@@ -341,7 +372,7 @@ class InvoiceService
                     $isClearance = false;
                     $clearanceDiscount = null;
                     $distributorClearance = null;
-                    $lineDiscountBase = 0.0;
+                    $lineDiscountOriginal = 0.0;
 
                     if ($item['apply_clearance']) {
                         $distributorClearance = DistributorProductClearance::query()
@@ -374,7 +405,7 @@ class InvoiceService
                             $effectiveCartonPrice = round((float) $distributorClearance->clearance_price, 2);
                             $isClearance = true;
                             $perCartonDiscount = max(0.0, round($standardCartonPrice - $effectiveCartonPrice, 2));
-                            $lineDiscountBase = round($cartonsQty * $perCartonDiscount, 2);
+                            $lineDiscountOriginal = round($cartonsQty * $perCartonDiscount, 2);
                         } else {
                             $clearanceDiscount = ClearanceDiscount::query()
                                 ->where('product_id', $product->id)
@@ -414,22 +445,21 @@ class InvoiceService
                             $effectiveCartonPrice = round((float) $clearanceDiscount->clearance_carton_price, 2);
                             $isClearance = true;
                             $perCartonDiscount = max(0.0, round($standardCartonPrice - $effectiveCartonPrice, 2));
-                            $lineDiscountBase = round($cartonsQty * $perCartonDiscount, 2);
+                            $lineDiscountOriginal = round($cartonsQty * $perCartonDiscount, 2);
                         }
                     }
 
                     $standardLineSubtotal = round(($cartonsQty * $standardCartonPrice) + ($smallUnitsQty * $smallUnitPrice), 2);
                     $effectiveLineTotal = round(($cartonsQty * $effectiveCartonPrice) + ($smallUnitsQty * $smallUnitPrice), 2);
 
-                    $subtotalBase = round($subtotalBase + $standardLineSubtotal, 2);
-                    $discountTotalBase = round($discountTotalBase + $lineDiscountBase, 2);
-                    $grandTotalBase = round($grandTotalBase + $effectiveLineTotal, 2);
-
                     $unitType = ($cartonsQty > 0 && $smallUnitsQty > 0)
                         ? 'mixed'
                         : ($cartonsQty > 0 ? 'carton' : 'small');
 
-                    $preparedLines[] = [
+                    $productCurrency = strtoupper(trim((string) ($product->currency_code ?: 'SAR')));
+
+                    $preparedLines[$origIndex] = [
+                        'currency_code' => $productCurrency,
                         'product' => $product,
                         'van_stock' => $vanStock,
                         'clearance_discount' => $clearanceDiscount,
@@ -442,256 +472,544 @@ class InvoiceService
                         'effective_carton_price' => $effectiveCartonPrice,
                         'small_unit_price' => $smallUnitPrice,
                         'is_clearance' => $isClearance,
-                        'line_discount_base' => $lineDiscountBase,
-                        'line_total_base' => $effectiveLineTotal,
+                        'line_standard_original' => $standardLineSubtotal,
+                        'line_discount_original' => $lineDiscountOriginal,
+                        'line_total_original' => $effectiveLineTotal,
                     ];
                 }
 
-                // E. Server Multi-Currency Conversion & Immediate Payment Check
-                $serverRate = round((float) $currency->exchange_rate, 4);
-                $paidAmountBase = round($paidAmountOriginal * $serverRate, 2);
+                // Group prepared lines by currency in original cart order
+                ksort($preparedLines);
+                $currencyGroups = [];
+                foreach ($preparedLines as $line) {
+                    $code = $line['currency_code'];
+                    if (! isset($currencyGroups[$code])) {
+                        $currencyGroups[$code] = [
+                            'lines' => [],
+                            'subtotal_original' => 0.0,
+                            'discount_total_original' => 0.0,
+                            'grand_total_original' => 0.0,
+                        ];
+                    }
+                    $currencyGroups[$code]['lines'][] = $line;
+                    $currencyGroups[$code]['subtotal_original'] = round($currencyGroups[$code]['subtotal_original'] + $line['line_standard_original'], 2);
+                    $currencyGroups[$code]['discount_total_original'] = round($currencyGroups[$code]['discount_total_original'] + $line['line_discount_original'], 2);
+                    $currencyGroups[$code]['grand_total_original'] = round($currencyGroups[$code]['grand_total_original'] + $line['line_total_original'], 2);
+                }
 
-                if (($paidAmountBase - $grandTotalBase) > 0.009) {
+                $groupCurrencies = array_keys($currencyGroups);
+                $isSplit = count($groupCurrencies) > 1;
+                $checkoutGroupUuid = $isSplit ? $clientUuid : null;
+
+                if ($isSplit && $flatPaidAmount > 0.0 && $normalizedPaymentsMap === []) {
                     throw DomainValidationException::withMessage(
-                        'paid_amount',
-                        'المبلغ المدفوع يتجاوز إجمالي الفاتورة. لتسجيل مبلغ إضافي يرجى إصدار سند قبض مستقل.'
+                        'payments_by_currency',
+                        'عند وجود أصناف بعملات مختلفة يجب تحديد المبلغ المدفوع لكل عملة عبر (payments_by_currency) أو جعله صفراً للبيع الآجل.'
                     );
                 }
 
-                $remainingCreditBase = round(max(0.0, $grandTotalBase - $paidAmountBase), 2);
-                if ($remainingCreditBase < 0.01) {
-                    $remainingCreditBase = 0.0;
-                    $paidAmountBase = $grandTotalBase;
-                }
+                // Ensure all extra keys in payments_by_currency don't hide errors silently if unrelated, and verify CustomerAccounts
+                $lockedAccounts = CustomerAccount::query()
+                    ->where('customer_id', $customer->id)
+                    ->whereIn('currency_code', $groupCurrencies)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy(static fn (CustomerAccount $acc): string => strtoupper(trim((string) $acc->currency_code)));
 
-                $paymentType = $paidAmountBase <= 0.0
-                    ? 'credit'
-                    : ($remainingCreditBase < 0.01 ? 'cash' : 'partial');
-
-                $grandTotalOriginal = $serverRate > 0
-                    ? round($grandTotalBase / $serverRate, 2)
-                    : $grandTotalBase;
-
-                // F. Persist Invoice Header
-                $invoiceNumber = self::generateNextInvoiceNumber($now);
-
-                $invoice = Invoice::query()->create([
-                    'client_uuid' => $clientUuid,
-                    'invoice_number' => $invoiceNumber,
-                    'distributor_id' => $distributor->id,
-                    'customer_id' => $customer->id,
-                    'settlement_cycle_id' => $cycle->id,
-                    'payment_type' => $paymentType,
-                    'currency_code' => $currency->code,
-                    'exchange_rate' => number_format($serverRate, 4, '.', ''),
-                    'subtotal_base' => number_format($subtotalBase, 2, '.', ''),
-                    'discount_total_base' => number_format($discountTotalBase, 2, '.', ''),
-                    'grand_total_original' => number_format($grandTotalOriginal, 2, '.', ''),
-                    'grand_total_base' => number_format($grandTotalBase, 2, '.', ''),
-                    'paid_amount_original' => number_format($paidAmountOriginal, 2, '.', ''),
-                    'paid_amount_base' => number_format($paidAmountBase, 2, '.', ''),
-                    'remaining_credit_base' => number_format($remainingCreditBase, 2, '.', ''),
-                    'print_count' => 0,
-                    'reprint_count' => 0,
-                    'gps_lat' => isset($data['gps_lat']) && $data['gps_lat'] !== '' ? $data['gps_lat'] : null,
-                    'gps_lng' => isset($data['gps_lng']) && $data['gps_lng'] !== '' ? $data['gps_lng'] : null,
-                    'device_created_at' => $deviceCreatedAt,
-                    'synced_at' => $now,
-                ]);
-
-                // G. Persist InvoiceItems, Deduct VanStocks, Insert Negative StockMovements, Update Clearance Quotas
-                foreach ($preparedLines as $line) {
-                    /** @var Product $product */
-                    $product = $line['product'];
-                    /** @var VanStock $vanStock */
-                    $vanStock = $line['van_stock'];
-                    /** @var ClearanceDiscount|null $clearanceDiscount */
-                    $clearanceDiscount = $line['clearance_discount'];
-                    $distributorClearance = $line['distributor_clearance'];
-
-                    $primaryUnitSnapshot = $line['cartons_qty'] > 0
-                        ? $line['effective_carton_price']
-                        : $line['small_unit_price'];
-
-                    InvoiceItem::query()->create([
-                        'invoice_id' => $invoice->id,
-                        'product_id' => $product->id,
-                        'unit_type' => $line['unit_type'],
-                        'quantity' => $line['cartons_qty'] + $line['small_units_qty'],
-                        'cartons_qty' => $line['cartons_qty'],
-                        'small_units_qty' => $line['small_units_qty'],
-                        'base_units_deducted' => $line['base_units_qty'],
-                        'unit_price_snapshot' => number_format($primaryUnitSnapshot, 2, '.', ''),
-                        'carton_price_snapshot' => number_format($line['effective_carton_price'], 2, '.', ''),
-                        'small_unit_price_snapshot' => number_format($line['small_unit_price'], 2, '.', ''),
-                        'is_clearance' => $line['is_clearance'],
-                        'clearance_discount_id' => $clearanceDiscount?->id,
-                        'distributor_clearance_id' => $distributorClearance?->id,
-                        'discount_amount_base' => number_format($line['line_discount_base'], 2, '.', ''),
-                        'line_total_base' => number_format($line['line_total_base'], 2, '.', ''),
-                    ]);
-
-                    $newVanBalance = (int) $vanStock->quantity_base_units - $line['base_units_qty'];
-                    $vanStock->update([
-                        'quantity_base_units' => $newVanBalance,
-                        'updated_at' => $now,
-                    ]);
-
-                    StockMovement::query()->create([
-                        'distributor_id' => $distributor->id,
-                        'product_id' => $product->id,
-                        'settlement_cycle_id' => $cycle->id,
-                        'movement_type' => 'sale_out',
-                        'reference_type' => 'invoice',
-                        'reference_id' => $invoice->id,
-                        'quantity_change' => -$line['base_units_qty'],
-                        'balance_after' => $newVanBalance,
-                        'device_created_at' => $deviceCreatedAt,
-                        'created_at' => $now,
-                    ]);
-
-                    if ($distributorClearance !== null) {
-                        $nextUsedCartons = (int) $distributorClearance->used_cartons + (int) $line['cartons_qty'];
-                        $updateAttrs = ['used_cartons' => $nextUsedCartons];
-                        if ($nextUsedCartons >= (int) $distributorClearance->max_cartons) {
-                            $updateAttrs['is_active'] = false;
-                            $updateAttrs['deactivated_at'] = $now;
-                        }
-                        $distributorClearance->update($updateAttrs);
-                    } elseif ($clearanceDiscount !== null) {
-                        $consumedClearanceUnits = $line['cartons_qty'] * $line['units_per_carton'];
-                        $clearanceDiscount->update([
-                            'used_base_units' => (int) $clearanceDiscount->used_base_units + $consumedClearanceUnits,
-                        ]);
+                foreach ($groupCurrencies as $grpCurrency) {
+                    /** @var CustomerAccount|null $account */
+                    $account = $lockedAccounts->get($grpCurrency);
+                    if ($account === null) {
+                        throw DomainValidationException::withMessage(
+                            'customer_id',
+                            "لا يوجد حساب مفتوح للبقالة بعملة ({$grpCurrency})، يرجى فتح الحساب من الإدارة أولاً."
+                        );
+                    }
+                    if (! (bool) $account->is_active) {
+                        throw DomainValidationException::withMessage(
+                            'customer_id',
+                            "حساب البقالة بعملة ({$grpCurrency}) معطّل حالياً ولا يمكن إصدار فواتير عليه."
+                        );
                     }
                 }
 
-                // H. Audit Exchange Rate Variance if client sent a stale/different exchange rate
-                if ($clientRate !== null && abs($clientRate - $serverRate) >= 0.0001) {
-                    AuditLog::query()->create([
-                        'user_id' => $distributor->id,
-                        'action' => 'exchange_rate_mismatch',
-                        'entity_type' => 'Invoice',
-                        'entity_id' => $invoice->id,
-                        'old_values' => [
-                            'currency_code' => $currency->code,
-                            'client_exchange_rate' => number_format($clientRate, 4, '.', ''),
-                        ],
-                        'new_values' => [
-                            'currency_code' => $currency->code,
-                            'server_exchange_rate' => number_format($serverRate, 4, '.', ''),
-                            'invoice_number' => $invoice->invoice_number,
-                            'paid_amount_original' => number_format($paidAmountOriginal, 2, '.', ''),
-                            'paid_amount_base' => number_format($paidAmountBase, 2, '.', ''),
-                        ],
-                        'is_red_flag' => true,
-                        'device_created_at' => $deviceCreatedAt,
-                        'created_at' => $now,
-                    ]);
-                }
+                $cycleCashBoxDeltas = [];
+                $totalExpectedCashIncrementYer = 0.0;
+                $invoicesCreated = [];
 
-                // I. Customer Ledger Debit ('عليه') + Optional Immediate Payment & Credit ('له')
-                $runningBalance = round((float) $customer->current_balance + $grandTotalBase, 2);
+                foreach ($currencyGroups as $invoiceCurrency => $group) {
+                    /** @var CustomerAccount $account */
+                    $account = $lockedAccounts->get($invoiceCurrency);
+                    $invoiceRateToBase = round($this->exchangeService->getBaseRate($invoiceCurrency), 4);
 
-                CustomerLedgerEntry::query()->create([
-                    'customer_id' => $customer->id,
-                    'distributor_id' => $distributor->id,
-                    'settlement_cycle_id' => $cycle->id,
-                    'entry_type' => 'invoice',
-                    'reference_id' => $invoice->id,
-                    'currency_code' => $currency->code,
-                    'exchange_rate' => number_format($serverRate, 4, '.', ''),
-                    'amount_original' => number_format($grandTotalOriginal, 2, '.', ''),
-                    'debit' => number_format($grandTotalBase, 2, '.', ''),
-                    'credit' => '0.00',
-                    'balance_after' => number_format($runningBalance, 2, '.', ''),
-                    'note' => "فاتورة بيع #{$invoice->invoice_number}",
-                    'device_created_at' => $deviceCreatedAt,
-                    'created_at' => $now,
-                ]);
+                    $subtotalOriginal = $group['subtotal_original'];
+                    $discountTotalOriginal = $group['discount_total_original'];
+                    $grandTotalOriginal = $group['grand_total_original'];
 
-                if ($paidAmountBase > 0.0) {
-                    $receiptNumber = PaymentService::generateNextReceiptNumber($now);
-                    $paymentNote = isset($data['note']) && trim((string) $data['note']) !== ''
-                        ? trim((string) $data['note'])
-                        : "تحصيل فوري على الفاتورة #{$invoice->invoice_number}";
+                    $subtotalBase = round($subtotalOriginal * $invoiceRateToBase, 2);
+                    $discountTotalBase = round($discountTotalOriginal * $invoiceRateToBase, 2);
+                    $grandTotalBase = round($grandTotalOriginal * $invoiceRateToBase, 2);
 
-                    $payment = Payment::query()->create([
-                        'client_uuid' => $paymentClientUuid,
-                        'receipt_number' => $receiptNumber,
+                    // Resolve payment configuration for this currency group
+                    $groupPaymentSpec = $normalizedPaymentsMap[$invoiceCurrency] ?? null;
+                    if ($groupPaymentSpec !== null) {
+                        $rawPaidAmount = $groupPaymentSpec['paid_amount'];
+                        $paidCurrencyCode = $groupPaymentSpec['paid_currency_code'];
+                        $groupClientRate = $groupPaymentSpec['client_exchange_rate'];
+                        $groupPaymentUuid = $groupPaymentSpec['payment_client_uuid'];
+                        $groupFullSettlement = $groupPaymentSpec['is_full_settlement'];
+                    } elseif (! $isSplit) {
+                        $rawPaidAmount = $flatPaidAmount;
+                        $paidCurrencyCode = $flatCurrencyCode ?? $invoiceCurrency;
+                        $groupClientRate = $flatClientRate;
+                        $groupPaymentUuid = ! empty($data['payment_client_uuid'])
+                            ? strtolower(trim((string) $data['payment_client_uuid']))
+                            : $this->derivePaymentUuid($clientUuid);
+                        $groupFullSettlement = $flatIsFullSettlement;
+                    } else {
+                        $rawPaidAmount = 0.0;
+                        $paidCurrencyCode = $invoiceCurrency;
+                        $groupClientRate = null;
+                        $groupPaymentUuid = null;
+                        $groupFullSettlement = false;
+                    }
+
+                    $invoiceClientUuid = $isSplit
+                        ? $this->deriveSplitInvoiceUuid($clientUuid, $invoiceCurrency)
+                        : $clientUuid;
+
+                    if ($groupPaymentUuid === null) {
+                        $groupPaymentUuid = $this->derivePaymentUuid($invoiceClientUuid);
+                    }
+
+                    $paidAmountActual = round((float) $rawPaidAmount, 2);
+                    $paidAmountBaseYer = 0.0;
+                    $paidAmountAccount = 0.0;
+                    $paidCurrencyRateToBase = round($this->exchangeService->getBaseRate($paidCurrencyCode), 4);
+
+                    if ($paidAmountActual > 0.0) {
+                        $paidAmountBaseYer = round($paidAmountActual * $paidCurrencyRateToBase, 2);
+
+                        if ($groupFullSettlement && $paidCurrencyCode === 'YER' && $invoiceCurrency !== 'YER') {
+                            $exactYerNeeded = round($grandTotalOriginal * $this->exchangeService->getRate($invoiceCurrency, 'YER'), 2);
+                            $roundedYerNeeded = $this->exchangeService->roundYerCashHalfDown($exactYerNeeded);
+                            if (abs($paidAmountActual - $roundedYerNeeded) > 0.01) {
+                                throw DomainValidationException::withMessage(
+                                    'paid_amount',
+                                    'المبلغ المدفوع باليمني لا يطابق قيمة التسوية الكاملة بعد التدوير.'
+                                );
+                            }
+                            $paidAmountAccount = $grandTotalOriginal;
+                        } else {
+                            $paidAmountAccount = $paidCurrencyCode === $invoiceCurrency
+                                ? $paidAmountActual
+                                : $this->exchangeService->convert($paidAmountActual, $paidCurrencyCode, $invoiceCurrency);
+
+                            if (($paidAmountAccount - $grandTotalOriginal) > 0.009) {
+                                throw DomainValidationException::withMessage(
+                                    'paid_amount',
+                                    'المبلغ المدفوع يتجاوز إجمالي الفاتورة. لتسجيل مبلغ إضافي يرجى إصدار سند قبض مستقل.'
+                                );
+                            }
+
+                            if (abs($grandTotalOriginal - $paidAmountAccount) < 0.01) {
+                                $paidAmountAccount = $grandTotalOriginal;
+                            }
+                        }
+                    }
+
+                    $remainingOriginal = round(max(0.0, $grandTotalOriginal - $paidAmountAccount), 2);
+                    if ($remainingOriginal < 0.01) {
+                        $remainingOriginal = 0.0;
+                        $paidAmountAccount = $grandTotalOriginal;
+                    }
+
+                    $remainingCreditBase = $remainingOriginal <= 0.0
+                        ? 0.0
+                        : round($remainingOriginal * $invoiceRateToBase, 2);
+
+                    $paymentType = $paidAmountAccount <= 0.0
+                        ? 'credit'
+                        : ($remainingOriginal < 0.01 ? 'cash' : 'partial');
+
+                    $invoiceNumber = self::generateNextInvoiceNumber($now);
+
+                    $invoice = Invoice::query()->create([
+                        'client_uuid' => $invoiceClientUuid,
+                        'checkout_group_uuid' => $checkoutGroupUuid,
+                        'invoice_number' => $invoiceNumber,
                         'distributor_id' => $distributor->id,
                         'customer_id' => $customer->id,
+                        'customer_account_id' => $account->id,
                         'settlement_cycle_id' => $cycle->id,
-                        'invoice_id' => $invoice->id,
-                        'currency_code' => $currency->code,
-                        'exchange_rate' => number_format($serverRate, 4, '.', ''),
-                        'amount_original' => number_format($paidAmountOriginal, 2, '.', ''),
-                        'amount_base' => number_format($paidAmountBase, 2, '.', ''),
-                        'note' => $paymentNote,
+                        'payment_type' => $paymentType,
+                        'currency_code' => $invoiceCurrency,
+                        'exchange_rate' => number_format($invoiceRateToBase, 4, '.', ''),
+                        'subtotal_base' => number_format($subtotalBase, 2, '.', ''),
+                        'discount_total_base' => number_format($discountTotalBase, 2, '.', ''),
+                        'grand_total_original' => number_format($grandTotalOriginal, 2, '.', ''),
+                        'grand_total_base' => number_format($grandTotalBase, 2, '.', ''),
+                        'paid_amount_original' => number_format($paidAmountAccount, 2, '.', ''),
+                        'paid_amount_base' => number_format($paidAmountBaseYer, 2, '.', ''),
+                        'remaining_credit_base' => number_format($remainingCreditBase, 2, '.', ''),
                         'print_count' => 0,
+                        'reprint_count' => 0,
+                        'gps_lat' => isset($data['gps_lat']) && $data['gps_lat'] !== '' ? $data['gps_lat'] : null,
+                        'gps_lng' => isset($data['gps_lng']) && $data['gps_lng'] !== '' ? $data['gps_lng'] : null,
                         'device_created_at' => $deviceCreatedAt,
                         'synced_at' => $now,
                     ]);
 
+                    foreach ($group['lines'] as $line) {
+                        /** @var Product $product */
+                        $product = $line['product'];
+                        /** @var VanStock $vanStock */
+                        $vanStock = $line['van_stock'];
+                        /** @var ClearanceDiscount|null $clearanceDiscount */
+                        $clearanceDiscount = $line['clearance_discount'];
+                        $distributorClearance = $line['distributor_clearance'];
+
+                        $primaryUnitSnapshot = $line['cartons_qty'] > 0
+                            ? $line['effective_carton_price']
+                            : $line['small_unit_price'];
+
+                        InvoiceItem::query()->create([
+                            'invoice_id' => $invoice->id,
+                            'product_id' => $product->id,
+                            'unit_type' => $line['unit_type'],
+                            'quantity' => $line['cartons_qty'] + $line['small_units_qty'],
+                            'cartons_qty' => $line['cartons_qty'],
+                            'small_units_qty' => $line['small_units_qty'],
+                            'base_units_deducted' => $line['base_units_qty'],
+                            'unit_price_snapshot' => number_format($primaryUnitSnapshot, 2, '.', ''),
+                            'carton_price_snapshot' => number_format($line['effective_carton_price'], 2, '.', ''),
+                            'small_unit_price_snapshot' => number_format($line['small_unit_price'], 2, '.', ''),
+                            'is_clearance' => $line['is_clearance'],
+                            'clearance_discount_id' => $clearanceDiscount?->id,
+                            'distributor_clearance_id' => $distributorClearance?->id,
+                            'discount_amount_base' => number_format($line['line_discount_original'], 2, '.', ''),
+                            'line_total_base' => number_format($line['line_total_original'], 2, '.', ''),
+                        ]);
+
+                        $newVanBalance = (int) $vanStock->quantity_base_units - $line['base_units_qty'];
+                        $vanStock->update([
+                            'quantity_base_units' => $newVanBalance,
+                            'updated_at' => $now,
+                        ]);
+
+                        StockMovement::query()->create([
+                            'distributor_id' => $distributor->id,
+                            'product_id' => $product->id,
+                            'settlement_cycle_id' => $cycle->id,
+                            'movement_type' => 'sale_out',
+                            'reference_type' => 'invoice',
+                            'reference_id' => $invoice->id,
+                            'quantity_change' => -$line['base_units_qty'],
+                            'balance_after' => $newVanBalance,
+                            'device_created_at' => $deviceCreatedAt,
+                            'created_at' => $now,
+                        ]);
+
+                        if ($distributorClearance !== null) {
+                            $nextUsedCartons = (int) $distributorClearance->used_cartons + (int) $line['cartons_qty'];
+                            $updateAttrs = ['used_cartons' => $nextUsedCartons];
+                            if ($nextUsedCartons >= (int) $distributorClearance->max_cartons) {
+                                $updateAttrs['is_active'] = false;
+                                $updateAttrs['deactivated_at'] = $now;
+                            }
+                            $distributorClearance->update($updateAttrs);
+                        } elseif ($clearanceDiscount !== null) {
+                            $consumedClearanceUnits = $line['cartons_qty'] * $line['units_per_carton'];
+                            $clearanceDiscount->update([
+                                'used_base_units' => (int) $clearanceDiscount->used_base_units + $consumedClearanceUnits,
+                            ]);
+                        }
+                    }
+
+                    // Audit Exchange Rate Variance if client sent a stale/different exchange rate
+                    $authoritativeAuditedRate = $paidAmountActual > 0.0
+                        ? ($paidCurrencyCode === $invoiceCurrency
+                            ? $invoiceRateToBase
+                            : $this->exchangeService->resolveStoredExchangeRate($paidCurrencyCode, $invoiceCurrency))
+                        : $invoiceRateToBase;
+
+                    if ($groupClientRate !== null && abs($groupClientRate - $authoritativeAuditedRate) >= 0.0001) {
+                        AuditLog::query()->create([
+                            'user_id' => $distributor->id,
+                            'action' => 'exchange_rate_mismatch',
+                            'entity_type' => 'Invoice',
+                            'entity_id' => $invoice->id,
+                            'old_values' => [
+                                'currency_code' => $paidCurrencyCode,
+                                'client_exchange_rate' => number_format($groupClientRate, 4, '.', ''),
+                            ],
+                            'new_values' => [
+                                'currency_code' => $paidCurrencyCode,
+                                'server_exchange_rate' => number_format($authoritativeAuditedRate, 4, '.', ''),
+                                'invoice_number' => $invoice->invoice_number,
+                                'paid_amount_original' => number_format($paidAmountActual, 2, '.', ''),
+                                'paid_amount_base' => number_format($paidAmountBaseYer, 2, '.', ''),
+                            ],
+                            'is_red_flag' => true,
+                            'device_created_at' => $deviceCreatedAt,
+                            'created_at' => $now,
+                        ]);
+                    }
+
+                    // Customer Account Ledger Debit (in the account's exact currency!)
+                    $accountBalance = round((float) $account->current_balance + $grandTotalOriginal, 2);
+
+                    CustomerLedgerEntry::query()->create([
+                        'customer_id' => $customer->id,
+                        'customer_account_id' => $account->id,
+                        'distributor_id' => $distributor->id,
+                        'settlement_cycle_id' => $cycle->id,
+                        'entry_type' => 'invoice',
+                        'reference_id' => $invoice->id,
+                        'currency_code' => $invoiceCurrency,
+                        'exchange_rate' => '1.0000',
+                        'amount_original' => number_format($grandTotalOriginal, 2, '.', ''),
+                        'debit' => number_format($grandTotalOriginal, 2, '.', ''),
+                        'credit' => '0.00',
+                        'balance_after' => number_format($accountBalance, 2, '.', ''),
+                        'note' => "فاتورة بيع #{$invoice->invoice_number}",
+                        'device_created_at' => $deviceCreatedAt,
+                        'created_at' => $now,
+                    ]);
+
+                    if ($paidAmountActual > 0.0) {
+                        $receiptNumber = PaymentService::generateNextReceiptNumber($now);
+                        $paymentNote = isset($data['note']) && trim((string) $data['note']) !== ''
+                            ? trim((string) $data['note'])
+                            : "تحصيل فوري على الفاتورة #{$invoice->invoice_number}";
+
+                        $storedPaymentRate = $this->exchangeService->resolveStoredExchangeRate($paidCurrencyCode, $invoiceCurrency);
+
+                        $payment = Payment::query()->create([
+                            'client_uuid' => $groupPaymentUuid,
+                            'receipt_number' => $receiptNumber,
+                            'distributor_id' => $distributor->id,
+                            'customer_id' => $customer->id,
+                            'customer_account_id' => $account->id,
+                            'settlement_cycle_id' => $cycle->id,
+                            'invoice_id' => $invoice->id,
+                            'currency_code' => $paidCurrencyCode,
+                            'paid_currency_code' => $paidCurrencyCode,
+                            'paid_amount' => number_format($paidAmountActual, 2, '.', ''),
+                            'exchange_rate' => number_format($storedPaymentRate, 4, '.', ''),
+                            'amount_original' => number_format($paidAmountActual, 2, '.', ''),
+                            'amount_base' => number_format($paidAmountBaseYer, 2, '.', ''),
+                            'account_amount' => number_format($paidAmountAccount, 2, '.', ''),
+                            'note' => $paymentNote,
+                            'print_count' => 0,
+                            'device_created_at' => $deviceCreatedAt,
+                            'synced_at' => $now,
+                        ]);
+
+                        $totalExpectedCashIncrementYer = round($totalExpectedCashIncrementYer + $paidAmountBaseYer, 2);
+                        $cycleCashBoxDeltas[$paidCurrencyCode] = round(($cycleCashBoxDeltas[$paidCurrencyCode] ?? 0.0) + $paidAmountActual, 2);
+
+                        $accountBalance = round($accountBalance - $paidAmountAccount, 2);
+
+                        CustomerLedgerEntry::query()->create([
+                            'customer_id' => $customer->id,
+                            'customer_account_id' => $account->id,
+                            'distributor_id' => $distributor->id,
+                            'settlement_cycle_id' => $cycle->id,
+                            'entry_type' => 'payment',
+                            'reference_id' => $payment->id,
+                            'currency_code' => $invoiceCurrency,
+                            'exchange_rate' => number_format($storedPaymentRate, 4, '.', ''),
+                            'amount_original' => number_format($paidAmountActual, 2, '.', ''),
+                            'debit' => '0.00',
+                            'credit' => number_format($paidAmountAccount, 2, '.', ''),
+                            'balance_after' => number_format($accountBalance, 2, '.', ''),
+                            'note' => "سند قبض #{$payment->receipt_number} (فاتورة #{$invoice->invoice_number})",
+                            'device_created_at' => $deviceCreatedAt,
+                            'created_at' => $now,
+                        ]);
+                    }
+
+                    $account->update([
+                        'current_balance' => number_format($accountBalance, 2, '.', ''),
+                    ]);
+
+                    $invoicesCreated[] = $invoice;
+                }
+
+                // Update SettlementCycle expected_cash & physical CycleCashBoxes
+                if ($totalExpectedCashIncrementYer > 0.0) {
                     $cycle->update([
                         'expected_cash' => number_format(
-                            round((float) $cycle->expected_cash + $paidAmountBase, 2),
+                            round((float) $cycle->expected_cash + $totalExpectedCashIncrementYer, 2),
                             2,
                             '.',
                             ''
                         ),
                     ]);
-
-                    $runningBalance = round($runningBalance - $paidAmountBase, 2);
-
-                    CustomerLedgerEntry::query()->create([
-                        'customer_id' => $customer->id,
-                        'distributor_id' => $distributor->id,
-                        'settlement_cycle_id' => $cycle->id,
-                        'entry_type' => 'payment',
-                        'reference_id' => $payment->id,
-                        'currency_code' => $currency->code,
-                        'exchange_rate' => number_format($serverRate, 4, '.', ''),
-                        'amount_original' => number_format($paidAmountOriginal, 2, '.', ''),
-                        'debit' => '0.00',
-                        'credit' => number_format($paidAmountBase, 2, '.', ''),
-                        'balance_after' => number_format($runningBalance, 2, '.', ''),
-                        'note' => "سند قبض #{$payment->receipt_number} (فاتورة #{$invoice->invoice_number})",
-                        'device_created_at' => $deviceCreatedAt,
-                        'created_at' => $now,
-                    ]);
                 }
 
+                foreach ($cycleCashBoxDeltas as $boxCurrency => $deltaAmount) {
+                    $box = CycleCashBox::query()
+                        ->where('settlement_cycle_id', $cycle->id)
+                        ->where('currency_code', $boxCurrency)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($box === null) {
+                        CycleCashBox::query()->create([
+                            'settlement_cycle_id' => $cycle->id,
+                            'currency_code' => $boxCurrency,
+                            'expected_amount' => number_format($deltaAmount, 2, '.', ''),
+                            'delivered_amount' => '0.00',
+                        ]);
+                    } else {
+                        $box->update([
+                            'expected_amount' => number_format(
+                                round((float) $box->expected_amount + $deltaAmount, 2),
+                                2,
+                                '.',
+                                ''
+                            ),
+                        ]);
+                    }
+                }
+
+                $this->exchangeService->syncCustomerTotalBaseBalance($customer);
                 $customer->update([
-                    'current_balance' => number_format($runningBalance, 2, '.', ''),
+                    'current_balance' => $customer->current_balance,
                     'last_transaction_at' => $now,
                 ]);
 
-                return $invoice;
+                return $invoicesCreated;
             });
         } catch (UniqueConstraintViolationException $e) {
-            $concurrentExisting = Invoice::query()
-                ->where('client_uuid', $clientUuid)
-                ->where('distributor_id', $distributor->id)
-                ->with($this->defaultInvoiceRelations())
-                ->first();
-
-            if ($concurrentExisting !== null) {
-                return [
-                    'invoice' => $concurrentExisting,
-                    'created' => false,
-                ];
+            $concurrentHit = $this->findExistingCheckout($distributor, $clientUuid);
+            if ($concurrentHit !== null) {
+                return $concurrentHit;
             }
 
             throw $e;
         }
 
-        $invoice->load($this->defaultInvoiceRelations());
+        foreach ($createdInvoices as $createdInvoice) {
+            $createdInvoice->load($this->defaultInvoiceRelations());
+        }
 
         return [
-            'invoice' => $invoice,
+            'invoice' => $createdInvoices[0],
+            'invoices' => $createdInvoices,
+            'is_split' => count($createdInvoices) > 1,
+            'checkout_group_uuid' => count($createdInvoices) > 1 ? $clientUuid : null,
             'created' => true,
         ];
+    }
+
+    /**
+     * Find previously synced single or split checkout invoices matching caller client_uuid.
+     *
+     * @return array{
+     *     invoice: Invoice,
+     *     invoices: list<Invoice>,
+     *     is_split: bool,
+     *     checkout_group_uuid: ?string,
+     *     created: bool
+     * }|null
+     */
+    private function findExistingCheckout(User $distributor, string $clientUuid): ?array
+    {
+        $existing = Invoice::query()
+            ->where('client_uuid', $clientUuid)
+            ->with($this->defaultInvoiceRelations())
+            ->first();
+
+        if ($existing !== null) {
+            if ((int) $existing->distributor_id !== (int) $distributor->id) {
+                throw DomainValidationException::withMessage(
+                    'client_uuid',
+                    'المعرف المحلي للفاتورة (client_uuid) مستخدم مسبقاً.'
+                );
+            }
+
+            if ($existing->checkout_group_uuid !== null) {
+                $siblings = Invoice::query()
+                    ->where('checkout_group_uuid', $existing->checkout_group_uuid)
+                    ->where('distributor_id', $distributor->id)
+                    ->with($this->defaultInvoiceRelations())
+                    ->orderBy('id')
+                    ->get();
+
+                if ($siblings->isNotEmpty()) {
+                    $all = $siblings->values()->all();
+
+                    return [
+                        'invoice' => $all[0],
+                        'invoices' => $all,
+                        'is_split' => count($all) > 1,
+                        'checkout_group_uuid' => $existing->checkout_group_uuid,
+                        'created' => false,
+                    ];
+                }
+            }
+
+            return [
+                'invoice' => $existing,
+                'invoices' => [$existing],
+                'is_split' => false,
+                'checkout_group_uuid' => null,
+                'created' => false,
+            ];
+        }
+
+        $groupInvoices = Invoice::query()
+            ->where('checkout_group_uuid', $clientUuid)
+            ->with($this->defaultInvoiceRelations())
+            ->orderBy('id')
+            ->get();
+
+        if ($groupInvoices->isNotEmpty()) {
+            $first = $groupInvoices->first();
+            if ((int) $first->distributor_id !== (int) $distributor->id) {
+                throw DomainValidationException::withMessage(
+                    'client_uuid',
+                    'المعرف المحلي للفاتورة (client_uuid) مستخدم مسبقاً.'
+                );
+            }
+
+            $all = $groupInvoices->values()->all();
+
+            return [
+                'invoice' => $all[0],
+                'invoices' => $all,
+                'is_split' => count($all) > 1,
+                'checkout_group_uuid' => $clientUuid,
+                'created' => false,
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * Derive a deterministic RFC-4122 UUID for a split currency invoice in a multi-currency checkout batch.
+     */
+    private function deriveSplitInvoiceUuid(string $groupClientUuid, string $currencyCode): string
+    {
+        $hash = hash('sha256', 'jawas-split-invoice:'.strtolower(trim($groupClientUuid)).':'.strtoupper(trim($currencyCode)));
+        $bytes = hex2bin(substr($hash, 0, 32));
+        $bytes[6] = chr((ord($bytes[6]) & 0x0F) | 0x50);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3F) | 0x80);
+        $hex = bin2hex($bytes);
+
+        return sprintf(
+            '%s-%s-%s-%s-%s',
+            substr($hex, 0, 8),
+            substr($hex, 8, 4),
+            substr($hex, 12, 4),
+            substr($hex, 16, 4),
+            substr($hex, 20, 12)
+        );
     }
 
     /**
@@ -795,8 +1113,10 @@ class InvoiceService
     {
         return [
             'customer:id,client_uuid,name,phone,region_id,address,current_balance',
-            'items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,small_unit_price,carton_price',
-            'payments',
+            'customerAccount:id,customer_id,currency_code,opening_balance,current_balance,is_active',
+            'items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,small_unit_price,carton_price,currency_code',
+            'payments.customerAccount:id,customer_id,currency_code,current_balance',
+            'payments.currency:code,name_ar,symbol,is_base,exchange_rate',
         ];
     }
 

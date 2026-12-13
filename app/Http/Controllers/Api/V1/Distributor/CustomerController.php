@@ -95,13 +95,15 @@ class CustomerController extends Controller
         }
 
         $validator = Validator::make(
-            $request->only(['from_date', 'to_date', 'type', 'per_page', 'page']),
+            $request->only(['from_date', 'to_date', 'type', 'per_page', 'page', 'customer_account_id', 'currency_code']),
             [
                 'from_date' => ['nullable', 'date'],
                 'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
                 'type' => ['nullable', 'string', 'in:invoice,payment,adjustment,debit,credit'],
                 'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
                 'page' => ['nullable', 'integer', 'min:1'],
+                'customer_account_id' => ['nullable', 'integer', 'exists:customer_accounts,id'],
+                'currency_code' => ['nullable', 'string', 'size:3', 'exists:currencies,code'],
             ],
             [
                 'from_date.date' => 'تاريخ البداية غير صالح.',
@@ -109,6 +111,9 @@ class CustomerController extends Controller
                 'to_date.after_or_equal' => 'تاريخ النهاية يجب أن يكون مساوياً أو لاحقاً لتاريخ البداية.',
                 'type.in' => 'نوع الحركة المحدد غير صالح.',
                 'per_page.integer' => 'عدد السجلات لكل صفحة يجب أن يكون رقماً صحيحاً.',
+                'customer_account_id.exists' => 'حساب البقالة المحدد غير موجود.',
+                'currency_code.size' => 'رمز العملة يجب أن يتكون من 3 أحرف.',
+                'currency_code.exists' => 'العملة المختارة غير صالحة.',
             ]
         );
 

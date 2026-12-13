@@ -38,6 +38,16 @@ class StoreAdminCustomerRequest extends FormRequest
             $merged['address'] = $trimmed !== '' ? $trimmed : null;
         }
 
+        if ($this->has('currency_code') && is_string($this->input('currency_code'))) {
+            $trimmed = strtoupper(trim($this->input('currency_code')));
+            $merged['currency_code'] = $trimmed !== '' ? $trimmed : null;
+        }
+
+        if ($this->has('opening_balance_currency') && is_string($this->input('opening_balance_currency'))) {
+            $trimmed = strtoupper(trim($this->input('opening_balance_currency')));
+            $merged['opening_balance_currency'] = $trimmed !== '' ? $trimmed : null;
+        }
+
         if ($merged !== []) {
             $this->merge($merged);
         }
@@ -55,6 +65,8 @@ class StoreAdminCustomerRequest extends FormRequest
             'region_id' => ['required', 'integer', 'exists:regions,id'],
             'address' => ['nullable', 'string', 'max:255'],
             'opening_balance' => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
+            'opening_balance_currency' => ['nullable', 'string', 'size:3', 'exists:currencies,code'],
+            'currency_code' => ['nullable', 'string', 'size:3', 'exists:currencies,code'],
             'is_active' => ['nullable', 'boolean'],
             'device_created_at' => ['nullable', 'date'],
         ];

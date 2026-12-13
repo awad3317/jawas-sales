@@ -59,6 +59,25 @@ class InvoiceController extends Controller
         }
 
         $statusCode = $result['created'] ? 201 : 200;
+        $isSplit = (bool) ($result['is_split'] ?? false);
+
+        if ($isSplit) {
+            $message = $result['created']
+                ? 'تم تقسيم وإصدار الفواتير حسب عملة الأصناف بنجاح.'
+                : 'الفواتير المقسّمة مسجلة مسبقاً.';
+
+            return ApiResponseClass::sendResponse(
+                [
+                    'is_split' => true,
+                    'checkout_group_uuid' => $result['checkout_group_uuid'],
+                    'invoices_count' => count($result['invoices']),
+                    'invoices' => InvoiceResource::collection($result['invoices'])->resolve(),
+                ],
+                $message,
+                $statusCode
+            );
+        }
+
         $message = $result['created']
             ? 'تم إصدار الفاتورة بنجاح.'
             : 'الفاتورة مسجلة مسبقاً.';

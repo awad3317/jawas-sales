@@ -25,6 +25,10 @@ class CustomerService
     {
         $query = Customer::query()
             ->forDistributorRoute($distributor)
+            ->with([
+                'region:id,name',
+                'accounts' => fn ($q) => $q->orderBy('id'),
+            ])
             ->select([
                 'id',
                 'client_uuid',
@@ -97,6 +101,8 @@ class CustomerService
                     throw new AccessDeniedHttpException('لا تملك صلاحية الوصول أو التعامل مع بقالة خارج مناطق خط سيرك.');
                 }
 
+                $existing->loadMissing(['region:id,name', 'accounts' => fn ($q) => $q->orderBy('id')]);
+
                 return [
                     'customer' => $existing,
                     'created' => false,
@@ -146,7 +152,7 @@ class CustomerService
             }
 
             return [
-                'customer' => $customer->fresh() ?? $customer,
+                'customer' => ($customer->fresh(['region:id,name', 'accounts' => fn ($q) => $q->orderBy('id')]) ?? $customer),
                 'created' => true,
             ];
         });
@@ -283,7 +289,7 @@ class CustomerService
             }
 
             if ($changes === []) {
-                return $lockedCustomer->load('region');
+                return $lockedCustomer->load(['region', 'accounts' => fn ($q) => $q->orderBy('id')]);
             }
 
             $lockedCustomer->update([
@@ -321,7 +327,7 @@ class CustomerService
                 'created_at' => $now,
             ]);
 
-            return $lockedCustomer->fresh(['region']);
+            return $lockedCustomer->fresh(['region', 'accounts' => fn ($q) => $q->orderBy('id')]);
         });
     }
 

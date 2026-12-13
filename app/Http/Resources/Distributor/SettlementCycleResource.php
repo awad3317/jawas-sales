@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Distributor;
 
+use App\Models\CycleCashBox;
 use App\Models\SettlementCycle;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -26,6 +27,12 @@ class SettlementCycleResource extends JsonResource
             'received_cash' => $this->received_cash,
             'cash_variance' => $this->cash_variance,
             'notes' => $this->notes,
+            'cash_boxes' => $this->whenLoaded('cashBoxes', fn (): array => $this->cashBoxes->map(static fn (CycleCashBox $box): array => [
+                'id' => (int) $box->id,
+                'currency_code' => (string) $box->currency_code,
+                'expected_amount' => number_format((float) $box->expected_amount, 2, '.', ''),
+                'delivered_amount' => number_format((float) $box->delivered_amount, 2, '.', ''),
+            ])->values()->all()),
         ];
     }
 }

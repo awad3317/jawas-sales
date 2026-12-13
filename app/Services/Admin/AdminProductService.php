@@ -7,6 +7,7 @@ use App\Models\AdminSyncLog;
 use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\ClearanceDiscount;
+use App\Models\Currency;
 use App\Models\DistributorProductClearance;
 use App\Models\Product;
 use App\Models\SettlementCycle;
@@ -103,6 +104,18 @@ class AdminProductService
                 throw DomainValidationException::withMessage('small_unit_price', 'سعر الوحدة الصغرى يجب أن يكون أكبر من صفر.');
             }
 
+            $currencyCode = isset($data['currency_code']) && trim((string) $data['currency_code']) !== ''
+                ? strtoupper(trim((string) $data['currency_code']))
+                : 'SAR';
+
+            $currencyRow = Currency::query()
+                ->where('code', $currencyCode)
+                ->where('is_active', true)
+                ->first();
+            if ($currencyRow === null) {
+                throw DomainValidationException::withMessage('currency_code', 'العملة المختارة غير مفعّلة أو غير موجودة.');
+            }
+
             $hasClearance = filter_var($data['has_clearance'] ?? false, FILTER_VALIDATE_BOOLEAN);
             $clearancePrice = isset($data['clearance_carton_price']) ? round((float) $data['clearance_carton_price'], 2) : null;
             if ($hasClearance) {
@@ -139,6 +152,7 @@ class AdminProductService
                 'is_carton_only' => $effectiveCartonOnly,
                 'carton_price' => number_format($cartonPrice, 2, '.', ''),
                 'small_unit_price' => number_format($smallUnitPrice, 2, '.', ''),
+                'currency_code' => $currencyCode,
                 'is_active' => $isActive,
             ]);
 
@@ -163,8 +177,9 @@ class AdminProductService
                     'is_carton_only' => $effectiveCartonOnly,
                     'carton_price' => $cartonPrice,
                     'small_unit_price' => $smallUnitPrice,
+                    'currency_code' => $currencyCode,
                     'is_active' => $isActive,
-                    'summary' => "إضافة منتج جديد: {$product->name} ({$majorUnitName}: {$cartonPrice} ر.ي)",
+                    'summary' => "إضافة منتج جديد: {$product->name} ({$majorUnitName}: {$cartonPrice} {$currencyCode})",
                 ],
                 'is_red_flag' => false,
                 'device_created_at' => $deviceCreatedAt,
@@ -207,6 +222,7 @@ class AdminProductService
                 'is_carton_only' => $locked->isCartonOnly(),
                 'carton_price' => (float) $locked->carton_price,
                 'small_unit_price' => (float) $locked->small_unit_price,
+                'currency_code' => strtoupper(trim((string) ($locked->currency_code ?: 'SAR'))),
                 'is_active' => (bool) $locked->is_active,
             ];
 
@@ -239,6 +255,26 @@ class AdminProductService
                 throw DomainValidationException::withMessage(
                     'units_per_carton',
                     'لا يمكن تعديل معامل التحويل (عدد الوحدات في الكرتون) لوجود مخزون نشط أو حركات سابقة.'
+                );
+            }
+
+            $currentCurrencyCode = strtoupper(trim((string) ($locked->currency_code ?: 'SAR')));
+            $requestedCurrencyCode = isset($data['currency_code']) && trim((string) $data['currency_code']) !== ''
+                ? strtoupper(trim((string) $data['currency_code']))
+                : $currentCurrencyCode;
+
+            $currencyRow = Currency::query()
+                ->where('code', $requestedCurrencyCode)
+                ->where('is_active', true)
+                ->first();
+            if ($currencyRow === null) {
+                throw DomainValidationException::withMessage('currency_code', 'العملة المختارة غير مفعّلة أو غير موجودة.');
+            }
+
+            if ($hasHistory && $requestedCurrencyCode !== $currentCurrencyCode) {
+                throw DomainValidationException::withMessage(
+                    'currency_code',
+                    'لا يمكن تعديل عملة الصنف لوجود مخزون نشط أو حركات سابقة.'
                 );
             }
 
@@ -327,6 +363,7 @@ class AdminProductService
                 'is_carton_only' => $effectiveCartonOnly,
                 'carton_price' => number_format($cartonPrice, 2, '.', ''),
                 'small_unit_price' => number_format($smallUnitPrice, 2, '.', ''),
+                'currency_code' => $requestedCurrencyCode,
                 'is_active' => array_key_exists('is_active', $data)
                     ? (bool) $data['is_active']
                     : (bool) $locked->is_active,
@@ -352,8 +389,9 @@ class AdminProductService
                     'is_carton_only' => (bool) $locked->is_carton_only,
                     'carton_price' => (float) $locked->carton_price,
                     'small_unit_price' => (float) $locked->small_unit_price,
+                    'currency_code' => $requestedCurrencyCode,
                     'is_active' => (bool) $locked->is_active,
-                    'summary' => "تعديل أسعار المنتج: {$locked->name} (كرتون: {$cartonPrice} ر.ي | حبة: {$smallUnitPrice} ر.ي)",
+                    'summary' => "تعديل أسعار المنتج: {$locked->name} (كرتون: {$cartonPrice} {$requestedCurrencyCode} | حبة: {$smallUnitPrice} {$requestedCurrencyCode})",
                 ],
                 'is_red_flag' => false,
                 'device_created_at' => $deviceCreatedAt,

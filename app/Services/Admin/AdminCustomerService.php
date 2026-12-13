@@ -9,11 +9,13 @@ use App\Models\AdminSyncLog;
 use App\Models\AuditLog;
 use App\Models\Currency;
 use App\Models\Customer;
+use App\Models\CustomerAccount;
 use App\Models\CustomerLedgerEntry;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Region;
 use App\Models\User;
+use App\Services\CurrencyExchangeService;
 use App\Services\StatementService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
@@ -25,7 +27,10 @@ class AdminCustomerService
     public function __construct(
         public StatementService $statementService,
         public AdminTransactionService $transactionService,
-    ) {}
+        public ?CurrencyExchangeService $exchangeService = null,
+    ) {
+        $this->exchangeService ??= app(CurrencyExchangeService::class);
+    }
 
     /**
      * List all customers across regions with optional search, region, balance_status, and active filters.
@@ -36,7 +41,10 @@ class AdminCustomerService
     public function listCustomers(array $filters = []): Collection
     {
         $query = Customer::query()
-            ->with('region:id,name')
+            ->with([
+                'region:id,name',
+                'accounts' => fn ($q) => $q->orderBy('id'),
+            ])
             ->withCount(['invoices', 'payments']);
 
         if (isset($filters['region_id']) && is_numeric($filters['region_id']) && (int) $filters['region_id'] > 0) {
@@ -161,6 +169,13 @@ class AdminCustomerService
                 throw DomainValidationException::withMessage('opening_balance', 'الرصيد الافتتاحي لا يمكن أن يكون سالباً.');
             }
 
+            $openingCurrencyCode = strtoupper(trim((string) ($data['opening_balance_currency'] ?? $data['currency_code'] ?? 'YER')));
+            if ($openingCurrencyCode === '') {
+                $openingCurrencyCode = 'YER';
+            }
+            $openingBaseRate = $this->exchangeService->getBaseRate($openingCurrencyCode);
+            $openingBalanceYer = round($openingBalance * $openingBaseRate, 2);
+
             $now = now('Asia/Aden');
             $deviceCreatedAt = $this->parseTimestamp($data['device_created_at'] ?? null);
             $isActive = array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true;
@@ -177,16 +192,49 @@ class AdminCustomerService
                 'address' => $cleanAddress,
                 'created_by' => $admin->id,
                 'credit_limit' => '0.00',
-                'current_balance' => number_format($openingBalance, 2, '.', ''),
+                'current_balance' => number_format($openingBalanceYer, 2, '.', ''),
                 'last_transaction_at' => $openingBalance > 0.009 ? $deviceCreatedAt : null,
                 'is_active' => $isActive,
                 'device_created_at' => $deviceCreatedAt,
                 'synced_at' => $now,
             ]);
 
+            $sarAccount = $customer->accountFor('SAR') ?? $customer->openCurrencyAccount('SAR', 0.0);
+            $yerAccount = $customer->accountFor('YER') ?? $customer->openCurrencyAccount('YER', 0.0);
+
+            // Reset default SAR account so opening balance lands strictly in the requested currency account
+            $sarAccount->update(['opening_balance' => '0.00', 'current_balance' => '0.00']);
+            $yerAccount->update(['opening_balance' => '0.00', 'current_balance' => '0.00']);
+
+            $targetOpeningAccount = $customer->openCurrencyAccount($openingCurrencyCode, 0.0);
             if ($openingBalance > 0.009) {
-                StatementService::reconcileCustomerOpeningBalance($customer, $admin->id);
+                $formattedOpening = number_format($openingBalance, 2, '.', '');
+                $targetOpeningAccount->update([
+                    'opening_balance' => $formattedOpening,
+                    'current_balance' => $formattedOpening,
+                ]);
+
+                CustomerLedgerEntry::query()->create([
+                    'customer_id' => $customer->id,
+                    'customer_account_id' => $targetOpeningAccount->id,
+                    'distributor_id' => null,
+                    'settlement_cycle_id' => null,
+                    'entry_type' => 'opening_balance',
+                    'reference_id' => null,
+                    'currency_code' => $openingCurrencyCode,
+                    'exchange_rate' => '1.0000',
+                    'amount_original' => $formattedOpening,
+                    'debit' => $formattedOpening,
+                    'credit' => '0.00',
+                    'balance_after' => $formattedOpening,
+                    'note' => "رصيد افتتاحي ({$openingCurrencyCode})",
+                    'device_created_at' => $deviceCreatedAt,
+                    'created_at' => $customer->created_at ?? $now,
+                ]);
             }
+
+            $this->exchangeService->syncCustomerTotalBaseBalance($customer);
+            $customer->save();
 
             AuditLog::query()->create([
                 'user_id' => $admin->id,
@@ -359,9 +407,47 @@ class AdminCustomerService
     {
         StatementService::reconcileCustomerOpeningBalance($customer);
         $customer->refresh();
-        $customer->loadMissing(['region:id,name']);
+        $customer->loadMissing([
+            'region:id,name',
+            'accounts' => fn ($q) => $q->orderBy('id'),
+        ]);
 
         $now = now('Asia/Aden');
+
+        $selectedAccount = null;
+        $requestedAccountId = isset($filters['customer_account_id']) && is_numeric($filters['customer_account_id'])
+            ? (int) $filters['customer_account_id']
+            : null;
+        $requestedCurrency = isset($filters['currency_code']) && is_string($filters['currency_code']) && trim($filters['currency_code']) !== ''
+            ? strtoupper(trim($filters['currency_code']))
+            : null;
+
+        if ($requestedAccountId !== null) {
+            $selectedAccount = $customer->accounts->firstWhere('id', $requestedAccountId);
+            if ($selectedAccount === null) {
+                throw DomainValidationException::withMessage('customer_account_id', 'حساب البقالة المحدد غير موجود أو لا يخص هذه البقالة.');
+            }
+        } elseif ($requestedCurrency !== null) {
+            $selectedAccount = $customer->accounts->firstWhere('currency_code', $requestedCurrency);
+            if ($selectedAccount === null) {
+                throw DomainValidationException::withMessage('currency_code', "لا يوجد حساب مفتوح للبقالة بعملة ({$requestedCurrency}).");
+            }
+        }
+
+        $applyAccountScope = static function ($query) use ($selectedAccount): void {
+            if ($selectedAccount === null) {
+                return;
+            }
+            $query->where(function ($sub) use ($selectedAccount): void {
+                $sub->where('customer_account_id', $selectedAccount->id);
+                if (strtoupper((string) $selectedAccount->currency_code) === 'YER') {
+                    $sub->orWhere(function ($legacy): void {
+                        $legacy->whereNull('customer_account_id')
+                            ->where('currency_code', 'YER');
+                    });
+                }
+            });
+        };
 
         $from = (! empty($filters['from_date']) && is_string($filters['from_date']))
             ? Carbon::parse($filters['from_date'], 'Asia/Aden')->startOfDay()
@@ -372,9 +458,12 @@ class AdminCustomerService
 
         $openingBalance = 0.0;
         if ($from !== null) {
-            $preSums = CustomerLedgerEntry::query()
+            $preQuery = CustomerLedgerEntry::query()
                 ->where('customer_id', $customer->id)
-                ->where('created_at', '<', $from)
+                ->where('created_at', '<', $from);
+            $applyAccountScope($preQuery);
+
+            $preSums = $preQuery
                 ->selectRaw('COALESCE(SUM(debit), 0) as total_debit, COALESCE(SUM(credit), 0) as total_credit')
                 ->first();
             $openingBalance = round((float) ($preSums->total_debit ?? 0) - (float) ($preSums->total_credit ?? 0), 2);
@@ -382,6 +471,7 @@ class AdminCustomerService
 
         $baseQuery = CustomerLedgerEntry::query()
             ->where('customer_id', $customer->id);
+        $applyAccountScope($baseQuery);
 
         if ($from !== null) {
             $baseQuery->where('created_at', '>=', $from);
@@ -479,14 +569,27 @@ class AdminCustomerService
             $resolvedEntries[] = $resolved;
         }
 
-        $customerInvoices = Invoice::query()
+        $customerInvoicesQuery = Invoice::query()
             ->with([
                 'customer:id,name,phone,region_id,address,current_balance',
                 'customer.region:id,name',
+                'customerAccount:id,customer_id,currency_code',
                 'distributor:id,name',
-                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code',
             ])
-            ->where('customer_id', $customer->id)
+            ->where('customer_id', $customer->id);
+
+        if ($selectedAccount !== null) {
+            $customerInvoicesQuery->where(function ($sub) use ($selectedAccount): void {
+                $sub->where('customer_account_id', $selectedAccount->id)
+                    ->orWhere(function ($fallback) use ($selectedAccount): void {
+                        $fallback->whereNull('customer_account_id')
+                            ->where('currency_code', $selectedAccount->currency_code);
+                    });
+            });
+        }
+
+        $customerInvoices = $customerInvoicesQuery
             ->orderByDesc('device_created_at')
             ->orderByDesc('id')
             ->get();
@@ -498,15 +601,27 @@ class AdminCustomerService
             return $item;
         })->values()->all();
 
-        $customerPayments = Payment::query()
+        $customerPaymentsQuery = Payment::query()
             ->with([
                 'customer:id,name,phone,region_id,address,current_balance',
                 'customer.region:id,name',
+                'customerAccount:id,customer_id,currency_code',
                 'distributor:id,name',
                 'currency:code,name_ar,symbol',
                 'invoice:id,invoice_number',
             ])
-            ->where('customer_id', $customer->id)
+            ->where('customer_id', $customer->id);
+
+        if ($selectedAccount !== null) {
+            $customerPaymentsQuery->where(function ($sub) use ($selectedAccount): void {
+                $sub->where('customer_account_id', $selectedAccount->id);
+                if (strtoupper((string) $selectedAccount->currency_code) === 'YER') {
+                    $sub->orWhereNull('customer_account_id');
+                }
+            });
+        }
+
+        $customerPayments = $customerPaymentsQuery
             ->orderByDesc('device_created_at')
             ->orderByDesc('id')
             ->get();
@@ -537,9 +652,16 @@ class AdminCustomerService
 
         $closingBalanceFloat = $to !== null
             ? round($openingBalance + $totalDebitFloat - $totalCreditFloat, 2)
-            : round((float) $customer->current_balance, 2);
+            : round((float) ($selectedAccount !== null ? $selectedAccount->current_balance : $customer->current_balance), 2);
 
         $createdAtIso = ($customer->created_at ?? $now)->copy()->setTimezone('Asia/Aden')->toIso8601String();
+        $accountsPayload = $customer->accounts->map(static fn (CustomerAccount $acc): array => [
+            'id' => (int) $acc->id,
+            'currency_code' => (string) $acc->currency_code,
+            'opening_balance' => number_format((float) $acc->opening_balance, 2, '.', ''),
+            'current_balance' => number_format((float) $acc->current_balance, 2, '.', ''),
+            'is_active' => (bool) $acc->is_active,
+        ])->values()->all();
 
         return [
             'customer' => [
@@ -556,13 +678,25 @@ class AdminCustomerService
                 'current_balance' => $customer->current_balance,
                 'credit_limit' => $customer->credit_limit,
                 'created_at' => $createdAtIso,
+                'accounts' => $accountsPayload,
             ],
+            'accounts' => $accountsPayload,
+            'selected_account' => $selectedAccount !== null ? [
+                'id' => (int) $selectedAccount->id,
+                'currency_code' => (string) $selectedAccount->currency_code,
+                'opening_balance' => number_format((float) $selectedAccount->opening_balance, 2, '.', ''),
+                'current_balance' => number_format((float) $selectedAccount->current_balance, 2, '.', ''),
+                'is_active' => (bool) $selectedAccount->is_active,
+            ] : null,
             'summary' => [
+                'currency_code' => $selectedAccount !== null ? (string) $selectedAccount->currency_code : null,
                 'opening_balance' => number_format($openingBalance, 2, '.', ''),
                 'total_debit' => $totalDebit,
                 'total_credit' => $totalCredit,
                 'closing_balance' => number_format($closingBalanceFloat, 2, '.', ''),
-                'current_balance' => $customer->current_balance,
+                'current_balance' => $selectedAccount !== null
+                    ? number_format((float) $selectedAccount->current_balance, 2, '.', '')
+                    : $customer->current_balance,
                 'entries_count' => $paginationMeta['total'],
                 'invoices_count' => count($formattedInvoices),
                 'payments_count' => count($formattedPayments),
@@ -578,9 +712,122 @@ class AdminCustomerService
     }
 
     /**
+     * Open a dedicated currency sub-account (e.g. USD) for a customer with optional opening balance.
+     *
+     * @param  array{currency_code: string, opening_balance?: float|int|string|null}  $data
+     * @return array<string, mixed>
+     */
+    public function openAccount(User $admin, Customer $customer, array $data): array
+    {
+        $currencyCode = strtoupper(trim((string) $data['currency_code']));
+        $openingBalance = isset($data['opening_balance']) && $data['opening_balance'] !== '' && $data['opening_balance'] !== null
+            ? round((float) $data['opening_balance'], 2)
+            : 0.0;
+
+        if ($openingBalance < 0.0) {
+            throw DomainValidationException::withMessage('opening_balance', 'الرصيد الافتتاحي لا يمكن أن يكون سالباً.');
+        }
+
+        // Verify currency exists and is active
+        $this->exchangeService->getBaseRate($currencyCode);
+
+        $account = DB::transaction(function () use ($admin, $customer, $currencyCode, $openingBalance): CustomerAccount {
+            /** @var Customer $lockedCustomer */
+            $lockedCustomer = Customer::query()
+                ->whereKey($customer->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $exists = CustomerAccount::query()
+                ->where('customer_id', $lockedCustomer->id)
+                ->where('currency_code', $currencyCode)
+                ->exists();
+
+            if ($exists) {
+                throw DomainValidationException::withMessage(
+                    'currency_code',
+                    "حساب العملة ({$currencyCode}) مفتوح مسبقاً لهذه البقالة."
+                );
+            }
+
+            $now = now('Asia/Aden');
+            $formattedOpening = number_format($openingBalance, 2, '.', '');
+
+            $newAccount = CustomerAccount::query()->create([
+                'customer_id' => $lockedCustomer->id,
+                'currency_code' => $currencyCode,
+                'opening_balance' => $formattedOpening,
+                'current_balance' => $formattedOpening,
+                'is_active' => true,
+            ]);
+
+            if ($openingBalance > 0.009) {
+                CustomerLedgerEntry::query()->create([
+                    'customer_id' => $lockedCustomer->id,
+                    'customer_account_id' => $newAccount->id,
+                    'distributor_id' => null,
+                    'settlement_cycle_id' => null,
+                    'entry_type' => 'opening_balance',
+                    'reference_id' => null,
+                    'currency_code' => $currencyCode,
+                    'exchange_rate' => '1.0000',
+                    'amount_original' => $formattedOpening,
+                    'debit' => $formattedOpening,
+                    'credit' => '0.00',
+                    'balance_after' => $formattedOpening,
+                    'note' => "رصيد افتتاحي لحساب {$currencyCode}",
+                    'device_created_at' => $now,
+                    'created_at' => $now,
+                ]);
+
+                $this->exchangeService->syncCustomerTotalBaseBalance($lockedCustomer);
+                $lockedCustomer->update([
+                    'current_balance' => $lockedCustomer->current_balance,
+                    'last_transaction_at' => $now,
+                ]);
+            }
+
+            AuditLog::query()->create([
+                'user_id' => $admin->id,
+                'action' => 'customer_account_opened',
+                'entity_type' => 'CustomerAccount',
+                'entity_id' => $newAccount->id,
+                'old_values' => null,
+                'new_values' => [
+                    'customer_id' => $lockedCustomer->id,
+                    'customer_name' => $lockedCustomer->name,
+                    'currency_code' => $currencyCode,
+                    'opening_balance' => $openingBalance,
+                    'summary' => "فتح حساب عملة ({$currencyCode}) للبقالة {$lockedCustomer->name}"
+                        .($openingBalance > 0.0 ? " برصيد افتتاحي {$formattedOpening} {$currencyCode}" : ''),
+                ],
+                'is_red_flag' => false,
+                'device_created_at' => $now,
+                'created_at' => $now,
+            ]);
+
+            return $newAccount;
+        });
+
+        $refreshedCustomer = $this->loadRelations($customer->fresh() ?? $customer);
+
+        return [
+            'account' => [
+                'id' => (int) $account->id,
+                'customer_id' => (int) $account->customer_id,
+                'currency_code' => (string) $account->currency_code,
+                'opening_balance' => number_format((float) $account->opening_balance, 2, '.', ''),
+                'current_balance' => number_format((float) $account->current_balance, 2, '.', ''),
+                'is_active' => (bool) $account->is_active,
+            ],
+            'customer' => (new AdminCustomerResource($refreshedCustomer))->resolve(),
+        ];
+    }
+
+    /**
      * Record a strictly online-only direct office debt settlement (does NOT affect any distributor cycle cash).
      *
-     * @param  array{amount: float|int|string, currency_code: string, notes?: ?string}  $data
+     * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
     public function recordOfficePayment(User $admin, Customer $customer, array $data): array
@@ -593,24 +840,109 @@ class AdminCustomerService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $currencyCode = strtoupper(trim((string) $data['currency_code']));
-            /** @var Currency|null $currency */
-            $currency = Currency::query()
-                ->where('code', $currencyCode)
+            $paidCurrencyCode = strtoupper(trim((string) ($data['paid_currency_code'] ?? $data['currency_code'] ?? '')));
+            /** @var Currency|null $paidCurrency */
+            $paidCurrency = Currency::query()
+                ->where('code', $paidCurrencyCode)
                 ->first();
 
-            if ($currency === null || ! (bool) $currency->is_active) {
+            if ($paidCurrency === null || ! (bool) $paidCurrency->is_active) {
                 throw DomainValidationException::withMessage('currency_code', 'العملة المختارة غير مفعّلة أو غير موجودة.');
             }
 
-            $amountOriginal = round((float) $data['amount'], 2);
-            if ($amountOriginal <= 0.0) {
+            $paidAmountActual = round((float) ($data['paid_amount'] ?? $data['amount'] ?? 0), 2);
+            if ($paidAmountActual <= 0.0) {
                 throw DomainValidationException::withMessage('amount', 'مبلغ السداد يجب أن يكون أكبر من صفر.');
             }
 
-            $exchangeRate = (float) $currency->exchange_rate;
-            $amountBase = round($amountOriginal * $exchangeRate, 2);
+            $targetInvoice = null;
+            if (! empty($data['invoice_id'])) {
+                $targetInvoice = Invoice::query()
+                    ->whereKey((int) $data['invoice_id'])
+                    ->lockForUpdate()
+                    ->first();
 
+                if ($targetInvoice === null || (int) $targetInvoice->customer_id !== (int) $lockedCustomer->id) {
+                    throw DomainValidationException::withMessage('invoice_id', 'الفاتورة المحددة غير موجودة أو لا تخص هذه البقالة.');
+                }
+            }
+
+            $this->exchangeService->syncLegacyZeroedYerAccountIfNeeded($lockedCustomer);
+
+            $account = $this->resolveAndLockOfficeTargetAccount($lockedCustomer, $data, $targetInvoice);
+            $accountCurrencyCode = strtoupper(trim((string) $account->currency_code));
+            $isFullSettlement = filter_var($data['is_full_settlement'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+            $paidBaseRate = (float) $paidCurrency->exchange_rate;
+            $amountBase = round($paidAmountActual * $paidBaseRate, 2);
+
+            if ($isFullSettlement) {
+                $targetOriginal = $targetInvoice !== null
+                    ? max(0.0, round((float) $targetInvoice->grand_total_original - (float) $targetInvoice->paid_amount_original, 2))
+                    : round((float) $account->current_balance, 2);
+
+                if ($targetOriginal <= 0.009) {
+                    throw DomainValidationException::withMessage('amount', 'لا يوجد رصيد مدين مستحق للتسوية الكاملة على هذا الحساب.');
+                }
+
+                if ($paidCurrencyCode === 'YER' && $accountCurrencyCode !== 'YER') {
+                    $exactYer = round($targetOriginal * $this->exchangeService->getRate($accountCurrencyCode, 'YER'), 2);
+                    $roundedYer = $this->exchangeService->roundYerCashHalfDown($exactYer);
+
+                    if (abs($paidAmountActual - $roundedYer) > 0.01) {
+                        throw DomainValidationException::withMessage(
+                            'amount',
+                            'المبلغ المدفوع باليمني لا يطابق قيمة الإغلاق الكامل بعد التدوير ('.number_format($roundedYer, 2).' ر.ي).'
+                        );
+                    }
+
+                    $accountAmount = $targetOriginal;
+                } else {
+                    $accountAmount = $this->exchangeService->convert($paidAmountActual, $paidCurrencyCode, $accountCurrencyCode);
+                    if (abs($accountAmount - $targetOriginal) <= 0.01) {
+                        $accountAmount = $targetOriginal;
+                    }
+                }
+            } else {
+                $accountAmount = $this->exchangeService->convert($paidAmountActual, $paidCurrencyCode, $accountCurrencyCode);
+            }
+
+            if ($targetInvoice !== null) {
+                $invoiceRemainingOrig = max(
+                    0.0,
+                    round((float) $targetInvoice->grand_total_original - (float) $targetInvoice->paid_amount_original, 2)
+                );
+
+                if (($accountAmount - $invoiceRemainingOrig) > 0.009) {
+                    throw DomainValidationException::withMessage('amount', 'مبلغ السند يتجاوز الرصيد المتبقي على الفاتورة المحددة.');
+                }
+
+                $newPaidOrig = round((float) $targetInvoice->paid_amount_original + $accountAmount, 2);
+                $grandOrig = round((float) $targetInvoice->grand_total_original, 2);
+                $newRemainingOrig = round(max(0.0, $grandOrig - $newPaidOrig), 2);
+                if ($newRemainingOrig < 0.01) {
+                    $newRemainingOrig = 0.0;
+                    $newPaidOrig = $grandOrig;
+                }
+
+                $invoiceExchangeRate = max(0.0001, (float) $targetInvoice->exchange_rate);
+                $newPaidBase = round((float) $targetInvoice->paid_amount_base + $amountBase, 2);
+                $newRemainingBase = $newRemainingOrig <= 0.0
+                    ? 0.0
+                    : round($newRemainingOrig * $invoiceExchangeRate, 2);
+                $newPaymentType = $newRemainingOrig <= 0.0
+                    ? 'cash'
+                    : ($newPaidOrig > 0 ? 'partial' : 'credit');
+
+                $targetInvoice->update([
+                    'paid_amount_original' => number_format($newPaidOrig, 2, '.', ''),
+                    'paid_amount_base' => number_format($newPaidBase, 2, '.', ''),
+                    'remaining_credit_base' => number_format($newRemainingBase, 2, '.', ''),
+                    'payment_type' => $newPaymentType,
+                ]);
+            }
+
+            $storedRate = round($this->exchangeService->resolveStoredExchangeRate($paidCurrencyCode, $accountCurrencyCode), 4);
             $now = now('Asia/Aden');
             $receiptNumber = $this->generateNextOfficeReceiptNumber($now);
 
@@ -625,40 +957,50 @@ class AdminCustomerService
                 'receipt_number' => $receiptNumber,
                 'distributor_id' => null,
                 'customer_id' => $lockedCustomer->id,
+                'customer_account_id' => $account->id,
                 'settlement_cycle_id' => null,
-                'invoice_id' => null,
-                'currency_code' => $currency->code,
-                'exchange_rate' => number_format($exchangeRate, 4, '.', ''),
-                'amount_original' => number_format($amountOriginal, 2, '.', ''),
+                'invoice_id' => $targetInvoice?->id,
+                'currency_code' => $paidCurrencyCode,
+                'paid_currency_code' => $paidCurrencyCode,
+                'paid_amount' => number_format($paidAmountActual, 2, '.', ''),
+                'exchange_rate' => number_format($storedRate, 4, '.', ''),
+                'amount_original' => number_format($paidAmountActual, 2, '.', ''),
                 'amount_base' => number_format($amountBase, 2, '.', ''),
+                'account_amount' => number_format($accountAmount, 2, '.', ''),
                 'note' => $noteText,
                 'print_count' => 0,
                 'device_created_at' => $now,
                 'synced_at' => $now,
             ]);
 
-            $oldBalance = round((float) $lockedCustomer->current_balance, 2);
-            $newBalance = round($oldBalance - $amountBase, 2);
+            $oldAccountBalance = round((float) $account->current_balance, 2);
+            $newAccountBalance = round($oldAccountBalance - $accountAmount, 2);
+            $account->update([
+                'current_balance' => number_format($newAccountBalance, 2, '.', ''),
+            ]);
 
             CustomerLedgerEntry::query()->create([
                 'customer_id' => $lockedCustomer->id,
+                'customer_account_id' => $account->id,
                 'distributor_id' => null,
                 'settlement_cycle_id' => null,
                 'entry_type' => 'payment',
                 'reference_id' => $payment->id,
-                'currency_code' => $currency->code,
-                'exchange_rate' => number_format($exchangeRate, 4, '.', ''),
-                'amount_original' => number_format($amountOriginal, 2, '.', ''),
+                'currency_code' => $accountCurrencyCode,
+                'exchange_rate' => number_format($storedRate, 4, '.', ''),
+                'amount_original' => number_format($paidAmountActual, 2, '.', ''),
                 'debit' => '0.00',
-                'credit' => number_format($amountBase, 2, '.', ''),
-                'balance_after' => number_format($newBalance, 2, '.', ''),
+                'credit' => number_format($accountAmount, 2, '.', ''),
+                'balance_after' => number_format($newAccountBalance, 2, '.', ''),
                 'note' => $noteText,
                 'device_created_at' => $now,
                 'created_at' => $now,
             ]);
 
+            $oldCustomerBalance = round((float) $lockedCustomer->current_balance, 2);
+            $newCustomerBalanceStr = $this->exchangeService->syncCustomerTotalBaseBalance($lockedCustomer);
             $lockedCustomer->update([
-                'current_balance' => number_format($newBalance, 2, '.', ''),
+                'current_balance' => $newCustomerBalanceStr,
                 'last_transaction_at' => $now,
             ]);
 
@@ -668,20 +1010,26 @@ class AdminCustomerService
                 'entity_type' => 'Payment',
                 'entity_id' => $payment->id,
                 'old_values' => [
-                    'customer_balance' => $oldBalance,
+                    'customer_balance' => $oldCustomerBalance,
+                    'account_balance' => $oldAccountBalance,
                 ],
                 'new_values' => [
                     'customer_id' => $lockedCustomer->id,
                     'customer_name' => $lockedCustomer->name,
+                    'customer_account_id' => $account->id,
+                    'account_currency_code' => $accountCurrencyCode,
                     'receipt_number' => $receiptNumber,
-                    'currency_code' => $currency->code,
-                    'exchange_rate' => $exchangeRate,
-                    'amount_original' => $amountOriginal,
+                    'currency_code' => $paidCurrencyCode,
+                    'paid_currency_code' => $paidCurrencyCode,
+                    'exchange_rate' => $storedRate,
+                    'amount_original' => $paidAmountActual,
+                    'account_amount' => $accountAmount,
                     'amount_yer' => $amountBase,
-                    'customer_balance' => $newBalance,
+                    'account_balance' => $newAccountBalance,
+                    'customer_balance' => (float) $newCustomerBalanceStr,
                     'summary' => "تسديد مباشر في الإدارة ({$lockedCustomer->name}): "
-                        .number_format($amountOriginal, 2)." {$currency->code}"
-                        .' (= '.number_format($amountBase, 2)." ر.ي) — سند #{$receiptNumber}",
+                        .number_format($paidAmountActual, 2)." {$paidCurrencyCode}"
+                        .' (-> '.number_format($accountAmount, 2)." {$accountCurrencyCode}) — سند #{$receiptNumber}",
                 ],
                 'is_red_flag' => false,
                 'device_created_at' => $now,
@@ -692,6 +1040,7 @@ class AdminCustomerService
                 'payment' => $payment->load([
                     'customer:id,name,phone,region_id,address,current_balance',
                     'customer.region:id,name',
+                    'customerAccount:id,customer_id,currency_code,current_balance',
                     'distributor:id,name',
                     'currency:code,name_ar,symbol',
                     'invoice:id,invoice_number',
@@ -709,8 +1058,81 @@ class AdminCustomerService
     public function loadRelations(Customer $customer): Customer
     {
         return $customer
-            ->load('region:id,name')
+            ->load([
+                'region:id,name',
+                'accounts' => fn ($q) => $q->orderBy('id'),
+            ])
             ->loadCount(['invoices', 'payments']);
+    }
+
+    /**
+     * Resolve and lock the target CustomerAccount for a direct office payment.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function resolveAndLockOfficeTargetAccount(Customer $customer, array $data, ?Invoice $targetInvoice = null): CustomerAccount
+    {
+        $requestedAccountId = isset($data['customer_account_id']) && is_numeric($data['customer_account_id'])
+            ? (int) $data['customer_account_id']
+            : null;
+        $requestedAccountCurrency = isset($data['account_currency_code']) && trim((string) $data['account_currency_code']) !== ''
+            ? strtoupper(trim((string) $data['account_currency_code']))
+            : null;
+
+        if ($targetInvoice !== null) {
+            $invoiceAccount = $targetInvoice->customer_account_id !== null
+                ? CustomerAccount::query()->where('customer_id', $customer->id)->whereKey($targetInvoice->customer_account_id)->lockForUpdate()->first()
+                : CustomerAccount::query()->where('customer_id', $customer->id)->where('currency_code', strtoupper((string) ($targetInvoice->currency_code ?: 'YER')))->lockForUpdate()->first();
+
+            if ($invoiceAccount === null) {
+                throw DomainValidationException::withMessage('invoice_id', 'تعذر العثور على حساب العملة المرتبط بالفاتورة.');
+            }
+
+            if ($requestedAccountId !== null && (int) $invoiceAccount->id !== $requestedAccountId) {
+                throw DomainValidationException::withMessage('customer_account_id', 'الحساب المحدد لا يطابق حساب الفاتورة المرتبطة.');
+            }
+
+            if ($requestedAccountCurrency !== null && strtoupper((string) $invoiceAccount->currency_code) !== $requestedAccountCurrency) {
+                throw DomainValidationException::withMessage('account_currency_code', 'عملة الحساب المحددة لا تطابق عملة الفاتورة المرتبطة.');
+            }
+
+            return $invoiceAccount;
+        }
+
+        if ($requestedAccountId !== null) {
+            $account = CustomerAccount::query()
+                ->where('customer_id', $customer->id)
+                ->whereKey($requestedAccountId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($account === null) {
+                throw DomainValidationException::withMessage('customer_account_id', 'حساب البقالة المحدد غير موجود أو لا يخص هذا العميل.');
+            }
+
+            if ($requestedAccountCurrency !== null && strtoupper((string) $account->currency_code) !== $requestedAccountCurrency) {
+                throw DomainValidationException::withMessage('account_currency_code', 'عملة الحساب المحددة لا تطابق الحساب المختار.');
+            }
+
+            return $account;
+        }
+
+        $targetCode = $requestedAccountCurrency ?? 'YER';
+
+        $account = CustomerAccount::query()
+            ->where('customer_id', $customer->id)
+            ->where('currency_code', $targetCode)
+            ->lockForUpdate()
+            ->first();
+
+        if ($account === null) {
+            throw DomainValidationException::withMessage(
+                'account_currency_code',
+                "لا يوجد حساب مفتوح للبقالة بعملة ({$targetCode})، يرجى فتح الحساب أولاً."
+            );
+        }
+
+        return $account;
     }
 
     private function generateNextOfficeReceiptNumber(Carbon $date): string

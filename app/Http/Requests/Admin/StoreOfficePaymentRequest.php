@@ -19,13 +19,36 @@ class StoreOfficePaymentRequest extends FormRequest
     {
         $merged = [];
 
-        if ($this->has('currency_code') && is_string($this->input('currency_code'))) {
-            $merged['currency_code'] = strtoupper(trim($this->input('currency_code')));
+        $rawPaidCurrency = $this->input('paid_currency_code') ?? $this->input('currency_code');
+        if (is_string($rawPaidCurrency)) {
+            $trimmed = strtoupper(trim($rawPaidCurrency));
+            $merged['currency_code'] = $trimmed;
+            $merged['paid_currency_code'] = $trimmed;
         }
 
-        if ($this->has('notes') && is_string($this->input('notes'))) {
-            $trimmed = trim($this->input('notes'));
-            $merged['notes'] = $trimmed !== '' ? $trimmed : null;
+        if ($this->has('account_currency_code') && is_string($this->input('account_currency_code'))) {
+            $trimmedAcc = strtoupper(trim($this->input('account_currency_code')));
+            $merged['account_currency_code'] = $trimmedAcc !== '' ? $trimmedAcc : null;
+        }
+
+        if (! $this->has('amount') && $this->has('paid_amount')) {
+            $merged['amount'] = $this->input('paid_amount');
+        } elseif ($this->has('amount') && ! $this->has('paid_amount')) {
+            $merged['paid_amount'] = $this->input('amount');
+        }
+
+        if ($this->has('is_full_settlement')) {
+            $merged['is_full_settlement'] = filter_var(
+                $this->input('is_full_settlement'),
+                FILTER_VALIDATE_BOOLEAN,
+                FILTER_NULL_ON_FAILURE
+            ) ?? $this->input('is_full_settlement');
+        }
+
+        $rawNote = $this->input('notes') ?? $this->input('note');
+        if (is_string($rawNote)) {
+            $trimmedNote = trim($rawNote);
+            $merged['notes'] = $trimmedNote !== '' ? $trimmedNote : null;
         }
 
         if ($merged !== []) {
@@ -39,8 +62,14 @@ class StoreOfficePaymentRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'customer_account_id' => ['nullable', 'integer', 'exists:customer_accounts,id'],
+            'account_currency_code' => ['nullable', 'string', 'size:3', 'exists:currencies,code'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:99999999999'],
+            'paid_amount' => ['nullable', 'numeric', 'gt:0', 'max:99999999999'],
             'currency_code' => ['required', 'string', 'size:3', 'exists:currencies,code'],
+            'paid_currency_code' => ['nullable', 'string', 'size:3', 'exists:currencies,code'],
+            'invoice_id' => ['nullable', 'integer', 'exists:invoices,id'],
+            'is_full_settlement' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:500'],
         ];
     }

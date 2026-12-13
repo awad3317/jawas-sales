@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Distributor;
 
 use App\Models\Customer;
+use App\Models\CustomerAccount;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -37,6 +38,13 @@ class CustomerResource extends JsonResource
                 fn (): float => (float) $this->getAttribute('ledger_total_credit')
             ),
             'recent_ledger_entries' => LedgerEntryResource::collection($this->whenLoaded('ledgerEntries')),
+            'accounts' => $this->whenLoaded('accounts', fn (): array => $this->accounts->map(static fn (CustomerAccount $acc): array => [
+                'id' => (int) $acc->id,
+                'currency_code' => (string) $acc->currency_code,
+                'opening_balance' => number_format((float) $acc->opening_balance, 2, '.', ''),
+                'current_balance' => number_format((float) $acc->current_balance, 2, '.', ''),
+                'is_active' => (bool) $acc->is_active,
+            ])->values()->all()),
         ];
     }
 }

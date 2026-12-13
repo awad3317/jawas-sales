@@ -199,6 +199,7 @@ class AdminOperationalPolishV2Test extends TestCase
             'is_carton_only' => false,
             'carton_price' => '4000.00',
             'small_unit_price' => '360.00',
+            'currency_code' => 'YER',
             'is_active' => true,
         ]);
 
@@ -398,6 +399,7 @@ class AdminOperationalPolishV2Test extends TestCase
             'is_carton_only' => true,
             'carton_price' => '18000.00',
             'small_unit_price' => '18000.00',
+            'currency_code' => 'YER',
             'is_active' => true,
         ]);
 
@@ -461,6 +463,7 @@ class AdminOperationalPolishV2Test extends TestCase
             'is_carton_only' => false,
             'carton_price' => 2800,
             'small_unit_price' => 130,
+            'currency_code' => 'YER',
             'is_active' => true,
         ])->assertCreated()
             ->assertJsonPath('data.major_unit_name', 'شدة')
@@ -478,6 +481,7 @@ class AdminOperationalPolishV2Test extends TestCase
             'is_carton_only' => true,
             'carton_price' => 18000,
             'small_unit_price' => 18000,
+            'currency_code' => 'YER',
             'is_active' => true,
         ])->assertCreated()
             ->assertJsonPath('data.major_unit_name', 'كيس')

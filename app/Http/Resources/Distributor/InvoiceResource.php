@@ -23,12 +23,20 @@ class InvoiceResource extends JsonResource
             default => 'credit',
         };
 
+        $grandTotalOriginal = round((float) $this->grand_total_original, 2);
+        $paidAmountOriginal = round((float) $this->paid_amount_original, 2);
+        $remainingAmountOriginal = round(max(0.0, $grandTotalOriginal - $paidAmountOriginal), 2);
+
         return [
             'id' => $this->id,
             'client_uuid' => $this->client_uuid,
+            'checkout_group_uuid' => $this->checkout_group_uuid,
+            'is_split' => $this->checkout_group_uuid !== null,
             'invoice_number' => $this->invoice_number,
             'distributor_id' => $this->distributor_id,
             'customer_id' => $this->customer_id,
+            'customer_account_id' => $this->customer_account_id !== null ? (int) $this->customer_account_id : null,
+            'account_currency_code' => $this->whenLoaded('customerAccount', fn (): ?string => $this->customerAccount?->currency_code),
             'customer_name' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->name),
             'customer_region_id' => $this->whenLoaded('customer', fn (): ?int => $this->customer?->region_id),
             'customer_region' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->relationLoaded('region') ? $this->customer->region?->name : null),
@@ -52,6 +60,7 @@ class InvoiceResource extends JsonResource
             'paid_amount_base' => $this->paid_amount_base,
             'paid_amount' => $this->paid_amount_base,
             'remaining_credit_base' => $this->remaining_credit_base,
+            'remaining_amount_original' => number_format($remainingAmountOriginal, 2, '.', ''),
             'remaining_amount' => $this->remaining_credit_base,
             'print_count' => (int) $this->print_count,
             'reprint_count' => (int) $this->reprint_count,

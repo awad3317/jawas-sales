@@ -691,11 +691,13 @@ class MultiCurrencyApiPhase2Test extends TestCase
         $token = $distributor->createToken('dist-sync-multi')->plainTextToken;
 
         $customerUuid = (string) Str::uuid();
-        $custodyUuid = (string) Str::uuid();
+        $sarCustodyUuid = (string) Str::uuid();
+        $yerCustodyUuid = (string) Str::uuid();
         $invoiceUuid = (string) Str::uuid();
         $paymentUuid = (string) Str::uuid();
 
-        $custodyTotal = (2 * (float) $sarProduct->carton_price) + (2 * (float) $yerProduct->carton_price);
+        $sarCustodyTotal = 2 * (float) $sarProduct->carton_price;
+        $yerCustodyTotal = 2 * (float) $yerProduct->carton_price;
 
         $syncRes = $this->withToken($token)
             ->postJson('/api/v1/distributor/sync', [
@@ -712,13 +714,24 @@ class MultiCurrencyApiPhase2Test extends TestCase
                 ],
                 'custodies' => [
                     [
-                        'client_uuid' => $custodyUuid,
-                        'paper_invoice_number' => 'MC-SYNC-9001',
-                        'paper_invoice_total' => $custodyTotal,
+                        'client_uuid' => $sarCustodyUuid,
+                        'currency_code' => 'SAR',
+                        'paper_invoice_number' => 'MC-SYNC-9001-SAR',
+                        'paper_invoice_total' => $sarCustodyTotal,
+                        'paper_photo_base64' => $this->fakeBase64Png(),
+                        'device_created_at' => now('Asia/Aden')->subMinutes(21)->toIso8601String(),
+                        'items' => [
+                            ['product_id' => $sarProduct->id, 'cartons_qty' => 2, 'small_units_qty' => 0],
+                        ],
+                    ],
+                    [
+                        'client_uuid' => $yerCustodyUuid,
+                        'currency_code' => 'YER',
+                        'paper_invoice_number' => 'MC-SYNC-9001-YER',
+                        'paper_invoice_total' => $yerCustodyTotal,
                         'paper_photo_base64' => $this->fakeBase64Png(),
                         'device_created_at' => now('Asia/Aden')->subMinutes(20)->toIso8601String(),
                         'items' => [
-                            ['product_id' => $sarProduct->id, 'cartons_qty' => 2, 'small_units_qty' => 0],
                             ['product_id' => $yerProduct->id, 'cartons_qty' => 2, 'small_units_qty' => 0],
                         ],
                     ],
@@ -753,7 +766,9 @@ class MultiCurrencyApiPhase2Test extends TestCase
             ->assertOk()
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.summary.failed', 0)
-            ->assertJsonPath('data.summary.synced', 4)
+            ->assertJsonPath('data.summary.synced', 5)
+            ->assertJsonPath('data.results.custodies.0.currency_code', 'SAR')
+            ->assertJsonPath('data.results.custodies.1.currency_code', 'YER')
             ->assertJsonPath('data.results.invoices.0.is_split', true)
             ->assertJsonPath('data.results.invoices.0.invoices_count', 2)
             ->assertJsonPath('data.results.payments.0.paid_currency_code', 'YER')
@@ -762,5 +777,147 @@ class MultiCurrencyApiPhase2Test extends TestCase
         $syncedCustomer = Customer::query()->where('client_uuid', $customerUuid)->firstOrFail();
         $this->assertSame('60.00', $syncedCustomer->accountFor('SAR')->current_balance);
         $this->assertSame('0.00', $syncedCustomer->accountFor('YER')->current_balance);
+    }
+
+    public function test_multi_currency_custodies_persist_currency_code_and_reject_mixed_currency_items(): void
+    {
+        Storage::fake('local');
+        $ctx = $this->seedMultiCurrencyScenario();
+        $admin = $ctx['admin'];
+        $distributor = $ctx['distributor'];
+        $cycle = $ctx['cycle'];
+        $sarProduct = $ctx['sarProduct'];
+        $yerProduct = $ctx['yerProduct'];
+
+        $distToken = $distributor->createToken('dist-custody-curr')->plainTextToken;
+        $adminToken = $admin->createToken('admin-custody-curr')->plainTextToken;
+
+        $initialSarStock = (int) (VanStock::query()
+            ->where('distributor_id', $distributor->id)
+            ->where('product_id', $sarProduct->id)
+            ->value('quantity_base_units') ?? 0);
+        $initialYerStock = (int) (VanStock::query()
+            ->where('distributor_id', $distributor->id)
+            ->where('product_id', $yerProduct->id)
+            ->value('quantity_base_units') ?? 0);
+
+        // 1. Creating a SAR custody with SAR products succeeds and persists currency_code = 'SAR'
+        $sarCustodyRes = $this->withToken($distToken)
+            ->postJson('/api/v1/distributor/custodies', [
+                'client_uuid' => (string) Str::uuid(),
+                'currency_code' => 'SAR',
+                'paper_invoice_number' => 'CUST-SAR-101',
+                'paper_invoice_total' => 2 * (float) $sarProduct->carton_price,
+                'paper_photo_base64' => $this->fakeBase64Png(),
+                'device_created_at' => now('Asia/Aden')->toIso8601String(),
+                'items' => [
+                    ['product_id' => $sarProduct->id, 'cartons_qty' => 2, 'small_units_qty' => 0],
+                ],
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.currency_code', 'SAR')
+            ->assertJsonPath('data.is_matched', true)
+            ->assertJsonPath('data.items.0.currency_code', 'SAR');
+
+        $this->assertDatabaseHas('custodies', [
+            'id' => (int) $sarCustodyRes->json('data.id'),
+            'paper_invoice_number' => 'CUST-SAR-101',
+            'currency_code' => 'SAR',
+        ]);
+
+        // 2. Creating a YER custody with YER products succeeds and persists currency_code = 'YER'
+        $yerCustodyRes = $this->withToken($distToken)
+            ->postJson('/api/v1/distributor/custodies', [
+                'client_uuid' => (string) Str::uuid(),
+                'currency_code' => 'YER',
+                'paper_invoice_number' => 'CUST-YER-102',
+                'paper_invoice_total' => 3 * (float) $yerProduct->carton_price,
+                'paper_photo_base64' => $this->fakeBase64Png(),
+                'device_created_at' => now('Asia/Aden')->toIso8601String(),
+                'items' => [
+                    ['product_id' => $yerProduct->id, 'cartons_qty' => 3, 'small_units_qty' => 0],
+                ],
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.currency_code', 'YER')
+            ->assertJsonPath('data.is_matched', true)
+            ->assertJsonPath('data.items.0.currency_code', 'YER');
+
+        $this->assertDatabaseHas('custodies', [
+            'id' => (int) $yerCustodyRes->json('data.id'),
+            'paper_invoice_number' => 'CUST-YER-102',
+            'currency_code' => 'YER',
+        ]);
+
+        $stockAfterValidCustodiesSar = (int) VanStock::query()
+            ->where('distributor_id', $distributor->id)
+            ->where('product_id', $sarProduct->id)
+            ->value('quantity_base_units');
+        $stockAfterValidCustodiesYer = (int) VanStock::query()
+            ->where('distributor_id', $distributor->id)
+            ->where('product_id', $yerProduct->id)
+            ->value('quantity_base_units');
+
+        $this->assertSame($initialSarStock + (2 * (int) $sarProduct->units_per_carton), $stockAfterValidCustodiesSar);
+        $this->assertSame($initialYerStock + (3 * (int) $yerProduct->units_per_carton), $stockAfterValidCustodiesYer);
+
+        // 3a. Submitting a YER product inside a SAR custody fails with 422
+        $this->withToken($distToken)
+            ->postJson('/api/v1/distributor/custodies', [
+                'client_uuid' => (string) Str::uuid(),
+                'currency_code' => 'SAR',
+                'paper_invoice_number' => 'CUST-MIX-FAIL-01',
+                'paper_invoice_total' => (float) $yerProduct->carton_price,
+                'paper_photo_base64' => $this->fakeBase64Png(),
+                'device_created_at' => now('Asia/Aden')->toIso8601String(),
+                'items' => [
+                    ['product_id' => $yerProduct->id, 'cartons_qty' => 1, 'small_units_qty' => 0],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'لا يمكن خلط أصناف بعملات مختلفة داخل نفس فاتورة العهدة.');
+
+        // 3b. Submitting mixed SAR + YER items together in a single custody fails with 422 and leaves van stock unchanged
+        $this->withToken($distToken)
+            ->postJson('/api/v1/distributor/custodies', [
+                'client_uuid' => (string) Str::uuid(),
+                'currency_code' => 'SAR',
+                'paper_invoice_number' => 'CUST-MIX-FAIL-02',
+                'paper_invoice_total' => (float) $sarProduct->carton_price + (float) $yerProduct->carton_price,
+                'paper_photo_base64' => $this->fakeBase64Png(),
+                'device_created_at' => now('Asia/Aden')->toIso8601String(),
+                'items' => [
+                    ['product_id' => $sarProduct->id, 'cartons_qty' => 1, 'small_units_qty' => 0],
+                    ['product_id' => $yerProduct->id, 'cartons_qty' => 1, 'small_units_qty' => 0],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('message', 'لا يمكن خلط أصناف بعملات مختلفة داخل نفس فاتورة العهدة.');
+
+        $this->assertDatabaseMissing('custodies', ['paper_invoice_number' => 'CUST-MIX-FAIL-01']);
+        $this->assertDatabaseMissing('custodies', ['paper_invoice_number' => 'CUST-MIX-FAIL-02']);
+
+        $this->assertSame(
+            $stockAfterValidCustodiesSar,
+            (int) VanStock::query()->where('distributor_id', $distributor->id)->where('product_id', $sarProduct->id)->value('quantity_base_units')
+        );
+        $this->assertSame(
+            $stockAfterValidCustodiesYer,
+            (int) VanStock::query()->where('distributor_id', $distributor->id)->where('product_id', $yerProduct->id)->value('quantity_base_units')
+        );
+
+        // 4. Verify Admin cycle details & distributor profile expose custody currency_code
+        Auth::forgetGuards();
+        $cycleDetail = $this->withToken($adminToken)
+            ->getJson("/api/v1/admin/cycles/{$cycle->id}")
+            ->assertOk();
+
+        $custodiesByNum = collect($cycleDetail->json('data.custodies'))->keyBy('paper_invoice_number');
+        $this->assertSame('SAR', $custodiesByNum->get('CUST-SAR-101')['currency_code'] ?? null);
+        $this->assertSame('YER', $custodiesByNum->get('CUST-YER-102')['currency_code'] ?? null);
     }
 }

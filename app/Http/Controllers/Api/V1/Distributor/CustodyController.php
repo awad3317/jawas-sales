@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Distributor;
 
 use App\Classes\ApiResponseClass;
+use App\Exceptions\DomainValidationException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Distributor\StoreCustodyRequest;
 use App\Http\Resources\Distributor\CustodyResource;
@@ -46,6 +47,12 @@ class CustodyController extends Controller
                 $distributor,
                 $request->validated(),
                 $request->file('paper_photo')
+            );
+        } catch (DomainValidationException $e) {
+            return ApiResponseClass::sendValidationError(
+                $e->domainMessage,
+                $e->errors(),
+                422
             );
         } catch (Throwable $e) {
             ApiResponseClass::throw($e, 'حدث خطأ أثناء حفظ العهدة، يرجى المحاولة لاحقاً.');

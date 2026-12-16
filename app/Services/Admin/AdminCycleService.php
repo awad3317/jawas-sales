@@ -104,7 +104,7 @@ class AdminCycleService
         $summary = $this->formatCycleSummaries(collect([$cycle]), $now)[0];
 
         $custodies = Custody::query()
-            ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
+            ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,currency_code'])
             ->where('settlement_cycle_id', $cycle->id)
             ->orderByDesc('device_created_at')
             ->orderByDesc('id')
@@ -113,9 +113,11 @@ class AdminCycleService
         $formattedCustodies = $custodies->map(static function (Custody $custody): array {
             $paperTotal = round((float) $custody->paper_invoice_total, 2);
             $calcTotal = round((float) $custody->calculated_total, 2);
+            $custodyCurrency = strtoupper(trim((string) ($custody->currency_code ?: 'SAR')));
 
             return [
                 'id' => (int) $custody->id,
+                'currency_code' => $custodyCurrency,
                 'paper_invoice_number' => (string) $custody->paper_invoice_number,
                 'paper_invoice_total' => $paperTotal,
                 'calculated_total' => $calcTotal,
@@ -126,7 +128,7 @@ class AdminCycleService
                     ? "/api/v1/admin/custodies/{$custody->id}/photo"
                     : null,
                 'device_created_at' => $custody->device_created_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
-                'items' => $custody->items->map(static function ($item): array {
+                'items' => $custody->items->map(static function ($item) use ($custodyCurrency): array {
                     $product = $item->product;
                     $majorUnit = $product !== null ? $product->majorUnitName() : 'كرتون';
 
@@ -134,6 +136,7 @@ class AdminCycleService
                         'id' => (int) $item->id,
                         'product_id' => (int) $item->product_id,
                         'product_name' => $product?->name ?? "صنف #{$item->product_id}",
+                        'currency_code' => strtoupper(trim((string) ($product?->currency_code ?: $custodyCurrency))),
                         'major_unit_name' => $majorUnit,
                         'small_unit_name' => $product?->small_unit_name ?? 'باكت',
                         'large_unit_name' => $majorUnit,

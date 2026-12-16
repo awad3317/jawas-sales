@@ -32,14 +32,17 @@
 
     @php
         $adminCssPath = public_path('assets/css/admin.css');
+        $jawasImageJsPath = public_path('js/jawas-image.js');
         $adminApiJsPath = public_path('js/jawas-admin-api.js');
         $adminOfflineJsPath = public_path('js/jawas-admin-offline.js');
         $adminCssVersion = is_file($adminCssPath) ? filemtime($adminCssPath) : time();
+        $jawasImageVersion = is_file($jawasImageJsPath) ? filemtime($jawasImageJsPath) : time();
         $adminApiVersion = is_file($adminApiJsPath) ? filemtime($adminApiJsPath) : time();
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=17">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=19">
+    <script src="{{ asset('js/jawas-image.js') }}?v={{ $jawasImageVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>

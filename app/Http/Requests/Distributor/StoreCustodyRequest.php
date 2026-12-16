@@ -32,6 +32,12 @@ class StoreCustodyRequest extends FormRequest
             $merged['paper_invoice_number'] = Custody::normalizePaperInvoiceNumber($paperInvoiceNumber);
         }
 
+        $currencyCode = $this->input('currency_code');
+        if (is_string($currencyCode)) {
+            $trimmedCurrency = strtoupper(trim($currencyCode));
+            $merged['currency_code'] = $trimmedCurrency !== '' ? $trimmedCurrency : null;
+        }
+
         $items = $this->input('items');
         if (is_string($items)) {
             $decoded = json_decode($items, true);
@@ -77,6 +83,12 @@ class StoreCustodyRequest extends FormRequest
 
         return [
             'client_uuid' => ['required', 'uuid'],
+            'currency_code' => [
+                'nullable',
+                'string',
+                'size:3',
+                Rule::exists('currencies', 'code')->where('is_active', true),
+            ],
             'paper_invoice_number' => ['required', 'string', 'max:50', $uniquePaperInvoiceRule],
             'paper_invoice_total' => ['required', 'numeric', 'min:0'],
             'device_created_at' => ['required', 'date'],
@@ -85,7 +97,7 @@ class StoreCustodyRequest extends FormRequest
                 'nullable',
                 'file',
                 'mimes:jpg,jpeg,png,webp',
-                'max:5120',
+                'max:10240',
             ],
             'paper_photo_base64' => [
                 'required_without:paper_photo',
@@ -154,6 +166,8 @@ class StoreCustodyRequest extends FormRequest
         return [
             'client_uuid.required' => 'المعرف المحلي للعهدة (client_uuid) مطلوب.',
             'client_uuid.uuid' => 'صيغة المعرف المحلي للعهدة غير صحيحة.',
+            'currency_code.size' => 'رمز عملة العهدة يجب أن يتكون من 3 أحرف (مثل SAR أو YER أو USD).',
+            'currency_code.exists' => 'عملة العهدة المختارة غير صالحة أو غير مفعّلة.',
             'paper_invoice_number.required' => 'رقم الفاتورة الورقية مطلوب.',
             'paper_invoice_number.unique' => 'رقم الفاتورة الورقية مسجّل مسبقاً في النظام.',
             'paper_invoice_total.required' => 'إجمالي الفاتورة الورقية مطلوب.',
@@ -161,7 +175,7 @@ class StoreCustodyRequest extends FormRequest
             'device_created_at.required' => 'وقت إنشاء العملية على الجهاز مطلوب.',
             'paper_photo.required_without' => 'تصوير الفاتورة الورقية إجباري (ملف أو Base64).',
             'paper_photo.mimes' => 'صيغة صورة الفاتورة يجب أن تكون JPG أو PNG أو WEBP.',
-            'paper_photo.max' => 'حجم صورة الفاتورة يجب ألا يتجاوز 5 ميجابايت.',
+            'paper_photo.max' => 'حجم صورة الفاتورة يجب ألا يتجاوز 10 ميجابايت.',
             'paper_photo_base64.required_without' => 'تصوير الفاتورة الورقية إجباري (ملف أو Base64).',
             'items.required' => 'يجب إدخال أصناف العهدة المستلمة.',
             'items.min' => 'يجب إدخال صنف واحد على الأقل في العهدة.',

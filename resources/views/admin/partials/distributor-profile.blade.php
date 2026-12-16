@@ -462,14 +462,15 @@
                     <template x-for="cus in (distributorProfileData && distributorProfileData.recent_custodies ? distributorProfileData.recent_custodies : [])" :key="'fp-cus-' + cus.id">
                         <div class="px-4 py-3 flex items-center justify-between gap-2 text-xs">
                             <div>
-                                <div class="flex items-center gap-2">
+                                <div class="flex items-center gap-2 flex-wrap">
                                     <span class="font-extrabold tabular-nums text-[#1C2434] dark:text-white" dir="ltr" x-text="'فاتورة ورقية #' + cus.paper_invoice_number"></span>
+                                    <span class="px-1.5 py-0.5 rounded bg-[#EFF4FB] dark:bg-[#313D4A] text-[10px] font-extrabold text-[#1C2434] dark:text-white" dir="ltr" x-text="cus.currency_code || 'SAR'"></span>
                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold" :class="cus.is_matched ? 'bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981]' : 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300'" x-text="cus.is_matched ? 'مطابقة' : 'غير مطابقة'"></span>
                                 </div>
                                 <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums mt-0.5" x-text="formatDateTime(cus.device_created_at)"></div>
                             </div>
                             <div class="flex items-center gap-2 shrink-0 tabular-nums">
-                                <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cus.calculated_total) + ' ر.ي'"></span>
+                                <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cus.calculated_total) + ' ' + currencySymbol(cus.currency_code || 'SAR')"></span>
                                 <button type="button" x-show="cus.paper_photo_url" @click="openCustodyPhotoLightbox(cus)" class="admin-tap px-2.5 h-8 rounded-lg bg-[#1C2434] text-white text-[11px] font-bold">صورة</button>
                             </div>
                         </div>

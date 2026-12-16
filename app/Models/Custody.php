@@ -12,6 +12,7 @@ class Custody extends Model
         'client_uuid',
         'distributor_id',
         'settlement_cycle_id',
+        'currency_code',
         'paper_invoice_number',
         'paper_invoice_total',
         'calculated_total',
@@ -66,6 +67,11 @@ class Custody extends Model
     public function settlementCycle(): BelongsTo
     {
         return $this->belongsTo(SettlementCycle::class);
+    }
+
+    public function currency(): BelongsTo
+    {
+        return $this->belongsTo(Currency::class, 'currency_code', 'code');
     }
 
     public function items(): HasMany

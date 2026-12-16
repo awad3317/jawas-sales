@@ -652,6 +652,7 @@
                         <div>
                             <div class="flex items-center gap-2 flex-wrap">
                                 <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums" dir="ltr" x-text="'فاتورة ورقية #' + custody.paper_invoice_number"></span>
+                                <span class="px-2 py-0.5 rounded bg-[#EFF4FB] dark:bg-[#313D4A] text-[10.5px] font-extrabold text-[#1C2434] dark:text-white" dir="ltr" x-text="custody.currency_code || 'SAR'"></span>
                                 <span
                                     class="px-2 py-0.5 rounded-full text-[10.5px] font-extrabold"
                                     :class="custody.is_matched
@@ -661,9 +662,9 @@
                                 ></span>
                             </div>
                             <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1 tabular-nums flex flex-wrap items-center gap-x-2">
-                                <span>الورقية: <strong x-text="formatMoney(custody.paper_invoice_total) + ' ر.ي'"></strong></span>
-                                <span>• المحسوبة: <strong x-text="formatMoney(custody.calculated_total) + ' ر.ي'"></strong></span>
-                                <span x-show="!custody.is_matched" class="text-[#E11D48] dark:text-rose-400 font-extrabold" x-text="'• الفارق: ' + formatMoney(Math.abs(Number(custody.variance_amount || 0))) + ' ر.ي'"></span>
+                                <span>الورقية: <strong x-text="formatMoney(custody.paper_invoice_total) + ' ' + currencySymbol(custody.currency_code || 'SAR')"></strong></span>
+                                <span>• المحسوبة: <strong x-text="formatMoney(custody.calculated_total) + ' ' + currencySymbol(custody.currency_code || 'SAR')"></strong></span>
+                                <span x-show="!custody.is_matched" class="text-[#E11D48] dark:text-rose-400 font-extrabold" x-text="'• الفارق: ' + formatMoney(Math.abs(Number(custody.variance_amount || 0))) + ' ' + currencySymbol(custody.currency_code || 'SAR')"></span>
                             </div>
                         </div>
 
@@ -687,7 +688,7 @@
                             <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs tabular-nums">
                                 <span class="font-bold text-[#1C2434] dark:text-white" x-text="cItem.product_name"></span>
                                 <span class="text-[#64748B] dark:text-slate-300 font-semibold" x-text="formatVanStockQty(cItem)"></span>
-                                <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cItem.line_total) + ' ر.ي'"></span>
+                                <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cItem.line_total) + ' ' + currencySymbol(cItem.currency_code || custody.currency_code || 'SAR')"></span>
                             </div>
                         </template>
                     </div>

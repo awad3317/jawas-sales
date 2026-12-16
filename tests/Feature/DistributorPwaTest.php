@@ -37,7 +37,7 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=21', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=23', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('apple-touch-icon.png', false)
             ->assertSee('jawasHaptic', false)
@@ -154,7 +154,10 @@ class DistributorPwaTest extends TestCase
             ->assertSee('المُدخَلة فقط')
             ->assertSee('مسح البحث')
             ->assertSee('jawas-custody-row', false)
-            ->assertSee('toggleEnteredReview', false);
+            ->assertSee('toggleEnteredReview', false)
+            ->assertSee('عملة فاتورة العهدة')
+            ->assertSee('selectCustodyCurrency', false)
+            ->assertDontSee('إجمالي الفاتورة الورقية (ر.ي)');
     }
 
     public function test_inventory_screen_renders_live_stock_quick_links_and_invoices_tab_without_placeholders(): void
@@ -188,7 +191,7 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v21', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v23', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-192.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-512.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-maskable-512.png', $swContents);
@@ -282,7 +285,7 @@ class DistributorPwaTest extends TestCase
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
-        $this->assertStringContainsString('?v=21', $layoutContents);
+        $this->assertStringContainsString('?v=23', $layoutContents);
         $this->assertStringContainsString('filteredLines', $layoutContents);
         $this->assertStringContainsString('enteredCount', $layoutContents);
         $this->assertStringContainsString('sanitizeLineQty', $layoutContents);
@@ -350,6 +353,8 @@ class DistributorPwaTest extends TestCase
         $this->assertStringContainsString('لا توجد أصناف مطابقة', $custodyScreen);
         $this->assertStringContainsString('displayedLines', $custodyScreen);
         $this->assertStringContainsString('عرض المزيد', $custodyScreen);
+        $this->assertStringContainsString('custodyCurrencies', $custodyScreen);
+        $this->assertStringContainsString('currencyLines', $custodyScreen);
 
         // Phase 3 Multi-Currency & Performance Contracts
         $this->assertStringContainsString('displayedProducts', $posScreen);

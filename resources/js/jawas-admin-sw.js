@@ -1,10 +1,11 @@
-const CACHE_NAME = 'jawas-admin-pwa-v17';
+const CACHE_NAME = 'jawas-admin-pwa-v19';
 
 const PRECACHE_URLS = [
   '/admin',
   '/admin/manifest.json',
   '/assets/css/admin.css',
   '/assets/css/admin-overrides.css',
+  '/js/jawas-image.js',
   '/js/jawas-admin-api.js',
   '/js/jawas-admin-offline.js',
   '/assets/js/alpine.min.js',

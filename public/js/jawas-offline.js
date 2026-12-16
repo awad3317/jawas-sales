@@ -418,17 +418,25 @@
     }
 
     /**
-     * Compress an image File to a JPEG Base64 data URI using <canvas> for safe IndexedDB persistence.
+     * Compress an image File to a WebP/JPEG Base64 data URI for safe IndexedDB persistence.
+     * Delegates to window.JawasImage.compressToBase64 when available (skipping double-compression
+     * automatically if the file was already compressed on selection).
      */
     function fileToCompressedBase64(file, maxWidth, quality) {
         var targetMaxWidth = maxWidth || 1280;
-        var targetQuality = quality || 0.78;
+        var targetQuality = quality || 0.75;
+
+        if (!file) {
+            return Promise.reject(new Error('لم يتم اختيار صورة.'));
+        }
+
+        if (window.JawasImage && typeof window.JawasImage.compressToBase64 === 'function') {
+            return window.JawasImage.compressToBase64(file, {
+                maxDimension: targetMaxWidth
+            });
+        }
 
         return new Promise(function (resolve, reject) {
-            if (!file) {
-                reject(new Error('لم يتم اختيار صورة.'));
-                return;
-            }
 
             var reader = new FileReader();
             reader.onerror = function () {

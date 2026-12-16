@@ -39,14 +39,17 @@
     <link rel="manifest" href="{{ asset('manifest.json') }}">
     @php
         $distributorCssPath = public_path('assets/css/distributor.css');
+        $jawasImageJsPath = public_path('js/jawas-image.js');
         $jawasApiJsPath = public_path('js/jawas-api.js');
         $jawasOfflineJsPath = public_path('js/jawas-offline.js');
         $distributorCssVersion = is_file($distributorCssPath) ? filemtime($distributorCssPath) : time();
+        $jawasImageJsVersion = is_file($jawasImageJsPath) ? filemtime($jawasImageJsPath) : time();
         $jawasApiJsVersion = is_file($jawasApiJsPath) ? filemtime($jawasApiJsPath) : time();
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=21">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=23">
+    <script src="{{ asset('js/jawas-image.js') }}?v={{ $jawasImageJsVersion }}"></script>
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
@@ -3212,6 +3215,7 @@
                     return {
                         activeTab: 'receive',
                         clientUuid: window.JawasApi ? window.JawasApi.generateUuid() : '',
+                        selectedCustodyCurrency: 'SAR',
                         invoiceNumber: '',
                         paperTotal: '',
                         productSearch: '',
@@ -3227,6 +3231,10 @@
                         photoFile: null,
                         photoPreview: null,
                         photoName: '',
+                        photoSizeBytes: 0,
+                        photoSizeLabel: '',
+                        compressingPhoto: false,
+                        _photoUploadSeq: 0,
                         submitting: false,
                         errorMessage: '',
                         lastSubmittedCustody: null,
@@ -3292,6 +3300,7 @@
                                     return {
                                         id: 'offline_' + item.client_uuid,
                                         client_uuid: item.client_uuid,
+                                        currency_code: String(meta.currency_code || p.currency_code || 'SAR').toUpperCase(),
                                         paper_invoice_number: meta.paper_invoice_number || p.paper_invoice_number || '—',
                                         paper_invoice_total: meta.paper_invoice_total != null ? meta.paper_invoice_total : (p.paper_invoice_total || 0),
                                         calculated_total: meta.calculated_total != null ? meta.calculated_total : (p.paper_invoice_total || 0),
@@ -3341,20 +3350,62 @@
                         },
 
                         handlePhotoUpload: function (event) {
-                            var file = event.target.files && event.target.files[0];
-                            if (!file) {
+                            var self = this;
+                            var rawFile = event.target.files && event.target.files[0];
+                            if (!rawFile) {
                                 return;
                             }
-                            if (this.photoPreview) {
-                                try {
-                                    URL.revokeObjectURL(this.photoPreview);
-                                } catch (err) {}
-                            }
-                            this.photoFile = file;
-                            this.photoPreview = URL.createObjectURL(file);
-                            this.photoName = file.name || 'صورة الفاتورة الورقية';
+
+                            var uploadSeq = (this._photoUploadSeq || 0) + 1;
+                            this._photoUploadSeq = uploadSeq;
+                            this.compressingPhoto = true;
                             this.errorMessage = '';
-                            this.$store.ui.notify('تم إرفاق صورة الفاتورة الورقية بنجاح ✓', 'success');
+
+                            var compressPromise = (window.JawasImage && typeof window.JawasImage.compressImage === 'function')
+                                ? window.JawasImage.compressImage(rawFile)
+                                : Promise.resolve(rawFile);
+
+                            compressPromise.then(function (optimizedFile) {
+                                if (self._photoUploadSeq !== uploadSeq) {
+                                    return;
+                                }
+                                var finalFile = optimizedFile || rawFile;
+                                if (self.photoPreview) {
+                                    try {
+                                        URL.revokeObjectURL(self.photoPreview);
+                                    } catch (err) {}
+                                }
+                                self.photoFile = finalFile;
+                                self.photoPreview = URL.createObjectURL(finalFile);
+                                self.photoName = finalFile.name || rawFile.name || 'صورة الفاتورة الورقية';
+                                self.photoSizeBytes = Number(finalFile.size) || 0;
+                                self.photoSizeLabel = (window.JawasImage && typeof window.JawasImage.formatSizeAr === 'function')
+                                    ? window.JawasImage.formatSizeAr(self.photoSizeBytes)
+                                    : '';
+                                self.compressingPhoto = false;
+                                self.errorMessage = '';
+                                var sizeNote = self.photoSizeLabel ? ' (' + self.photoSizeLabel + ')' : '';
+                                self.$store.ui.notify('تم ضغط وإرفاق صورة الفاتورة الورقية بنجاح' + sizeNote + ' ✓', 'success');
+                            }).catch(function () {
+                                if (self._photoUploadSeq !== uploadSeq) {
+                                    return;
+                                }
+                                if (self.photoPreview) {
+                                    try {
+                                        URL.revokeObjectURL(self.photoPreview);
+                                    } catch (err) {}
+                                }
+                                self.photoFile = rawFile;
+                                self.photoPreview = URL.createObjectURL(rawFile);
+                                self.photoName = rawFile.name || 'صورة الفاتورة الورقية';
+                                self.photoSizeBytes = Number(rawFile.size) || 0;
+                                self.photoSizeLabel = (window.JawasImage && typeof window.JawasImage.formatSizeAr === 'function')
+                                    ? window.JawasImage.formatSizeAr(self.photoSizeBytes)
+                                    : '';
+                                self.compressingPhoto = false;
+                                self.errorMessage = '';
+                                self.$store.ui.notify('تم إرفاق صورة الفاتورة الورقية بنجاح ✓', 'success');
+                            });
                         },
 
                         normalizeArabic: function (text) {
@@ -3370,10 +3421,76 @@
                             return (cartons + smallUnits) > 0;
                         },
 
+                        get custodyCurrencies() {
+                            var active = (this.$store && this.$store.ui && Array.isArray(this.$store.ui.activeCurrencies))
+                                ? this.$store.ui.activeCurrencies
+                                : [];
+                            var order = { SAR: 1, YER: 2, USD: 3 };
+                            var list = active.length > 0
+                                ? active.slice().sort(function (a, b) {
+                                    var oa = order[String(a.code || '').toUpperCase()] || 99;
+                                    var ob = order[String(b.code || '').toUpperCase()] || 99;
+                                    return oa - ob;
+                                })
+                                : [
+                                    { code: 'SAR', name_ar: 'ريال سعودي', symbol: 'ر.س' },
+                                    { code: 'YER', name_ar: 'ريال يمني', symbol: 'ر.ي' }
+                                ];
+                            return list.map(function (curr) {
+                                var code = String(curr.code || 'SAR').trim().toUpperCase();
+                                var sym = window.currencySymbol(code);
+                                var label = code === 'SAR'
+                                    ? ('سعودي (' + sym + ')')
+                                    : (code === 'YER'
+                                        ? ('يمني (' + sym + ')')
+                                        : (code === 'USD' ? ('دولار (' + sym + ')') : ((curr.name_ar || code) + ' (' + sym + ')')));
+                                return {
+                                    code: code,
+                                    symbol: sym,
+                                    label: label
+                                };
+                            });
+                        },
+
+                        selectCustodyCurrency: function (code) {
+                            var nextCode = String(code || 'SAR').trim().toUpperCase();
+                            if (nextCode === this.custodyDisplayCurrencyCode) {
+                                return;
+                            }
+                            var hadEntered = this.enteredCount > 0;
+                            this.lines.forEach(function (l) {
+                                l.cartons_qty = 0;
+                                l.small_units_qty = 0;
+                            });
+                            this.selectedCustodyCurrency = nextCode;
+                            this.selectedCategoryId = 'all';
+                            if (hadEntered && this.qtyFilter === 'entered') {
+                                this.qtyFilter = 'all';
+                            }
+                            this.visibleLimit = 20;
+                            this.errorMessage = '';
+                        },
+
+                        get custodyDisplayCurrencyCode() {
+                            return String(this.selectedCustodyCurrency || 'SAR').trim().toUpperCase();
+                        },
+
+                        get custodyDisplayCurrencySymbol() {
+                            return window.currencySymbol(this.custodyDisplayCurrencyCode);
+                        },
+
+                        get currencyLines() {
+                            var targetCurrency = this.custodyDisplayCurrencyCode;
+                            return this.lines.filter(function (line) {
+                                return String(line.currency_code || 'SAR').trim().toUpperCase() === targetCurrency;
+                            });
+                        },
+
                         get enteredCount() {
                             var count = 0;
-                            for (var i = 0; i < this.lines.length; i++) {
-                                if (this.isLineActive(this.lines[i])) {
+                            var activeList = this.currencyLines;
+                            for (var i = 0; i < activeList.length; i++) {
+                                if (this.isLineActive(activeList[i])) {
                                     count++;
                                 }
                             }
@@ -3383,8 +3500,9 @@
                         get custodyCategories() {
                             var seen = {};
                             var cats = [];
-                            for (var i = 0; i < this.lines.length; i++) {
-                                var l = this.lines[i];
+                            var activeList = this.currencyLines;
+                            for (var i = 0; i < activeList.length; i++) {
+                                var l = activeList[i];
                                 var catId = String(l.category_id || '').trim();
                                 var catName = String(l.category_name || '').trim();
                                 if (catId !== '' && catName !== '' && !seen[catId]) {
@@ -3400,7 +3518,7 @@
                             var q = this.normalizeArabic(this.productSearch || '');
                             var hasMultiCat = this.custodyCategories.length >= 2;
 
-                            return this.lines.filter(function (line) {
+                            return this.currencyLines.filter(function (line) {
                                 if (self.qtyFilter === 'entered' && !self.isLineActive(line)) {
                                     return false;
                                 }
@@ -3514,7 +3632,7 @@
 
                         get selectedLines() {
                             var self = this;
-                            return this.lines.filter(function (line) {
+                            return this.currencyLines.filter(function (line) {
                                 var cartons = Math.max(0, parseInt(line.cartons_qty, 10) || 0);
                                 var smallUnits = self.isCartonOnlyLine(line) ? 0 : Math.max(0, parseInt(line.small_units_qty, 10) || 0);
                                 return (cartons + smallUnits) >= 1;
@@ -3532,7 +3650,7 @@
                             var self = this;
                             var map = {};
                             this.selectedLines.forEach(function (line) {
-                                var code = String(line.currency_code || 'SAR').toUpperCase();
+                                var code = String(line.currency_code || self.custodyDisplayCurrencyCode).toUpperCase();
                                 var lt = self.lineTotal(line);
                                 if (lt <= 0) {
                                     return;
@@ -3546,14 +3664,6 @@
                                     total: map[code]
                                 };
                             });
-                        },
-
-                        get custodyDisplayCurrencySymbol() {
-                            var totals = this.custodyTotalsByCurrency;
-                            if (totals.length === 1) {
-                                return totals[0].symbol;
-                            }
-                            return window.currencySymbol('SAR');
                         },
 
                         get paperTotalNumber() {
@@ -3592,15 +3702,24 @@
                                     URL.revokeObjectURL(this.photoPreview);
                                 } catch (err) {}
                             }
+                            this._photoUploadSeq = (this._photoUploadSeq || 0) + 1;
+                            this.compressingPhoto = false;
                             this.photoFile = null;
                             this.photoPreview = null;
                             this.photoName = '';
+                            this.photoSizeBytes = 0;
+                            this.photoSizeLabel = '';
                         },
 
                         submitCustody: function () {
                             var self = this;
                             this.errorMessage = '';
                             this.lastSubmittedCustody = null;
+
+                            if (this.compressingPhoto) {
+                                this.errorMessage = 'جاري تجهيز وضغط صورة الفاتورة الورقية، يرجى الانتظار لحظة...';
+                                return;
+                            }
 
                             if (!this.$store.ui.hasOpenCycle) {
                                 this.errorMessage = 'لا توجد دورة تصفية مفتوحة للموزع حالياً — لا يمكن استلام بضاعة جديدة.';
@@ -3647,6 +3766,7 @@
                                 };
                             });
 
+                            var activeCustodyCurrency = this.custodyDisplayCurrencyCode;
                             var displayItems = this.selectedLines.map(function (line, idx) {
                                 var cartons = Math.max(0, parseInt(line.cartons_qty, 10) || 0);
                                 var upc = Math.max(1, Number(line.units_per_carton) || 1);
@@ -3655,6 +3775,7 @@
                                     id: 'offline_citem_' + idx + '_' + line.product_id,
                                     product_id: Number(line.product_id),
                                     product_name: line.name,
+                                    currency_code: String(line.currency_code || activeCustodyCurrency).toUpperCase(),
                                     cartons_qty: cartons,
                                     small_units_qty: smallUnits,
                                     units_per_carton: upc,
@@ -3667,6 +3788,7 @@
 
                             var metaSnapshot = {
                                 title: 'عهدة فاتورة #' + normalizedPaperNumber,
+                                currency_code: activeCustodyCurrency,
                                 paper_invoice_number: normalizedPaperNumber,
                                 paper_invoice_total: this.paperTotalNumber,
                                 calculated_total: this.itemsTotal,
@@ -3694,6 +3816,7 @@
                                     .then(function (compressedBase64) {
                                         var jsonPayload = {
                                             client_uuid: self.clientUuid,
+                                            currency_code: activeCustodyCurrency,
                                             paper_invoice_number: normalizedPaperNumber,
                                             paper_invoice_total: self.paperTotalNumber,
                                             device_created_at: deviceCreatedAt,
@@ -3733,6 +3856,7 @@
 
                             var formData = new FormData();
                             formData.append('client_uuid', this.clientUuid);
+                            formData.append('currency_code', activeCustodyCurrency);
                             formData.append('paper_invoice_number', normalizedPaperNumber);
                             formData.append('paper_invoice_total', String(this.paperTotalNumber));
                             formData.append('device_created_at', deviceCreatedAt);

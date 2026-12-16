@@ -40,6 +40,7 @@ class CustodyResource extends JsonResource
             'client_uuid' => $this->client_uuid,
             'distributor_id' => $this->distributor_id,
             'settlement_cycle_id' => $this->settlement_cycle_id,
+            'currency_code' => (string) ($this->currency_code ?: 'SAR'),
             'paper_invoice_number' => $this->paper_invoice_number,
             'paper_invoice_total' => $this->paper_invoice_total,
             'calculated_total' => $this->calculated_total,

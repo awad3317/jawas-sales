@@ -2,8 +2,10 @@
 
 namespace App\Services\Distributor;
 
+use App\Exceptions\DomainValidationException;
 use App\Http\Resources\Distributor\CustodyResource;
 use App\Models\AuditLog;
+use App\Models\Currency;
 use App\Models\Custody;
 use App\Models\CustodyItem;
 use App\Models\Product;
@@ -11,6 +13,7 @@ use App\Models\SettlementCycle;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Models\VanStock;
+use App\Services\ImageOptimizationService;
 use App\Services\ImageStorageService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -24,7 +27,10 @@ class CustodyService
 {
     public const DUPLICATE_INVOICE_MESSAGE = 'رقم الفاتورة الورقية مسجّل مسبقاً في النظام.';
 
-    public function __construct(public ImageStorageService $imageStorageService) {}
+    public function __construct(
+        public ImageStorageService $imageStorageService,
+        public ImageOptimizationService $imageOptimizationService
+    ) {}
 
     /**
      * Return all custodies for the authenticated distributor, latest first, with items & product details.
@@ -35,7 +41,7 @@ class CustodyService
     {
         return Custody::query()
             ->where('distributor_id', $distributor->id)
-            ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
+            ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,currency_code'])
             ->orderByDesc('device_created_at')
             ->orderByDesc('id')
             ->get();
@@ -68,7 +74,7 @@ class CustodyService
         // 1. Idempotency Check FIRST (by client_uuid)
         $existing = Custody::query()
             ->where('client_uuid', $clientUuid)
-            ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
+            ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,currency_code'])
             ->first();
 
         if ($existing !== null) {
@@ -151,7 +157,7 @@ class CustodyService
             ];
         }
 
-        // 4b. Carton-Only Guard (reject small_units_qty > 0 before touching disk)
+        // 4b. Carton-Only & Single-Currency Guard (reject before touching disk)
         $requestedProductIds = array_values(array_unique(array_map(
             static fn (array $item): int => (int) ($item['product_id'] ?? 0),
             $data['items']
@@ -159,8 +165,28 @@ class CustodyService
         $preloadedProducts = Product::query()
             ->whereIn('id', $requestedProductIds)
             ->where('is_active', true)
-            ->get(['id', 'name', 'units_per_carton', 'is_carton_only'])
+            ->get(['id', 'name', 'units_per_carton', 'is_carton_only', 'currency_code'])
             ->keyBy('id');
+
+        $explicitCurrencyCode = isset($data['currency_code']) && trim((string) $data['currency_code']) !== ''
+            ? strtoupper(trim((string) $data['currency_code']))
+            : null;
+
+        if ($explicitCurrencyCode !== null) {
+            $currencyActive = Currency::query()
+                ->where('code', $explicitCurrencyCode)
+                ->where('is_active', true)
+                ->exists();
+
+            if (! $currencyActive) {
+                throw DomainValidationException::withMessage(
+                    'currency_code',
+                    'عملة العهدة المختارة غير صالحة أو غير مفعّلة.'
+                );
+            }
+        }
+
+        $custodyCurrencyCode = $explicitCurrencyCode;
 
         foreach ($data['items'] as $index => $item) {
             /** @var Product|null $checkedProduct */
@@ -174,6 +200,16 @@ class CustodyService
                         "items.{$index}.product_id" => ['الصنف المحدد غير موجود أو غير نشط.'],
                     ],
                 ];
+            }
+
+            $itemCurrencyCode = strtoupper(trim((string) ($checkedProduct->currency_code ?: 'SAR')));
+            if ($custodyCurrencyCode === null) {
+                $custodyCurrencyCode = $itemCurrencyCode !== '' ? $itemCurrencyCode : 'SAR';
+            } elseif ($itemCurrencyCode !== $custodyCurrencyCode) {
+                throw DomainValidationException::withMessage(
+                    'currency_code',
+                    'لا يمكن خلط أصناف بعملات مختلفة داخل نفس فاتورة العهدة.'
+                );
             }
 
             $smallUnitsQty = (int) ($item['small_units_qty'] ?? 0);
@@ -191,11 +227,13 @@ class CustodyService
             }
         }
 
-        // 5. Store Paper Invoice Image (Multipart UploadedFile or Base64)
+        $custodyCurrencyCode = $custodyCurrencyCode ?? 'SAR';
+
+        // 5. Store Paper Invoice Image (Multipart UploadedFile or Base64) with Server-Side Optimization Safety Net
         try {
             $storedPhotoPath = $paperPhoto !== null
-                ? $this->imageStorageService->storeUploadedFile($paperPhoto, 'custodies')
-                : $this->imageStorageService->storeBase64Image((string) ($data['paper_photo_base64'] ?? ''), 'custodies');
+                ? $this->imageOptimizationService->storeOptimized($paperPhoto, 'custodies', 'local')
+                : $this->imageOptimizationService->storeOptimizedBase64((string) ($data['paper_photo_base64'] ?? ''), 'custodies', 'local');
         } catch (InvalidArgumentException $e) {
             $errorField = $paperPhoto !== null ? 'paper_photo' : 'paper_photo_base64';
 
@@ -217,7 +255,8 @@ class CustodyService
                 $data,
                 $clientUuid,
                 $normalizedInvoiceNumber,
-                $storedPhotoPath
+                $storedPhotoPath,
+                $custodyCurrencyCode
             ): Custody {
                 $sortedItems = $data['items'];
                 usort(
@@ -276,6 +315,7 @@ class CustodyService
                     'client_uuid' => $clientUuid,
                     'distributor_id' => $distributor->id,
                     'settlement_cycle_id' => $cycle->id,
+                    'currency_code' => $custodyCurrencyCode,
                     'paper_invoice_number' => $normalizedInvoiceNumber,
                     'paper_invoice_total' => number_format($paperTotal, 2, '.', ''),
                     'calculated_total' => number_format($calculatedTotal, 2, '.', ''),
@@ -344,6 +384,7 @@ class CustodyService
                         'entity_id' => $custody->id,
                         'old_values' => null,
                         'new_values' => [
+                            'currency_code' => $custodyCurrencyCode,
                             'paper_invoice_number' => $custody->paper_invoice_number,
                             'paper_invoice_total' => number_format($paperTotal, 2, '.', ''),
                             'calculated_total' => number_format($calculatedTotal, 2, '.', ''),
@@ -364,7 +405,7 @@ class CustodyService
             $concurrentExisting = Custody::query()
                 ->where('client_uuid', $clientUuid)
                 ->where('distributor_id', $distributor->id)
-                ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
+                ->with(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,currency_code'])
                 ->first();
 
             if ($concurrentExisting !== null) {
@@ -392,7 +433,7 @@ class CustodyService
             throw $e;
         }
 
-        $custody->load(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only']);
+        $custody->load(['items.product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,currency_code']);
         $vanStocks = $this->loadDistributorVanStocks($distributor->id);
 
         return [

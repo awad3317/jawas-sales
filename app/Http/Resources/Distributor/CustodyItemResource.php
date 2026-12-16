@@ -22,6 +22,10 @@ class CustodyItemResource extends JsonResource
             'product_id' => $this->product_id,
             'product_name' => $this->whenLoaded('product', fn (): ?string => $this->product?->name),
             'sku' => $this->whenLoaded('product', fn (): ?string => $this->product?->sku),
+            'currency_code' => $this->whenLoaded(
+                'product',
+                fn (): string => (string) ($this->product?->currency_code ?: 'SAR')
+            ),
             'major_unit_name' => $this->whenLoaded(
                 'product',
                 fn (): string => $this->product !== null ? $this->product->majorUnitName() : 'كرتون'

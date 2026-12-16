@@ -115,14 +115,38 @@
                     </button>
                 </div>
                 <div class="text-[11px] font-bold tabular-nums">
-                    إجمالي الورقية: <span x-text="formatMoney(lastSubmittedCustody.paper_invoice_total)"></span> ر.ي •
-                    المحسوب: <span x-text="formatMoney(lastSubmittedCustody.calculated_total)"></span> ر.ي
+                    إجمالي الورقية: <span x-text="formatMoney(lastSubmittedCustody.paper_invoice_total)"></span> <span x-text="$store.ui.currencySymbol(lastSubmittedCustody.currency_code || 'SAR')"></span> •
+                    المحسوب: <span x-text="formatMoney(lastSubmittedCustody.calculated_total)"></span> <span x-text="$store.ui.currencySymbol(lastSubmittedCustody.currency_code || 'SAR')"></span>
                 </div>
             </div>
         </template>
 
         {{-- Paper Invoice Card --}}
         <section class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-4 shadow-2xs space-y-3.5">
+            {{-- Custody Currency Pill Switcher (SAR default | YER | USD) --}}
+            <div>
+                <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
+                    عملة فاتورة العهدة
+                </label>
+                <div
+                    class="grid gap-1.5 p-1 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline"
+                    :style="'grid-template-columns: repeat(' + Math.max(1, custodyCurrencies.length) + ', minmax(0, 1fr))'"
+                >
+                    <template x-for="curr in custodyCurrencies" :key="curr.code">
+                        <button
+                            type="button"
+                            @click="selectCustodyCurrency(curr.code)"
+                            :disabled="submitting"
+                            :class="custodyDisplayCurrencyCode === curr.code
+                                ? 'bg-primary text-on-primary shadow-2xs'
+                                : 'text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high/50 dark:hover:bg-dark-surface-container-high/40'"
+                            class="jawas-tap h-9 px-2 rounded-lg text-xs font-extrabold transition truncate"
+                            x-text="curr.label"
+                        ></button>
+                    </template>
+                </div>
+            </div>
+
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
@@ -139,7 +163,7 @@
 
                 <div>
                     <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1.5">
-                        إجمالي الفاتورة الورقية (ر.ي)
+                        إجمالي الفاتورة الورقية (<span x-text="custodyDisplayCurrencySymbol">ر.س</span>)
                     </label>
                     <input
                         type="number"
@@ -161,11 +185,20 @@
                     accept="image/*"
                     capture="environment"
                     @change="handlePhotoUpload($event)"
-                    :disabled="submitting"
+                    :disabled="submitting || compressingPhoto"
                     class="sr-only"
                 >
                 <div class="rounded-xl border-2 border-dashed border-primary/50 dark:border-dark-success-text/40 bg-light-success-bg/50 dark:bg-dark-success-bg/30 p-3.5 text-center hover:border-primary transition">
-                    <template x-if="!photoPreview">
+                    <template x-if="compressingPhoto">
+                        <div class="flex flex-col items-center gap-1.5 py-2">
+                            <div class="w-8 h-8 rounded-full border-2 border-primary/30 border-t-primary animate-spin"></div>
+                            <div class="text-xs font-extrabold text-primary dark:text-dark-success-text">
+                                جاري تحسين وضغط صورة الفاتورة...
+                            </div>
+                        </div>
+                    </template>
+
+                    <template x-if="!compressingPhoto && !photoPreview">
                         <div class="flex flex-col items-center gap-1.5 py-1">
                             <div class="w-10 h-10 rounded-full bg-primary/15 text-primary dark:text-dark-success-text flex items-center justify-center">
                                 <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -182,7 +215,7 @@
                         </div>
                     </template>
 
-                    <template x-if="photoPreview">
+                    <template x-if="!compressingPhoto && photoPreview">
                         <div class="flex items-center gap-3 text-right">
                             <img
                                 :src="photoPreview"
@@ -191,9 +224,11 @@
                             >
                             <div class="flex-1 min-w-0">
                                 <div class="text-xs font-extrabold text-light-success-text dark:text-dark-success-text">
-                                    ✓ تم إرفاق صورة الفاتورة الورقية
+                                    <span>✓ تم إرفاق الصورة</span>
+                                    <template x-if="photoSizeLabel">
+                                        <span class="tabular-nums"> (<span x-text="photoSizeLabel"></span>)</span>
+                                    </template>
                                 </div>
-                                <div class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate mt-0.5" x-text="photoName"></div>
                                 <div class="text-[11px] font-bold text-primary dark:text-dark-success-text mt-1">
                                     اضغط لإعادة التصوير
                                 </div>
@@ -263,7 +298,7 @@
                             ? 'bg-primary text-on-primary border-primary shadow-2xs'
                             : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface border-light-outline dark:border-dark-outline'"
                     >
-                        الكل (<span x-text="lines.length">0</span>)
+                        الكل (<span x-text="currencyLines.length">0</span>)
                     </button>
                     <button
                         type="button"
@@ -547,14 +582,14 @@
                         <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">إجمالي الورقية:</span>
                         <div class="font-extrabold text-light-on-surface dark:text-dark-on-surface mt-0.5">
                             <span x-text="formatMoney(custody.paper_invoice_total)"></span>
-                            <span x-text="$store.ui.currencySymbol(custody.currency_code || custodyDisplayCurrencyCode)"></span>
+                            <span x-text="$store.ui.currencySymbol(custody.currency_code || 'SAR')"></span>
                         </div>
                     </div>
                     <div>
                         <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">إجمالي الأصناف:</span>
                         <div class="font-extrabold text-light-on-surface dark:text-dark-on-surface mt-0.5">
                             <span x-text="formatMoney(custody.calculated_total)"></span>
-                            <span x-text="$store.ui.currencySymbol(custody.currency_code || custodyDisplayCurrencyCode)"></span>
+                            <span x-text="$store.ui.currencySymbol(custody.currency_code || 'SAR')"></span>
                         </div>
                     </div>
                 </div>
@@ -568,7 +603,7 @@
                                 <span class="px-2 py-0.5 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high font-bold text-[11px]" x-text="formatCustodyItemUnits(item)"></span>
                                 <span class="font-extrabold text-light-on-surface-variant dark:text-dark-on-surface-variant">
                                     <span x-text="formatMoney(item.line_total)"></span>
-                                    <span x-text="$store.ui.currencySymbol(item.currency_code || custody.currency_code || custodyDisplayCurrencyCode)"></span>
+                                    <span x-text="$store.ui.currencySymbol(item.currency_code || custody.currency_code || 'SAR')"></span>
                                 </span>
                             </div>
                         </div>

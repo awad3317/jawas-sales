@@ -575,7 +575,7 @@ class AdminDistributorService
 
         // Recent Custodies (15)
         $recentCustodies = Custody::query()
-            ->with(['items.product:id,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only'])
+            ->with(['items.product:id,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,currency_code'])
             ->where('distributor_id', $loadedDistributor->id)
             ->orderByDesc('device_created_at')
             ->orderByDesc('id')
@@ -585,6 +585,7 @@ class AdminDistributorService
                 return [
                     'id' => (int) $custody->id,
                     'settlement_cycle_id' => (int) $custody->settlement_cycle_id,
+                    'currency_code' => strtoupper(trim((string) ($custody->currency_code ?: 'SAR'))),
                     'paper_invoice_number' => (string) $custody->paper_invoice_number,
                     'paper_invoice_total' => round((float) $custody->paper_invoice_total, 2),
                     'calculated_total' => round((float) $custody->calculated_total, 2),

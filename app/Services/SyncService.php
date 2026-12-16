@@ -424,6 +424,11 @@ class SyncService
             $normalized['paper_invoice_number'] = Custody::normalizePaperInvoiceNumber($normalized['paper_invoice_number']);
         }
 
+        if (isset($normalized['currency_code']) && is_string($normalized['currency_code'])) {
+            $trimmedCurrency = strtoupper(trim($normalized['currency_code']));
+            $normalized['currency_code'] = $trimmedCurrency !== '' ? $trimmedCurrency : null;
+        }
+
         if (isset($normalized['items']) && is_string($normalized['items'])) {
             $decoded = json_decode($normalized['items'], true);
             if (is_array($decoded)) {
@@ -488,6 +493,7 @@ class SyncService
             'client_uuid' => $custody->client_uuid,
             'status' => $status,
             'server_id' => $custody->id,
+            'currency_code' => (string) ($custody->currency_code ?: 'SAR'),
             'paper_invoice_number' => $custody->paper_invoice_number,
             'is_matched' => (bool) $custody->is_matched,
         ];

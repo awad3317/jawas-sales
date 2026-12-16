@@ -278,6 +278,7 @@ class DatabaseSeeder extends Seeder
                     'client_uuid' => $custodyUuid,
                     'distributor_id' => $distributor->id,
                     'settlement_cycle_id' => $cycle->id,
+                    'currency_code' => 'YER',
                     'paper_invoice_number' => '4821',
                     'paper_invoice_total' => '58000.00',
                     'calculated_total' => '58000.00',

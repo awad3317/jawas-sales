@@ -8,6 +8,7 @@
         'paperInvoice' => $paperInvoice,
         'items' => $items,
     ]))"
+    @keydown.escape.window="closeCustodyMenu(); if (photoModalOpen) { closeCustodyPhoto(); } if (detailModalOpen) { closeCustodyDetails(); }"
     class="flex-1 flex flex-col min-h-screen"
 >
     {{-- Top Bar + Segmented Tabs (New Custody vs Custody History) --}}
@@ -533,85 +534,333 @@
             لا توجد عهد مستلمة حتى الآن.
         </div>
 
-        <template x-for="custody in combinedCustodiesHistory" :key="custody.id">
-            <div
-                class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border p-4 shadow-2xs space-y-3"
-                :class="custody.pending_sync
-                    ? 'border-warning'
-                    : (custody.sync_failed ? 'border-danger' : 'border-light-outline-variant dark:border-dark-outline')"
-            >
-                <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <h3 class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface">
-                                فاتورة ورقية #<span x-text="custody.paper_invoice_number"></span>
-                            </h3>
-                            <span
-                                x-show="custody.pending_sync"
-                                class="px-2 py-0.5 rounded-full bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text text-[10px] font-extrabold"
-                            >
-                                بانتظار المزامنة
-                            </span>
-                            <span
-                                x-show="custody.sync_failed"
-                                class="px-2 py-0.5 rounded-full bg-light-danger-bg dark:bg-dark-danger-bg text-light-danger-text dark:text-dark-danger-text text-[10px] font-extrabold"
-                            >
-                                فشلت المزامنة
-                            </span>
-                        </div>
-                        <p class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5" x-text="formatDateLabel(custody.device_created_at)"></p>
+        <div class="space-y-2.5 pb-6">
+            <template x-for="custody in combinedCustodiesHistory" :key="custody.id">
+                <div
+                    @click="openCustodyDetails(custody)"
+                    class="relative rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border px-4 py-3.5 shadow-2xs flex items-center justify-between gap-3 cursor-pointer active:bg-light-surface dark:active:bg-dark-surface transition-colors"
+                    :class="[
+                        custody.pending_sync
+                            ? 'border-warning'
+                            : (custody.sync_failed ? 'border-danger' : 'border-light-outline-variant dark:border-dark-outline'),
+                        openCustodyMenuId === custody.id ? 'z-30' : ''
+                    ]"
+                >
+                    {{-- Right side (RTL): Paper Invoice Number --}}
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-8 h-8 rounded-xl bg-light-success-bg dark:bg-dark-success-bg text-primary dark:text-dark-success-text flex items-center justify-center shrink-0">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h4m5-10V6a2 2 0 00-2-2H6a2 2 0 00-2 2v14l3-2 3 2 3-2 3 2 2-1.333V6z" />
+                            </svg>
+                        </span>
+                        <span class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface truncate tabular-nums">
+                            فاتورة ورقية #<span x-text="custody.paper_invoice_number"></span>
+                        </span>
                     </div>
 
-                    <span
-                        class="px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0"
-                        :class="custody.is_matched
-                            ? 'bg-light-success-bg dark:bg-dark-success-bg text-light-success-text dark:text-dark-success-text'
-                            : 'bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text'"
-                        x-text="custody.is_matched ? '✓ مطابق للفاتورة الورقية' : '⚠ مسجل بفارق للمراجعة'"
-                    ></span>
+                    {{-- Left side (RTL): Total in Native Currency + 3-Dots Dropdown Menu --}}
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <span class="text-sm font-extrabold text-primary dark:text-dark-success-text tabular-nums" dir="rtl">
+                            <span x-text="formatMoney(custody.calculated_total != null ? custody.calculated_total : custody.paper_invoice_total)"></span>
+                            <span x-text="$store.ui.currencySymbol(custody.currency_code || 'SAR')"></span>
+                        </span>
+
+                        <div class="relative" @click.stop>
+                            <button
+                                type="button"
+                                @click="toggleCustodyMenu(custody.id)"
+                                aria-label="خيارات العهدة"
+                                :aria-expanded="openCustodyMenuId === custody.id"
+                                class="w-9 h-9 rounded-full hover:bg-slate-100 dark:hover:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center transition"
+                            >
+                                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+                                    <circle cx="12" cy="5.5" r="1.65" />
+                                    <circle cx="12" cy="12" r="1.65" />
+                                    <circle cx="12" cy="18.5" r="1.65" />
+                                </svg>
+                            </button>
+
+                            <div
+                                x-cloak
+                                x-show="openCustodyMenuId === custody.id"
+                                x-transition.opacity.duration.150ms
+                                @click.outside="if (openCustodyMenuId === custody.id) { closeCustodyMenu(); }"
+                                class="absolute left-0 top-10 z-30 w-52 rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline shadow-xl py-1.5"
+                            >
+                                <button
+                                    type="button"
+                                    @click="openCustodyPhoto(custody)"
+                                    :disabled="!custodyHasPhoto(custody)"
+                                    class="w-full px-3.5 py-2.5 text-right text-xs font-extrabold flex items-center justify-between gap-2 transition"
+                                    :class="custodyHasPhoto(custody)
+                                        ? 'text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface dark:hover:bg-dark-surface'
+                                        : 'text-light-on-surface-variant dark:text-dark-on-surface-variant opacity-55 cursor-not-allowed'"
+                                >
+                                    <span class="flex items-center gap-2 min-w-0">
+                                        <svg class="w-4 h-4 text-primary dark:text-dark-success-text shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <rect x="3" y="5" width="18" height="14" rx="2" />
+                                            <circle cx="8.5" cy="10" r="1.5" />
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 15l-5-5L5 19" />
+                                        </svg>
+                                        <span>عرض صورة السند</span>
+                                    </span>
+                                    <span x-show="!custodyHasPhoto(custody)" class="text-[10px] font-bold shrink-0">(لا توجد صورة)</span>
+                                </button>
+
+                                <div class="my-1 border-t border-light-outline-variant dark:border-dark-outline"></div>
+
+                                <button
+                                    type="button"
+                                    @click="openCustodyDetails(custody)"
+                                    class="w-full px-3.5 py-2.5 text-right text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface dark:hover:bg-dark-surface flex items-center gap-2 transition"
+                                >
+                                    <svg class="w-4 h-4 text-primary dark:text-dark-success-text shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 6h6m-6 4h4" />
+                                    </svg>
+                                    <span>عرض التفاصيل</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </main>
+
+    {{-- MODAL 1: Receipt Photo Viewer ("عرض صورة السند") --}}
+    <div
+        x-cloak
+        x-show="photoModalOpen"
+        class="fixed inset-0 z-50 flex items-center justify-center p-4"
+        aria-modal="true"
+        role="dialog"
+    >
+        <div
+            x-show="photoModalOpen"
+            x-transition:enter="transition-opacity ease-out duration-200"
+            x-transition:enter-start="opacity-0"
+            x-transition:enter-end="opacity-100"
+            x-transition:leave="transition-opacity ease-in duration-150"
+            x-transition:leave-start="opacity-100"
+            x-transition:leave-end="opacity-0"
+            @click="closeCustodyPhoto()"
+            class="fixed inset-0 bg-black/70 jawas-sheet-backdrop"
+        ></div>
+
+        <div
+            x-show="photoModalOpen"
+            x-transition:enter="transition ease-out duration-200 transform"
+            x-transition:enter-start="opacity-0 scale-95"
+            x-transition:enter-end="opacity-100 scale-100"
+            x-transition:leave="transition ease-in duration-150 transform"
+            x-transition:leave-start="opacity-100 scale-100"
+            x-transition:leave-end="opacity-0 scale-95"
+            class="relative z-10 w-full max-w-[400px] rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline shadow-2xl overflow-hidden"
+        >
+            <div class="bg-brand-header text-on-brand-header px-4 py-3 flex items-center justify-between gap-2">
+                <h3 class="text-sm font-extrabold truncate tabular-nums">
+                    صورة سند فاتورة #<span x-text="photoModalCustody ? photoModalCustody.paper_invoice_number : ''"></span>
+                </h3>
+                <button
+                    type="button"
+                    @click="closeCustodyPhoto()"
+                    class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-base font-extrabold transition shrink-0"
+                    aria-label="إغلاق"
+                >
+                    ×
+                </button>
+            </div>
+
+            <div class="p-4 bg-light-surface dark:bg-dark-surface flex flex-col items-center justify-center min-h-[240px]">
+                <div x-show="photoModalLoading" class="flex flex-col items-center gap-2.5 py-10">
+                    <div class="w-9 h-9 rounded-full border-3 border-primary/25 border-t-primary animate-spin"></div>
+                    <div class="text-xs font-extrabold text-primary dark:text-dark-success-text">
+                        جاري تحميل صورة السند...
+                    </div>
                 </div>
 
                 <div
-                    x-show="custody.sync_error"
-                    class="rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger px-3 py-2 text-xs font-bold text-light-danger-text dark:text-dark-danger-text"
-                    x-text="custody.sync_error"
-                ></div>
-
-                <div class="grid grid-cols-2 gap-2 rounded-xl bg-light-surface dark:bg-dark-surface p-2.5 text-xs tabular-nums">
-                    <div>
-                        <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">إجمالي الورقية:</span>
-                        <div class="font-extrabold text-light-on-surface dark:text-dark-on-surface mt-0.5">
-                            <span x-text="formatMoney(custody.paper_invoice_total)"></span>
-                            <span x-text="$store.ui.currencySymbol(custody.currency_code || 'SAR')"></span>
-                        </div>
-                    </div>
-                    <div>
-                        <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant">إجمالي الأصناف:</span>
-                        <div class="font-extrabold text-light-on-surface dark:text-dark-on-surface mt-0.5">
-                            <span x-text="formatMoney(custody.calculated_total)"></span>
-                            <span x-text="$store.ui.currencySymbol(custody.currency_code || 'SAR')"></span>
-                        </div>
-                    </div>
+                    x-show="!photoModalLoading && photoModalError !== ''"
+                    class="w-full rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger/30 px-4 py-6 text-center space-y-2"
+                >
+                    <div class="text-xs font-extrabold text-light-danger-text dark:text-dark-danger-text leading-relaxed" x-text="photoModalError"></div>
                 </div>
 
-                {{-- Items Breakdown (Cartons + Small Units) --}}
-                <div class="space-y-1.5 pt-1 border-t border-light-outline-variant dark:border-dark-outline">
-                    <template x-for="item in (custody.items || [])" :key="item.id">
-                        <div class="flex items-center justify-between text-xs gap-2">
-                            <span class="font-bold text-light-on-surface dark:text-dark-on-surface truncate" x-text="item.product_name || ('صنف #' + item.product_id)"></span>
-                            <div class="flex items-center gap-2 shrink-0 tabular-nums">
-                                <span class="px-2 py-0.5 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high font-bold text-[11px]" x-text="formatCustodyItemUnits(item)"></span>
-                                <span class="font-extrabold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                                    <span x-text="formatMoney(item.line_total)"></span>
-                                    <span x-text="$store.ui.currencySymbol(item.currency_code || custody.currency_code || 'SAR')"></span>
-                                </span>
-                            </div>
+                <template x-if="!photoModalLoading && photoModalError === '' && photoModalSrc">
+                    <img
+                        :src="photoModalSrc"
+                        :alt="'صورة سند فاتورة #' + (photoModalCustody ? photoModalCustody.paper_invoice_number : '')"
+                        class="max-h-[75vh] w-auto mx-auto rounded-xl object-contain shadow-sm"
+                    >
+                </template>
+            </div>
+        </div>
+    </div>
+
+    {{-- MODAL 2: Custody Details Modal ("عرض التفاصيل") --}}
+    <div
+        x-cloak
+        x-show="detailModalOpen"
+        class="fixed inset-0 z-50 flex items-end justify-center"
+        aria-modal="true"
+        role="dialog"
+    >
+        <div
+            x-show="detailModalOpen"
+            x-transition:enter="transition-opacity ease-out duration-200"
+            x-transition:enter-start="opacity-0"
+            x-transition:enter-end="opacity-100"
+            x-transition:leave="transition-opacity ease-in duration-150"
+            x-transition:leave-start="opacity-100"
+            x-transition:leave-end="opacity-0"
+            @click="closeCustodyDetails()"
+            class="fixed inset-0 bg-black/50 jawas-sheet-backdrop"
+        ></div>
+
+        <div
+            x-show="detailModalOpen"
+            x-transition:enter="transition ease-out duration-250 transform"
+            x-transition:enter-start="translate-y-full"
+            x-transition:enter-end="translate-y-0"
+            x-transition:leave="transition ease-in duration-200 transform"
+            x-transition:leave-start="translate-y-0"
+            x-transition:leave-end="translate-y-full"
+            class="jawas-sheet-panel relative z-10 w-full max-w-[430px] max-h-[90vh] flex flex-col bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-2xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline overflow-hidden"
+        >
+            {{-- Emerald Tinted Header --}}
+            <div class="bg-brand-header text-on-brand-header px-5 pt-3 pb-4 space-y-2.5 shrink-0">
+                <div class="jawas-drag-handle opacity-60"></div>
+                <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0 space-y-1">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h3 class="text-base font-extrabold leading-tight tabular-nums">
+                                تفاصيل العهدة #<span x-text="detailModalCustody ? detailModalCustody.paper_invoice_number : ''"></span>
+                            </h3>
+                            <span
+                                class="px-2 py-0.5 rounded-md bg-white/15 text-white text-[11px] font-extrabold"
+                                x-text="detailModalCustody ? $store.ui.currencySymbol(detailModalCustody.currency_code || 'SAR') : 'ر.س'"
+                            ></span>
                         </div>
-                    </template>
+                        <p class="text-[11px] text-emerald-100/90 font-semibold tabular-nums" x-text="detailModalCustody ? formatDateLabel(detailModalCustody.device_created_at) : ''"></p>
+                    </div>
+
+                    <button
+                        type="button"
+                        @click="closeCustodyDetails()"
+                        class="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-base font-extrabold transition shrink-0"
+                        aria-label="إغلاق"
+                    >
+                        ×
+                    </button>
+                </div>
+
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <span
+                        x-show="detailModalCustody && detailModalCustody.is_matched"
+                        class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-white text-brand-header text-[11px] font-extrabold"
+                    >
+                        ✓ مطابق للفاتورة الورقية
+                    </span>
+                    <span
+                        x-show="detailModalCustody && !detailModalCustody.is_matched"
+                        class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-900 text-[11px] font-extrabold tabular-nums"
+                    >
+                        فارق: <span class="mx-1" x-text="formatMoney(custodyVarianceAbs(detailModalCustody))"></span>
+                        <span x-text="detailModalCustody ? $store.ui.currencySymbol(detailModalCustody.currency_code || 'SAR') : ''"></span>
+                    </span>
+                    <span
+                        x-show="detailModalCustody && detailModalCustody.pending_sync"
+                        class="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-300 text-slate-900 text-[10.5px] font-extrabold"
+                    >
+                        بانتظار المزامنة
+                    </span>
+                    <span
+                        x-show="detailModalCustody && detailModalCustody.sync_failed"
+                        class="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10.5px] font-extrabold"
+                    >
+                        فشلت المزامنة
+                    </span>
                 </div>
             </div>
-        </template>
-    </main>
+
+            {{-- Body: Sync Error + Compact Totals Strip + Scrollable Items List --}}
+            <div class="p-4 space-y-4 overflow-y-auto flex-1">
+                <div
+                    x-show="detailModalCustody && detailModalCustody.sync_error"
+                    class="rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger px-3 py-2 text-xs font-bold text-light-danger-text dark:text-dark-danger-text"
+                    x-text="detailModalCustody ? detailModalCustody.sync_error : ''"
+                ></div>
+
+                <div class="grid grid-cols-2 gap-2.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline p-3 text-xs tabular-nums">
+                    <div>
+                        <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant font-semibold">إجمالي الفاتورة الورقية</span>
+                        <div class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface mt-0.5">
+                            <span x-text="detailModalCustody ? formatMoney(detailModalCustody.paper_invoice_total) : '0'"></span>
+                            <span x-text="detailModalCustody ? $store.ui.currencySymbol(detailModalCustody.currency_code || 'SAR') : ''"></span>
+                        </div>
+                    </div>
+                    <div>
+                        <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant font-semibold">إجمالي الأصناف</span>
+                        <div class="text-sm font-extrabold text-primary dark:text-dark-success-text mt-0.5">
+                            <span x-text="detailModalCustody ? formatMoney(detailModalCustody.calculated_total) : '0'"></span>
+                            <span x-text="detailModalCustody ? $store.ui.currencySymbol(detailModalCustody.currency_code || 'SAR') : ''"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between px-0.5">
+                        <h4 class="text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface">
+                            المنتجات والبضاعة المستلمة
+                        </h4>
+                        <span class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                            <span x-text="(detailModalCustody && detailModalCustody.items) ? detailModalCustody.items.length : 0">0</span> صنف
+                        </span>
+                    </div>
+
+                    <div class="max-h-[50vh] overflow-y-auto rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline divide-y divide-light-outline-variant dark:divide-dark-outline">
+                        <template x-for="item in ((detailModalCustody && detailModalCustody.items) ? detailModalCustody.items : [])" :key="item.id">
+                            <div class="px-3 py-2.5 flex items-center justify-between gap-2 text-xs">
+                                <div class="min-w-0 flex-1 space-y-1">
+                                    <div class="font-extrabold text-light-on-surface dark:text-dark-on-surface truncate" x-text="item.product_name || ('صنف #' + item.product_id)"></div>
+                                    <span class="inline-flex px-2 py-0.5 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high font-bold text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" x-text="formatCustodyItemUnits(item)"></span>
+                                </div>
+                                <div class="font-extrabold text-primary dark:text-dark-success-text shrink-0 tabular-nums">
+                                    <span x-text="formatMoney(item.line_total)"></span>
+                                    <span x-text="$store.ui.currencySymbol(item.currency_code || (detailModalCustody ? detailModalCustody.currency_code : 'SAR') || 'SAR')"></span>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Quick Footer Action --}}
+            <div class="px-4 py-3 bg-light-surface-container dark:bg-dark-surface-container border-t border-light-outline-variant dark:border-dark-outline flex items-center gap-2.5 shrink-0">
+                <button
+                    type="button"
+                    x-show="custodyHasPhoto(detailModalCustody)"
+                    @click="switchToPhotoFromDetails()"
+                    class="jawas-tap flex-1 h-10 rounded-xl bg-light-success-bg dark:bg-dark-success-bg text-primary dark:text-dark-success-text border border-primary/30 text-xs font-extrabold flex items-center justify-center gap-1.5 transition"
+                >
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="5" width="18" height="14" rx="2" />
+                        <circle cx="8.5" cy="10" r="1.5" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 15l-5-5L5 19" />
+                    </svg>
+                    <span>عرض صورة السند</span>
+                </button>
+                <button
+                    type="button"
+                    @click="closeCustodyDetails()"
+                    class="jawas-tap h-10 px-5 rounded-xl bg-primary text-on-primary text-xs font-extrabold transition"
+                    :class="custodyHasPhoto(detailModalCustody) ? '' : 'flex-1'"
+                >
+                    إغلاق
+                </button>
+            </div>
+        </div>
+    </div>
 
     {{-- Sticky Bottom Reconciliation & Submit Bar (Receive Tab) --}}
     <footer

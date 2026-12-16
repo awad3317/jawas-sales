@@ -35,6 +35,7 @@ Route::prefix('v1/distributor')->name('api.v1.distributor.')->group(function ():
 
         Route::get('/custodies', [CustodyController::class, 'index'])->name('custodies.index');
         Route::post('/custodies', [CustodyController::class, 'store'])->name('custodies.store');
+        Route::get('/custodies/{custody}/photo', [CustodyController::class, 'photo'])->name('custodies.photo');
 
         Route::get('/invoices', [InvoiceController::class, 'index'])->name('invoices.index');
         Route::post('/invoices', [InvoiceController::class, 'store'])->name('invoices.store');

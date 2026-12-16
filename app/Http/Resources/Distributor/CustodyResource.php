@@ -35,6 +35,8 @@ class CustodyResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $hasPhoto = is_string($this->paper_photo_path) && trim($this->paper_photo_path) !== '';
+
         $data = [
             'id' => $this->id,
             'client_uuid' => $this->client_uuid,
@@ -52,6 +54,10 @@ class CustodyResource extends JsonResource
             ),
             'is_matched' => (bool) $this->is_matched,
             'paper_photo_path' => $this->paper_photo_path,
+            'has_photo' => $hasPhoto,
+            'photo_url' => $hasPhoto
+                ? route('api.v1.distributor.custodies.photo', ['custody' => $this->id], false)
+                : null,
             'is_locked' => (bool) $this->is_locked,
             'device_created_at' => $this->device_created_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
             'synced_at' => $this->synced_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),

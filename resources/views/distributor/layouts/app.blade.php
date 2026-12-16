@@ -48,7 +48,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=24">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=25">
     <script src="{{ asset('js/jawas-image.js') }}?v={{ $jawasImageJsVersion }}"></script>
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
@@ -3342,6 +3342,16 @@
                         loadingHistory: false,
                         _historyLoaded: false,
                         _historyInFlight: null,
+                        openCustodyMenuId: null,
+                        photoModalOpen: false,
+                        photoModalCustody: null,
+                        photoModalSrc: null,
+                        photoModalLoading: false,
+                        photoModalError: '',
+                        _activePhotoObjectUrl: null,
+                        _photoFetchSeq: 0,
+                        detailModalOpen: false,
+                        detailModalCustody: null,
 
                         init: function () {
                             var self = this;
@@ -3397,6 +3407,7 @@
                                 .map(function (item) {
                                     var meta = item.meta || {};
                                     var p = item.payload || {};
+                                    var localPhoto = meta.paper_photo_data_url || p.paper_photo_base64 || null;
                                     return {
                                         id: 'offline_' + item.client_uuid,
                                         client_uuid: item.client_uuid,
@@ -3406,6 +3417,9 @@
                                         calculated_total: meta.calculated_total != null ? meta.calculated_total : (p.paper_invoice_total || 0),
                                         difference_amount: meta.difference_amount || 0,
                                         is_matched: Boolean(meta.is_matched),
+                                        has_photo: Boolean(localPhoto),
+                                        photo_url: null,
+                                        paper_photo_data_url: localPhoto,
                                         device_created_at: meta.device_created_at || p.device_created_at || item.created_at,
                                         items: Array.isArray(meta.items) ? meta.items : [],
                                         pending_sync: item.status === 'pending',
@@ -4005,8 +4019,8 @@
 
                         formatCustodyItemUnits: function (item) {
                             var prod = this.$store.ui.productById(item.product_id);
-                            var largeName = (prod && (prod.major_unit_name || prod.large_unit_name)) || 'كرتون';
-                            var smallName = (prod && prod.small_unit_name) || 'باكت';
+                            var largeName = item.major_unit_name || item.large_unit_name || (prod && (prod.major_unit_name || prod.large_unit_name)) || 'كرتون';
+                            var smallName = item.small_unit_name || (prod && prod.small_unit_name) || 'باكت';
                             var parts = [];
                             if (Number(item.cartons_qty) > 0) {
                                 parts.push(item.cartons_qty + ' ' + largeName);
@@ -4015,6 +4029,125 @@
                                 parts.push(item.small_units_qty + ' ' + smallName);
                             }
                             return parts.length > 0 ? parts.join(' و ') : ('0 ' + largeName);
+                        },
+
+                        toggleCustodyMenu: function (custodyId) {
+                            this.openCustodyMenuId = (this.openCustodyMenuId === custodyId) ? null : custodyId;
+                        },
+
+                        closeCustodyMenu: function () {
+                            this.openCustodyMenuId = null;
+                        },
+
+                        custodyHasPhoto: function (custody) {
+                            if (!custody) {
+                                return false;
+                            }
+                            return Boolean(custody.has_photo || custody.paper_photo_path || custody.paper_photo_data_url);
+                        },
+
+                        custodyVarianceAbs: function (custody) {
+                            if (!custody) {
+                                return 0;
+                            }
+                            var calc = Number(custody.calculated_total || 0);
+                            var paper = Number(custody.paper_invoice_total || 0);
+                            return Math.round(Math.abs(calc - paper) * 100) / 100;
+                        },
+
+                        revokeCustodyPhotoUrl: function () {
+                            if (this._activePhotoObjectUrl) {
+                                try {
+                                    URL.revokeObjectURL(this._activePhotoObjectUrl);
+                                } catch (err) {}
+                                this._activePhotoObjectUrl = null;
+                            }
+                        },
+
+                        openCustodyPhoto: function (custody) {
+                            var self = this;
+                            if (!custody || !this.custodyHasPhoto(custody)) {
+                                return;
+                            }
+                            this.openCustodyMenuId = null;
+                            this.revokeCustodyPhotoUrl();
+                            var seq = (this._photoFetchSeq || 0) + 1;
+                            this._photoFetchSeq = seq;
+                            this.photoModalCustody = custody;
+                            this.photoModalSrc = null;
+                            this.photoModalError = '';
+                            this.photoModalOpen = true;
+
+                            if (custody.paper_photo_data_url) {
+                                this.photoModalLoading = false;
+                                this.photoModalSrc = custody.paper_photo_data_url;
+                                return;
+                            }
+
+                            if ((typeof navigator !== 'undefined' && navigator.onLine === false) || !this.$store.ui.isOnline) {
+                                this.photoModalLoading = false;
+                                this.photoModalError = 'تعذر تحميل الصورة في وضع عدم الاتصال — يرجى الاتصال بالإنترنت والمحاولة مجدداً';
+                                return;
+                            }
+
+                            if (!window.JawasApi || typeof window.JawasApi.getCustodyPhotoBlob !== 'function') {
+                                this.photoModalLoading = false;
+                                this.photoModalError = 'تعذر تحميل صورة السند.';
+                                return;
+                            }
+
+                            this.photoModalLoading = true;
+                            window.JawasApi.getCustodyPhotoBlob(custody.id).then(function (blob) {
+                                if (self._photoFetchSeq !== seq || !self.photoModalOpen) {
+                                    return;
+                                }
+                                var objUrl = URL.createObjectURL(blob);
+                                self._activePhotoObjectUrl = objUrl;
+                                self.photoModalSrc = objUrl;
+                                self.photoModalLoading = false;
+                            }).catch(function (err) {
+                                if (self._photoFetchSeq !== seq || !self.photoModalOpen) {
+                                    return;
+                                }
+                                self.photoModalLoading = false;
+                                if (err && err.isNetworkError) {
+                                    self.photoModalError = 'تعذر تحميل الصورة في وضع عدم الاتصال — يرجى الاتصال بالإنترنت والمحاولة مجدداً';
+                                    return;
+                                }
+                                self.photoModalError = (err && err.message) ? err.message : 'صورة السند غير متوفرة حالياً.';
+                            });
+                        },
+
+                        closeCustodyPhoto: function () {
+                            this._photoFetchSeq = (this._photoFetchSeq || 0) + 1;
+                            this.photoModalOpen = false;
+                            this.photoModalLoading = false;
+                            this.photoModalSrc = null;
+                            this.photoModalError = '';
+                            this.photoModalCustody = null;
+                            this.revokeCustodyPhotoUrl();
+                        },
+
+                        openCustodyDetails: function (custody) {
+                            if (!custody) {
+                                return;
+                            }
+                            this.openCustodyMenuId = null;
+                            this.detailModalCustody = custody;
+                            this.detailModalOpen = true;
+                        },
+
+                        closeCustodyDetails: function () {
+                            this.detailModalOpen = false;
+                        },
+
+                        switchToPhotoFromDetails: function () {
+                            var target = this.detailModalCustody;
+                            if (!target || !this.custodyHasPhoto(target)) {
+                                return;
+                            }
+                            this.detailModalOpen = false;
+                            this.openCustodyPhoto(target);
                         },
 
                         confirmResetCustodyForm: function () {

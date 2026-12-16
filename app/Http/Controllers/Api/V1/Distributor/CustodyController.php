@@ -7,10 +7,13 @@ use App\Exceptions\DomainValidationException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Distributor\StoreCustodyRequest;
 use App\Http\Resources\Distributor\CustodyResource;
+use App\Models\Custody;
 use App\Models\User;
 use App\Services\Distributor\CustodyService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Throwable;
 
 class CustodyController extends Controller
@@ -75,5 +78,42 @@ class CustodyController extends Controller
             $result['message'],
             $result['status']
         );
+    }
+
+    /**
+     * Serve the paper invoice photo strictly for the owning distributor from private local storage.
+     */
+    public function photo(Request $request, Custody $custody): BinaryFileResponse|JsonResponse
+    {
+        /** @var User $distributor */
+        $distributor = $request->user();
+
+        if ((int) $custody->distributor_id !== (int) $distributor->id) {
+            return ApiResponseClass::sendError('غير مصرح لك بعرض صورة هذه العهدة.', [], 403);
+        }
+
+        $path = $custody->paper_photo_path;
+        if (! is_string($path) || trim($path) === '' || ! Storage::disk('local')->exists($path)) {
+            return ApiResponseClass::sendError('صورة الفاتورة الورقية غير متوفرة في التخزين.', [], 404);
+        }
+
+        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        $mimeType = match ($ext) {
+            'webp' => 'image/webp',
+            'png' => 'image/png',
+            'jpg', 'jpeg' => 'image/jpeg',
+            default => Storage::disk('local')->mimeType($path) ?: 'application/octet-stream',
+        };
+
+        $response = response()->file(
+            Storage::disk('local')->path($path),
+            [
+                'Content-Type' => $mimeType,
+            ]
+        );
+        $response->setPrivate();
+        $response->setMaxAge(3600);
+
+        return $response;
     }
 }

@@ -942,6 +942,37 @@
         return request('/custodies', { method: 'GET' });
     }
 
+    function getCustodyPhotoBlob(custodyId) {
+        var headers = {
+            'Accept': 'image/*, application/json',
+            'X-Requested-With': 'XMLHttpRequest'
+        };
+        var token = getToken();
+        if (token) {
+            headers['Authorization'] = 'Bearer ' + token;
+        }
+
+        return fetch(API_BASE + '/custodies/' + encodeURIComponent(String(custodyId)) + '/photo', {
+            method: 'GET',
+            headers: headers
+        }).then(function (response) {
+            if (!response.ok) {
+                var err = new Error('تعذر تحميل صورة السند.');
+                err.status = response.status;
+                err.isNetworkError = false;
+                throw err;
+            }
+            return response.blob();
+        }).catch(function (err) {
+            if (err && typeof err.status === 'number') {
+                throw err;
+            }
+            var netErr = new Error('تعذر تحميل الصورة في وضع عدم الاتصال — يرجى الاتصال بالإنترنت والمحاولة مجدداً');
+            netErr.isNetworkError = true;
+            throw netErr;
+        });
+    }
+
     function createCustody(formDataOrJson) {
         return request('/custodies', {
             method: 'POST',
@@ -1036,6 +1067,7 @@
         fetchCustomerStatement: fetchCustomerStatement,
         getCustomerStatement: getCustomerStatement,
         getCustodies: getCustodies,
+        getCustodyPhotoBlob: getCustodyPhotoBlob,
         createCustody: createCustody,
         getInvoices: getInvoices,
         getInvoice: getInvoice,

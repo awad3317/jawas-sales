@@ -617,7 +617,7 @@ class AdminPolishAndCarryoverTest extends TestCase
             ->assertOk()
             ->assertSee('isCartonOnlyStock(stock)', false);
 
-        $this->assertStringContainsString('jawas-distributor-pwa-v24', (string) file_get_contents(public_path('sw.js')));
+        $this->assertStringContainsString('jawas-distributor-pwa-v25', (string) file_get_contents(public_path('sw.js')));
     }
 
     public function test_admin_shell_a4_print_12h_time_and_sw_version_render_cleanly(): void

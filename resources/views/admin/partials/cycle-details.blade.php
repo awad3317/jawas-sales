@@ -97,41 +97,41 @@
     <div x-show="selectedCycleDetail !== null" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3.5 tabular-nums">
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي العُهد + المرحّل</div>
-            <div class="text-base font-extrabold text-[#1C2434] dark:text-white mt-1.5" x-text="formatMoney(selectedCycleDetail && selectedCycleDetail.inventory_reconciliation ? selectedCycleDetail.inventory_reconciliation.total_stock_charged_yer : (selectedCycleDetail && selectedCycleDetail.financial_summary ? selectedCycleDetail.financial_summary.total_custodies_value_yer : 0)) + ' ر.ي'"></div>
-            <div x-show="selectedCycleDetail && selectedCycleDetail.inventory_reconciliation && Number(selectedCycleDetail.inventory_reconciliation.carried_over_in_value_yer || 0) > 0" class="text-[10.5px] font-bold text-[#3C50E0] dark:text-indigo-300 mt-0.5">
-                عهد: <span x-text="formatMoney(selectedCycleDetail.inventory_reconciliation.total_received_custodies_yer)"></span> + مرحّل: <span x-text="formatMoney(selectedCycleDetail.inventory_reconciliation.carried_over_in_value_yer)"></span>
+            <div class="text-sm sm:text-base font-extrabold text-[#1C2434] dark:text-white mt-1.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((selectedCycleDetail && selectedCycleDetail.inventory_reconciliation && selectedCycleDetail.inventory_reconciliation.stock_charged_by_currency) ? selectedCycleDetail.inventory_reconciliation.stock_charged_by_currency : (selectedCycleDetail && selectedCycleDetail.financial_summary ? selectedCycleDetail.financial_summary.custodies_by_currency : null))"></div>
+            <div x-show="selectedCycleDetail && selectedCycleDetail.inventory_reconciliation && currencyBreakdownEntries(selectedCycleDetail.inventory_reconciliation.carried_over_by_currency).length > 0" class="text-[10.5px] font-bold text-[#3C50E0] dark:text-indigo-300 mt-1">
+                عهد: <span x-text="formatCurrencyBreakdown(selectedCycleDetail.inventory_reconciliation.custodies_by_currency)"></span> + مرحّل: <span x-text="formatCurrencyBreakdown(selectedCycleDetail.inventory_reconciliation.carried_over_by_currency)"></span>
             </div>
         </div>
 
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي المبيعات</div>
-            <div class="text-base font-extrabold text-[#1C2434] dark:text-white mt-1.5" x-text="formatMoney(selectedCycleDetail && selectedCycleDetail.financial_summary ? selectedCycleDetail.financial_summary.total_sales_yer : 0) + ' ر.ي'"></div>
-            <div class="text-[10.5px] font-bold text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-                آجل: <span class="text-[#E11D48] dark:text-rose-400" x-text="formatMoney(selectedCycleDetail && selectedCycleDetail.financial_summary ? selectedCycleDetail.financial_summary.credit_sales_yer : 0)"></span> ر.ي
+            <div class="text-sm sm:text-base font-extrabold text-[#1C2434] dark:text-white mt-1.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml(selectedCycleDetail && selectedCycleDetail.financial_summary ? selectedCycleDetail.financial_summary.sales_by_currency : null)"></div>
+            <div class="text-[10.5px] font-bold text-[#64748B] dark:text-[#94A3B8] mt-1">
+                آجل: <span class="text-[#E11D48] dark:text-rose-400" x-text="formatCurrencyBreakdown(selectedCycleDetail && selectedCycleDetail.financial_summary ? selectedCycleDetail.financial_summary.credit_sales_by_currency : null)"></span>
             </div>
         </div>
 
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">التحصيل النقدي</div>
-            <div class="text-base font-extrabold text-[#3C50E0] dark:text-indigo-400 mt-1.5" x-text="formatMoney(selectedCycleDetail && selectedCycleDetail.financial_summary ? selectedCycleDetail.financial_summary.payments_collected_yer : 0) + ' ر.ي'"></div>
-            <div class="text-[10.5px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+            <div class="text-sm sm:text-base font-extrabold text-[#3C50E0] dark:text-indigo-400 mt-1.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml(selectedCycleDetail && selectedCycleDetail.financial_summary ? selectedCycleDetail.financial_summary.collections_by_currency : null)"></div>
+            <div class="text-[10.5px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-1">
                 <span x-text="cycleDetailPayments.length">0</span> سند قبض
             </div>
         </div>
 
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">قيمة المخزون المتبقي</div>
-            <div class="text-base font-extrabold text-[#D97706] dark:text-amber-300 mt-1.5" x-text="formatMoney(selectedCycleDetail && selectedCycleDetail.inventory_reconciliation ? selectedCycleDetail.inventory_reconciliation.remaining_van_stock_value_yer : 0) + ' ر.ي'"></div>
-            <div class="text-[10.5px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+            <div class="text-sm sm:text-base font-extrabold text-[#D97706] dark:text-amber-300 mt-1.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((selectedCycleDetail && selectedCycleDetail.inventory_reconciliation && selectedCycleDetail.inventory_reconciliation.remaining_stock_value_by_currency) || (selectedCycleDetail && selectedCycleDetail.remaining_stock_value_by_currency) || vanStockTotalsByCurrency(cycleDetailStocks))"></div>
+            <div class="text-[10.5px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-1">
                 <span x-text="cycleDetailStocks.length">0</span> أصناف متبقية
             </div>
         </div>
 
         <div class="col-span-2 sm:col-span-1 rounded-xl bg-emerald-50/80 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-[11px] font-extrabold text-[#059669] dark:text-[#10B981]">الكاش المتوقع توريده</div>
-            <div class="text-lg font-extrabold text-[#059669] dark:text-[#10B981] mt-1.5" x-text="formatMoney(selectedCycleDetail && selectedCycleDetail.financial_summary ? selectedCycleDetail.financial_summary.expected_cash_yer : 0) + ' ر.ي'"></div>
-            <div x-show="selectedCycleDetail && selectedCycleDetail.cycle && selectedCycleDetail.cycle.status === 'closed'" class="text-[10.5px] font-bold text-[#1C2434] dark:text-slate-200 mt-0.5">
-                المُسلّم: <span x-text="formatMoney(selectedCycleDetail.cycle.actual_cash_yer || 0)"></span> ر.ي
+            <div class="text-base sm:text-lg font-extrabold text-[#059669] dark:text-[#10B981] mt-1.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((selectedCycleDetail && selectedCycleDetail.financial_summary && selectedCycleDetail.financial_summary.expected_cash_by_currency) || (selectedCycleDetail && selectedCycleDetail.cycle ? selectedCycleDetail.cycle.expected_cash_by_currency : null))"></div>
+            <div x-show="selectedCycleDetail && selectedCycleDetail.cycle && selectedCycleDetail.cycle.status === 'closed'" class="text-[10.5px] font-bold text-[#1C2434] dark:text-slate-200 mt-1">
+                المُسلّم: <span x-text="formatCurrencyBreakdown((selectedCycleDetail && selectedCycleDetail.financial_summary && selectedCycleDetail.financial_summary.actual_cash_by_currency) || (selectedCycleDetail && selectedCycleDetail.cycle ? selectedCycleDetail.cycle.actual_cash_by_currency : null))"></span>
             </div>
         </div>
     </div>
@@ -177,7 +177,7 @@
                         <div class="text-xs font-extrabold text-[#3C50E0] dark:text-indigo-300 tabular-nums">
                             بضاعة مرحّلة من الدورة #<span x-text="selectedCycleDetail.carried_over_from_cycle.cycle_id"></span>
                         </div>
-                        <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums" x-text="formatMoney(selectedCycleDetail.carried_over_from_cycle.value_yer) + ' ر.ي'"></span>
+                        <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums" x-text="formatCurrencyBreakdown(selectedCycleDetail.carried_over_from_cycle.value_by_currency || (selectedCycleDetail.inventory_reconciliation ? selectedCycleDetail.inventory_reconciliation.carried_over_by_currency : null))"></span>
                     </div>
                     <div class="flex flex-wrap gap-1.5">
                         <template x-for="ci in (selectedCycleDetail.carried_over_from_cycle.items || [])" :key="'cd-ci-' + ci.product_id">
@@ -197,7 +197,7 @@
                     <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
                         <div class="px-4 py-3 bg-[#F7F9FC] dark:bg-[#313D4A] border-b border-[#E2E8F0] dark:border-[#2E3A47] flex items-center justify-between gap-2">
                             <span class="text-xs font-extrabold text-[#1C2434] dark:text-white">المخزون المتبقي في السيارة</span>
-                            <span class="text-xs font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums" x-text="formatMoney(selectedCycleDetail && selectedCycleDetail.inventory_reconciliation ? selectedCycleDetail.inventory_reconciliation.remaining_van_stock_value_yer : (selectedCycleDetail ? selectedCycleDetail.remaining_stock_value_yer : 0)) + ' ر.ي'"></span>
+                            <span class="text-xs font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums" x-text="formatCurrencyBreakdown((selectedCycleDetail && selectedCycleDetail.inventory_reconciliation && selectedCycleDetail.inventory_reconciliation.remaining_stock_value_by_currency) || (selectedCycleDetail && selectedCycleDetail.remaining_stock_value_by_currency) || vanStockTotalsByCurrency(cycleDetailStocks))"></span>
                         </div>
 
                         <div x-show="cycleDetailStocks.length === 0" class="p-8 text-center text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">
@@ -223,10 +223,16 @@
                                             </td>
                                             <td class="py-3 px-4 text-center font-extrabold text-[#1C2434] dark:text-white" x-text="st.cartons_qty + ' ' + (st.major_unit_name || st.large_unit_name || 'كرتون')"></td>
                                             <td class="py-3 px-4 text-center font-bold text-[#64748B] dark:text-slate-300" x-text="formatSmallUnitsCell(st)"></td>
-                                            <td class="py-3 px-4 text-left font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(st.estimated_value_yer || 0) + ' ر.ي'"></td>
+                                            <td class="py-3 px-4 text-left font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(st.estimated_value != null ? st.estimated_value : (st.estimated_value_yer || 0)) + ' ' + currencySymbol(st.currency_code || 'SAR')"></td>
                                         </tr>
                                     </template>
                                 </tbody>
+                                <tfoot class="bg-[#F8FAFC] dark:bg-[#2A3748] border-t border-[#E2E8F0] dark:border-[#2E3A47] tabular-nums">
+                                    <tr>
+                                        <td colspan="3" class="py-2.5 px-4 font-extrabold text-[#1C2434] dark:text-white">إجمالي القيمة التقديرية حسب العملة</td>
+                                        <td class="py-2.5 px-4 text-left font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatCurrencyBreakdown(vanStockTotalsByCurrency(cycleDetailStocks))"></td>
+                                    </tr>
+                                </tfoot>
                             </table>
                         </div>
                     </div>
@@ -248,8 +254,7 @@
                                         <span class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">(<span x-text="cb.transactions_count"></span> عملية)</span>
                                     </div>
                                     <div class="text-left">
-                                        <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cb.total_original) + ' ' + cb.symbol"></span>
-                                        <span x-show="cb.currency_code !== 'YER'" class="text-[11px] text-[#64748B] dark:text-[#94A3B8] mr-1.5" x-text="'(= ' + formatMoney(cb.total_base_yer) + ' ر.ي)'"></span>
+                                        <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cb.total_original) + ' ' + (cb.symbol || currencySymbol(cb.currency_code))"></span>
                                     </div>
                                 </div>
                             </template>
@@ -456,9 +461,9 @@
                                 ></span>
                             </div>
 
-                            <div x-show="selectedCycleDetail.cash_boxes && selectedCycleDetail.cash_boxes.length > 0" class="space-y-2 tabular-nums">
+                            <div x-show="nonZeroCashBoxes(selectedCycleDetail.cash_boxes, true).length > 0" class="space-y-2 tabular-nums">
                                 <div class="text-[11px] font-extrabold text-[#64748B] dark:text-[#94A3B8]">صناديق النقد المعتمدة</div>
-                                <template x-for="ccb in selectedCycleDetail.cash_boxes" :key="'clcb-' + ccb.currency_code">
+                                <template x-for="ccb in nonZeroCashBoxes(selectedCycleDetail.cash_boxes, true)" :key="'clcb-' + ccb.currency_code">
                                     <div class="rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] p-3 flex items-center justify-between gap-2">
                                         <span class="px-2 py-0.5 rounded bg-[#EFF4FB] dark:bg-[#313D4A] font-extrabold" dir="ltr" x-text="ccb.currency_code"></span>
                                         <span class="font-bold text-[#1C2434] dark:text-slate-200">متوقع: <strong x-text="formatMoney(ccb.expected_amount) + ' ' + currencySymbol(ccb.currency_code)"></strong></span>
@@ -470,19 +475,15 @@
                             <div class="grid grid-cols-3 gap-2.5 tabular-nums">
                                 <div class="rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] p-3">
                                     <div class="text-[#64748B] dark:text-[#94A3B8] text-[10.5px]">المتوقع</div>
-                                    <div class="font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="formatMoney(selectedCycleDetail.cycle.expected_cash_yer) + ' ر.ي'"></div>
+                                    <div class="font-extrabold text-[#1C2434] dark:text-white mt-0.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((selectedCycleDetail.financial_summary && selectedCycleDetail.financial_summary.expected_cash_by_currency) || selectedCycleDetail.cycle.expected_cash_by_currency)"></div>
                                 </div>
                                 <div class="rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] p-3">
                                     <div class="text-[#64748B] dark:text-[#94A3B8] text-[10.5px]">الفعلـي المُسلّم</div>
-                                    <div class="font-extrabold text-[#059669] dark:text-[#10B981] mt-0.5" x-text="formatMoney(selectedCycleDetail.cycle.actual_cash_yer) + ' ر.ي'"></div>
+                                    <div class="font-extrabold text-[#059669] dark:text-[#10B981] mt-0.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((selectedCycleDetail.financial_summary && selectedCycleDetail.financial_summary.actual_cash_by_currency) || selectedCycleDetail.cycle.actual_cash_by_currency)"></div>
                                 </div>
                                 <div class="rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] p-3">
                                     <div class="text-[#64748B] dark:text-[#94A3B8] text-[10.5px]">الفارق</div>
-                                    <div
-                                        class="font-extrabold mt-0.5"
-                                        :class="Number(selectedCycleDetail.cycle.cash_variance_yer || 0) < 0 ? 'text-[#E11D48] dark:text-rose-400' : (Number(selectedCycleDetail.cycle.cash_variance_yer || 0) > 0 ? 'text-[#D97706]' : 'text-[#059669] dark:text-[#10B981]')"
-                                        x-text="(Number(selectedCycleDetail.cycle.cash_variance_yer || 0) < 0 ? 'عجز ' : (Number(selectedCycleDetail.cycle.cash_variance_yer || 0) > 0 ? 'زيادة ' : 'مطابق ')) + formatMoney(Math.abs(Number(selectedCycleDetail.cycle.cash_variance_yer || 0))) + ' ر.ي'"
-                                    ></div>
+                                    <div class="font-extrabold mt-0.5 space-y-0.5" x-html="formatVarianceBreakdownHtml((selectedCycleDetail.financial_summary && selectedCycleDetail.financial_summary.cash_variance_by_currency) || selectedCycleDetail.cycle.cash_variance_by_currency || selectedCycleDetail.cash_boxes)"></div>
                                 </div>
                             </div>
 
@@ -495,8 +496,8 @@
                                         x-text="formatRemainingStockAction(selectedCycleDetail)"
                                     ></span>
                                 </div>
-                                <span x-show="Number(selectedCycleDetail.remaining_stock_value_yer || 0) > 0" class="font-extrabold text-[#1C2434] dark:text-white tabular-nums">
-                                    القيمة: <span x-text="formatMoney(selectedCycleDetail.remaining_stock_value_yer)"></span> ر.ي
+                                <span x-show="currencyBreakdownEntries((selectedCycleDetail.inventory_reconciliation && selectedCycleDetail.inventory_reconciliation.remaining_stock_value_by_currency) || selectedCycleDetail.remaining_stock_value_by_currency).length > 0" class="font-extrabold text-[#1C2434] dark:text-white tabular-nums">
+                                    القيمة: <span x-text="formatCurrencyBreakdown((selectedCycleDetail.inventory_reconciliation && selectedCycleDetail.inventory_reconciliation.remaining_stock_value_by_currency) || selectedCycleDetail.remaining_stock_value_by_currency)"></span>
                                 </span>
                             </div>
 

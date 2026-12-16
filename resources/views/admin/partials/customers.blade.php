@@ -4,11 +4,8 @@
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3">
             <div>
                 <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي مديونيات البقالات (عليه)</div>
-                <div class="text-lg font-extrabold text-[#E11D48] dark:text-rose-400 tabular-nums mt-0.5">
-                    <span x-text="formatMoney(customerSummaryStats.total_debt_yer)">0</span>
-                    <span class="text-xs font-bold">ر.ي</span>
-                </div>
-                <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-0.5 tabular-nums">
+                <div class="text-base sm:text-lg font-extrabold text-[#E11D48] dark:text-rose-400 tabular-nums mt-1 space-y-0.5" x-html="formatCurrencyBreakdownHtml(customerSummaryStats.debt_by_currency)">0</div>
+                <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-1 tabular-nums">
                     <span x-text="customerSummaryStats.indebted_customers_count">0</span> بقالة مدينة
                 </div>
             </div>
@@ -23,11 +20,8 @@
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3">
             <div>
                 <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي الأرصدة الدائنة (له)</div>
-                <div class="text-lg font-extrabold text-[#3C50E0] dark:text-indigo-400 tabular-nums mt-0.5">
-                    <span x-text="formatMoney(customerSummaryStats.total_credit_yer)">0</span>
-                    <span class="text-xs font-bold">ر.ي</span>
-                </div>
-                <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-0.5">مبالغ مدفوعة مقدماً</div>
+                <div class="text-base sm:text-lg font-extrabold text-[#3C50E0] dark:text-indigo-400 tabular-nums mt-1 space-y-0.5" x-html="formatCurrencyBreakdownHtml(customerSummaryStats.credit_by_currency)">0</div>
+                <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-1">مبالغ مدفوعة مقدماً</div>
             </div>
             <span class="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-400 flex items-center justify-center shrink-0">
                 <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85">

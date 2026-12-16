@@ -105,7 +105,7 @@
                 >
                     <template x-for="box in $store.ui.cycleCashBoxes" :key="'dbox-' + box.currency_code">
                         <span class="px-2 py-0.5 rounded-md bg-white/15 text-[10px] font-extrabold text-white tabular-nums">
-                            <span x-text="box.currency_code"></span>:
+                            <span>صندوق:</span>
                             <span x-text="$store.ui.formatMoney(box.expected_amount) + ' ' + $store.ui.currencySymbol(box.currency_code)"></span>
                         </span>
                     </template>

@@ -147,7 +147,7 @@
                 <span class="text-xs font-extrabold text-[#3C50E0] dark:text-indigo-300 tabular-nums">
                     بضاعة مرحّلة بانتظار الدورة القادمة (من الدورة #<span x-text="distributorProfileData.pending_carryover.from_cycle_id"></span>)
                 </span>
-                <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums" x-text="formatMoney(distributorProfileData.pending_carryover.value_yer) + ' ر.ي'"></span>
+                <span class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums" x-text="formatCurrencyBreakdown(distributorProfileData.pending_carryover.value_by_currency)"></span>
             </div>
             <p class="text-[11.5px] text-[#64748B] dark:text-[#94A3B8]">
                 سيتم نقل هذه الأصناف تلقائياً إلى مخزون السيارة فور فتح الدورة الجديدة للموزع.
@@ -159,7 +159,7 @@
     <div x-show="distributorProfileData !== null" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 tabular-nums">
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">قيمة مخزون السيارة الحالي</div>
-            <div class="text-xl font-extrabold text-[#1C2434] dark:text-white mt-1.5" x-text="formatMoney(distributorProfileData ? distributorProfileData.total_van_stock_value_yer : 0) + ' ر.ي'"></div>
+            <div class="text-lg sm:text-xl font-extrabold text-[#1C2434] dark:text-white mt-1.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((distributorProfileData && distributorProfileData.remaining_stock_value_by_currency) || vanStockTotalsByCurrency(distributorProfileData ? distributorProfileData.van_stocks : []))"></div>
             <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-1">
                 <span x-text="distributorProfileData && distributorProfileData.van_stocks ? distributorProfileData.van_stocks.length : 0">0</span> أصناف متوفرة في السيارة
             </div>
@@ -167,7 +167,7 @@
 
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">مبيعات الدورة الحالية</div>
-            <div class="text-xl font-extrabold text-[#1C2434] dark:text-white mt-1.5" x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.total_sales_yer : 0) + ' ر.ي'"></div>
+            <div class="text-lg sm:text-xl font-extrabold text-[#1C2434] dark:text-white mt-1.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle && distributorProfileData.stats.current_cycle.sales_by_currency) || (distributorProfileData ? distributorProfileData.sales_by_currency : null))"></div>
             <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-1">
                 <span x-text="distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.invoices_count : 0">0</span> فاتورة مبيعات مصدرة
             </div>
@@ -175,7 +175,7 @@
 
         <div class="rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-xs font-bold text-[#059669] dark:text-[#10B981]">الكاش المتوقع توريده</div>
-            <div class="text-xl font-extrabold text-[#059669] dark:text-[#10B981] mt-1.5" x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.expected_cash_yer : 0) + ' ر.ي'"></div>
+            <div class="text-lg sm:text-xl font-extrabold text-[#059669] dark:text-[#10B981] mt-1.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle && distributorProfileData.stats.current_cycle.expected_cash_by_currency) || (distributorProfileData ? distributorProfileData.expected_cash_by_currency : null))"></div>
             <div class="text-[11px] font-semibold text-[#059669]/80 dark:text-emerald-300/80 mt-1">
                 <span x-text="distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.payments_count : 0">0</span> سند قبض مسجل
             </div>
@@ -183,9 +183,12 @@
 
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي المبيعات التراكمي</div>
-            <div class="text-xl font-extrabold text-[#3C50E0] dark:text-indigo-400 mt-1.5" x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.lifetime ? distributorProfileData.stats.lifetime.total_sales_yer : 0) + ' ر.ي'"></div>
+            <div class="text-lg sm:text-xl font-extrabold text-[#3C50E0] dark:text-indigo-400 mt-1.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.lifetime ? distributorProfileData.stats.lifetime.sales_by_currency : null)"></div>
             <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-1">
-                التحصيل التراكمي: <span x-text="formatMoney(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.lifetime ? distributorProfileData.stats.lifetime.total_collections_yer : 0)">0</span> ر.ي
+                التحصيل التراكمي: <span x-text="formatCurrencyBreakdown(distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.lifetime ? distributorProfileData.stats.lifetime.collections_by_currency : null)">0</span>
+            </div>
+            <div class="text-[11px] font-bold text-[#E11D48] dark:text-rose-400 mt-0.5">
+                مديونية خط السير: <span x-text="formatCurrencyBreakdown(distributorProfileData ? distributorProfileData.market_debt_by_currency : null)">0</span>
             </div>
         </div>
     </div>
@@ -249,7 +252,7 @@
                                         <span x-show="isCartonOnlyItem(st)" class="inline-flex px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#313D4A] text-[10px] font-bold text-[#64748B] dark:text-slate-300" x-text="(st.major_unit_name || st.large_unit_name || 'كرتون') + ' فقط'"></span>
                                         <template x-if="st.active_clearance">
                                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[10.5px] font-extrabold border border-amber-200/70 dark:border-amber-500/30">
-                                                <span x-text="'سعر تصفية: ' + formatMoney(st.active_clearance.clearance_price) + ' ر.ي'"></span>
+                                                <span x-text="'سعر تصفية: ' + formatMoney(st.active_clearance.clearance_price) + ' ' + currencySymbol(st.currency_code || 'SAR')"></span>
                                                 <span x-text="'• متبقي ' + st.active_clearance.remaining_cartons + ' / ' + st.active_clearance.max_cartons + ' ' + (st.major_unit_name || st.large_unit_name || 'كرتون')"></span>
                                             </span>
                                         </template>
@@ -258,7 +261,7 @@
                                 </td>
                                 <td class="py-3.5 px-4 text-center font-extrabold text-[#1C2434] dark:text-white" x-text="st.cartons_qty + ' ' + (st.major_unit_name || st.large_unit_name || 'كرتون')"></td>
                                 <td class="py-3.5 px-4 text-center font-bold text-[#64748B] dark:text-slate-300" x-text="formatSmallUnitsCell(st)"></td>
-                                <td class="py-3.5 px-4 text-center font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(st.estimated_value_yer || 0) + ' ر.ي'"></td>
+                                <td class="py-3.5 px-4 text-center font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(st.estimated_value != null ? st.estimated_value : (st.estimated_value_yer || 0)) + ' ' + currencySymbol(st.currency_code || 'SAR')"></td>
                                 <td class="py-3.5 px-4 text-left whitespace-nowrap">
                                     <div class="flex items-center justify-end gap-1.5">
                                         <button
@@ -292,10 +295,10 @@
                                 <div class="text-sm font-extrabold text-[#1C2434] dark:text-white truncate" x-text="st.product_name"></div>
                                 <div class="text-xs font-bold text-[#64748B] dark:text-[#94A3B8] mt-1" x-text="formatVanStockQty(st)"></div>
                             </div>
-                            <div class="text-left font-extrabold text-sm text-[#059669] dark:text-[#10B981] shrink-0" x-text="formatMoney(st.estimated_value_yer || 0) + ' ر.ي'"></div>
+                            <div class="text-left font-extrabold text-sm text-[#059669] dark:text-[#10B981] shrink-0" x-text="formatMoney(st.estimated_value != null ? st.estimated_value : (st.estimated_value_yer || 0)) + ' ' + currencySymbol(st.currency_code || 'SAR')"></div>
                         </div>
                         <div x-show="st.active_clearance" class="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[11px] font-extrabold">
-                            <span x-text="st.active_clearance ? ('تصفية: ' + formatMoney(st.active_clearance.clearance_price) + ' ر.ي • متبقي ' + st.active_clearance.remaining_cartons + ' / ' + st.active_clearance.max_cartons + ' ' + (st.major_unit_name || st.large_unit_name || 'كرتون')) : ''"></span>
+                            <span x-text="st.active_clearance ? ('تصفية: ' + formatMoney(st.active_clearance.clearance_price) + ' ' + currencySymbol(st.currency_code || 'SAR') + ' • متبقي ' + st.active_clearance.remaining_cartons + ' / ' + st.active_clearance.max_cartons + ' ' + (st.major_unit_name || st.large_unit_name || 'كرتون')) : ''"></span>
                         </div>
                         <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
                             <button
@@ -407,8 +410,8 @@
                                         ></span>
                                     </td>
                                     <td class="py-3 px-4">
-                                        <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cyc.total_sales_yer) + ' ر.ي'"></div>
-                                        <div class="text-[11px] text-[#059669] dark:text-[#10B981]" x-text="'متوقع: ' + formatMoney(cyc.expected_cash_yer) + ' ر.ي'"></div>
+                                        <div class="font-extrabold text-[#1C2434] dark:text-white space-y-0.5" x-html="formatCurrencyBreakdownHtml(cyc.sales_by_currency)"></div>
+                                        <div class="text-[11px] text-[#059669] dark:text-[#10B981]" x-text="'متوقع: ' + formatCurrencyBreakdown(cyc.expected_cash_by_currency)"></div>
                                     </td>
                                     <td class="py-3 px-4 text-left">
                                         <button
@@ -442,9 +445,9 @@
                             </div>
                             <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums" x-text="formatDateTime(cyc.opened_at) + (cyc.closed_at ? ' — ' + formatDateTime(cyc.closed_at) : '')"></div>
                             <div x-show="cyc.status === 'closed' && cyc.closed_by_name" class="text-[10.5px] font-semibold text-[#059669] dark:text-[#10B981]" x-text="'أُغلقت بواسطة: ' + cyc.closed_by_name"></div>
-                            <div class="flex items-center justify-between tabular-nums">
-                                <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="'مبيعات: ' + formatMoney(cyc.total_sales_yer) + ' ر.ي'"></span>
-                                <span class="font-bold text-[#059669] dark:text-[#10B981]" x-text="'متوقع: ' + formatMoney(cyc.expected_cash_yer) + ' ر.ي'"></span>
+                            <div class="flex items-center justify-between gap-2 tabular-nums">
+                                <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="'مبيعات: ' + formatCurrencyBreakdown(cyc.sales_by_currency)"></span>
+                                <span class="font-bold text-[#059669] dark:text-[#10B981]" x-text="'متوقع: ' + formatCurrencyBreakdown(cyc.expected_cash_by_currency)"></span>
                             </div>
                         </div>
                     </template>
@@ -504,11 +507,16 @@
                                 <td class="py-3.5 px-4 text-[#64748B] dark:text-slate-300 font-bold" x-text="rc.region_name || '—'"></td>
                                 <td class="py-3.5 px-4 text-[#64748B] dark:text-[#94A3B8] font-semibold" dir="ltr" x-text="rc.phone_local || '—'"></td>
                                 <td class="py-3.5 px-4 text-center">
-                                    <span
-                                        class="inline-flex px-2.5 py-1 rounded-full text-[11px] font-extrabold"
-                                        :class="formatBalanceBadgeClass(rc.current_balance)"
-                                        x-text="formatBalanceLabel(rc.current_balance)"
-                                    ></span>
+                                    <div class="flex flex-wrap items-center justify-center gap-1" x-show="customerCurrencyBadges(rc).length > 0">
+                                        <template x-for="b in customerCurrencyBadges(rc)" :key="'rcb-' + rc.id + '-' + b.currency_code">
+                                            <span
+                                                class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-extrabold"
+                                                :class="b.status === 'debt' ? 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300' : 'bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300'"
+                                                x-text="b.text"
+                                            ></span>
+                                        </template>
+                                    </div>
+                                    <span x-show="customerCurrencyBadges(rc).length === 0" class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981]">خالص</span>
                                 </td>
                                 <td class="py-3.5 px-4 text-left">
                                     <span class="px-3 py-1 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] text-[#1C2434] dark:text-white text-[11px] font-bold">عرض الكشف</span>
@@ -527,11 +535,16 @@
                             <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="rc.name"></div>
                             <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-0.5 tabular-nums" x-text="(rc.region_name || '—') + (rc.phone_local ? ' • ' + rc.phone_local : '')"></div>
                         </div>
-                        <span
-                            class="px-2.5 py-1 rounded-full text-[11px] font-extrabold tabular-nums shrink-0"
-                            :class="formatBalanceBadgeClass(rc.current_balance)"
-                            x-text="formatBalanceLabel(rc.current_balance)"
-                        ></span>
+                        <div class="flex flex-wrap items-center justify-end gap-1 tabular-nums shrink-0">
+                            <template x-for="b in customerCurrencyBadges(rc)" :key="'rcmb-' + rc.id + '-' + b.currency_code">
+                                <span
+                                    class="px-2 py-0.5 rounded-full text-[10.5px] font-extrabold"
+                                    :class="b.status === 'debt' ? 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300' : 'bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300'"
+                                    x-text="b.text"
+                                ></span>
+                            </template>
+                            <span x-show="customerCurrencyBadges(rc).length === 0" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981]">خالص</span>
+                        </div>
                     </div>
                 </template>
             </div>

@@ -42,9 +42,16 @@
             </div>
 
             <div class="mt-3.5">
-                <div class="flex items-baseline gap-1.5 tabular-nums">
-                    <span class="text-xl sm:text-2xl font-extrabold text-[#1C2434] dark:text-white leading-none" x-text="formatMoney(kpis.today_sales_yer)">0</span>
-                    <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.ي</span>
+                <div class="space-y-1 tabular-nums" x-show="currencyBreakdownEntries(kpis.today_sales_by_currency).length > 0">
+                    <template x-for="entry in currencyBreakdownEntries(kpis.today_sales_by_currency)" :key="'ts-' + entry.currency_code">
+                        <div class="flex items-baseline gap-1.5">
+                            <span class="text-lg sm:text-xl font-extrabold text-[#1C2434] dark:text-white leading-tight" x-text="formatMoney(entry.amount)"></span>
+                            <span class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="entry.symbol"></span>
+                        </div>
+                    </template>
+                </div>
+                <div class="flex items-baseline gap-1.5 tabular-nums" x-show="currencyBreakdownEntries(kpis.today_sales_by_currency).length === 0">
+                    <span class="text-xl sm:text-2xl font-extrabold text-[#1C2434] dark:text-white leading-none">0</span>
                 </div>
                 <div class="mt-1.5 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">إجمالي مبيعات اليوم</div>
             </div>
@@ -66,9 +73,16 @@
             </div>
 
             <div class="mt-3.5">
-                <div class="flex items-baseline gap-1.5 tabular-nums">
-                    <span class="text-xl sm:text-2xl font-extrabold text-[#1C2434] dark:text-white leading-none" x-text="formatMoney(kpis.today_collections_yer)">0</span>
-                    <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.ي</span>
+                <div class="space-y-1 tabular-nums" x-show="currencyBreakdownEntries(kpis.today_collections_by_currency).length > 0">
+                    <template x-for="entry in currencyBreakdownEntries(kpis.today_collections_by_currency)" :key="'tc-' + entry.currency_code">
+                        <div class="flex items-baseline gap-1.5">
+                            <span class="text-lg sm:text-xl font-extrabold text-[#1C2434] dark:text-white leading-tight" x-text="formatMoney(entry.amount)"></span>
+                            <span class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="entry.symbol"></span>
+                        </div>
+                    </template>
+                </div>
+                <div class="flex items-baseline gap-1.5 tabular-nums" x-show="currencyBreakdownEntries(kpis.today_collections_by_currency).length === 0">
+                    <span class="text-xl sm:text-2xl font-extrabold text-[#1C2434] dark:text-white leading-none">0</span>
                 </div>
                 <div class="mt-1.5 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">تحصيلات اليوم النقدية</div>
             </div>
@@ -88,9 +102,16 @@
             </div>
 
             <div class="mt-3.5">
-                <div class="flex items-baseline gap-1.5 tabular-nums">
-                    <span class="text-xl sm:text-2xl font-extrabold text-[#E11D48] dark:text-rose-400 leading-none" x-text="formatMoney(kpis.total_customer_debt_yer)">0</span>
-                    <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.ي</span>
+                <div class="space-y-1 tabular-nums" x-show="currencyBreakdownEntries(kpis.market_debt_by_currency).length > 0">
+                    <template x-for="entry in currencyBreakdownEntries(kpis.market_debt_by_currency)" :key="'md-' + entry.currency_code">
+                        <div class="flex items-baseline gap-1.5">
+                            <span class="text-lg sm:text-xl font-extrabold text-[#E11D48] dark:text-rose-400 leading-tight" x-text="formatMoney(entry.amount)"></span>
+                            <span class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="entry.symbol"></span>
+                        </div>
+                    </template>
+                </div>
+                <div class="flex items-baseline gap-1.5 tabular-nums" x-show="currencyBreakdownEntries(kpis.market_debt_by_currency).length === 0">
+                    <span class="text-xl sm:text-2xl font-extrabold text-[#E11D48] dark:text-rose-400 leading-none">0</span>
                 </div>
                 <div class="mt-1.5 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">إجمالي مديونيات البقالات</div>
             </div>
@@ -119,6 +140,49 @@
                     <span x-text="kpis.active_regions_count || 0">0</span> مناطق •
                     <span x-text="kpis.total_customers_count || 0">0</span> بقالة
                 </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Row 1.5: Active Operations Cash & Van Stock Strip (Per-Currency Exact Totals) --}}
+    <div x-show="hasSnapshot || !loadingBootstrap" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] px-4 py-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981] flex items-center justify-center shrink-0">
+                    <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-[#1C2434] dark:text-white">الكاش المتوقع بالدورات المفتوحة</div>
+                    <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">رصيد الصناديق الفعلي باليد لكل عملة</div>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-end gap-1.5 tabular-nums shrink-0">
+                <template x-for="entry in currencyBreakdownEntries(kpis.expected_cash_by_currency)" :key="'exp-' + entry.currency_code">
+                    <span class="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-xs font-extrabold text-[#059669] dark:text-[#10B981]" x-text="entry.text"></span>
+                </template>
+                <span x-show="currencyBreakdownEntries(kpis.expected_cash_by_currency).length === 0" class="text-sm font-extrabold text-[#64748B] dark:text-[#94A3B8]">0</span>
+            </div>
+        </div>
+
+        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] px-4 py-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-[#313D4A] text-[#1C2434] dark:text-slate-200 flex items-center justify-center shrink-0">
+                    <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10" />
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-[#1C2434] dark:text-white">قيمة مخزون السيارات الحالي</div>
+                    <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">إجمالي البضاعة المتبقية بعملات تسعيرها</div>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-end gap-1.5 tabular-nums shrink-0">
+                <template x-for="entry in currencyBreakdownEntries(kpis.remaining_stock_value_by_currency)" :key="'stk-' + entry.currency_code">
+                    <span class="px-2.5 py-1 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] border border-[#E2E8F0] dark:border-[#2E3A47] text-xs font-extrabold text-[#1C2434] dark:text-white" x-text="entry.text"></span>
+                </template>
+                <span x-show="currencyBreakdownEntries(kpis.remaining_stock_value_by_currency).length === 0" class="text-sm font-extrabold text-[#64748B] dark:text-[#94A3B8]">0</span>
             </div>
         </div>
     </div>
@@ -152,10 +216,10 @@
                         <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="hoveredDayItem.day_label"></span>
                         <div class="flex flex-wrap items-center gap-4">
                             <span class="text-[#059669] dark:text-[#10B981] font-bold">
-                                المبيعات: <span x-text="formatMoney(hoveredDayItem.sales_yer)"></span> ر.ي
+                                المبيعات: <span x-text="formatCurrencyBreakdown(hoveredDayItem.sales_by_currency)"></span>
                             </span>
                             <span class="text-[#3C50E0] dark:text-indigo-400 font-bold">
-                                التحصيلات: <span x-text="formatMoney(hoveredDayItem.collections_yer)"></span> ر.ي
+                                التحصيلات: <span x-text="formatCurrencyBreakdown(hoveredDayItem.collections_by_currency)"></span>
                             </span>
                         </div>
                     </div>
@@ -327,17 +391,16 @@
 
                     <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-5 pointer-events-none">
                         <template x-if="hoveredDebtSegment !== null">
-                            <div class="space-y-0.5">
-                                <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8] truncate max-w-[92px]" x-text="hoveredDebtSegment.customer_name"></div>
-                                <div class="text-sm font-extrabold text-[#1C2434] dark:text-white tabular-nums leading-tight" x-text="formatMoney(hoveredDebtSegment.current_balance)"></div>
-                                <div class="text-[10px] font-bold tabular-nums" :style="'color:' + hoveredDebtSegment.color" x-text="hoveredDebtSegment.percentage + '% • ر.ي'"></div>
+                            <div class="space-y-0.5 max-w-[104px]">
+                                <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8] truncate" x-text="hoveredDebtSegment.customer_name"></div>
+                                <div class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums leading-tight space-y-0.5" x-html="formatCurrencyBreakdownHtml(hoveredDebtSegment.debt_by_currency)"></div>
+                                <div class="text-[10px] font-bold tabular-nums" :style="'color:' + hoveredDebtSegment.color" x-text="hoveredDebtSegment.percentage + '%'"></div>
                             </div>
                         </template>
                         <template x-if="hoveredDebtSegment === null">
-                            <div class="space-y-0.5">
+                            <div class="space-y-0.5 max-w-[104px]">
                                 <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي الديون</div>
-                                <div class="text-sm font-extrabold text-[#1C2434] dark:text-white tabular-nums leading-tight" x-text="formatMoney(kpis.total_customer_debt_yer)">0</div>
-                                <div class="text-[10px] font-semibold text-[#64748B] dark:text-[#94A3B8]">ر.ي</div>
+                                <div class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums leading-tight space-y-0.5" x-html="formatCurrencyBreakdownHtml(kpis.market_debt_by_currency)">0</div>
                             </div>
                         </template>
                     </div>
@@ -377,9 +440,9 @@
                         <div class="flex items-center gap-2 shrink-0 tabular-nums">
                             <span class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="seg.percentage + '%'"></span>
                             <span
-                                class="font-extrabold"
+                                class="font-extrabold text-left"
                                 :class="seg.is_other ? 'text-[#64748B] dark:text-slate-300' : 'text-[#1C2434] dark:text-slate-100'"
-                                x-text="formatMoney(seg.current_balance) + ' ر.ي'"
+                                x-text="formatCurrencyBreakdown(seg.debt_by_currency)"
                             ></span>
                         </div>
                     </div>
@@ -466,8 +529,12 @@
                                 <span x-text="cycle.custodies_count">0</span> عهدة •
                                 <span x-text="cycle.invoices_count">0</span> فاتورة مبيعات
                             </td>
-                            <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_sales_yer) + ' ر.ي'"></td>
-                            <td class="py-3.5 px-4 font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_collections_yer) + ' ر.ي'"></td>
+                            <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap">
+                                <div x-html="formatCurrencyBreakdownHtml(cycle.sales_by_currency)"></div>
+                            </td>
+                            <td class="py-3.5 px-4 font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums whitespace-nowrap">
+                                <div x-html="formatCurrencyBreakdownHtml(cycle.collections_by_currency)"></div>
+                            </td>
                             <td class="py-3.5 px-4 text-left whitespace-nowrap">
                                 <div class="flex items-center justify-end gap-1.5">
                                     <button
@@ -521,11 +588,11 @@
                     <div class="grid grid-cols-2 gap-2 rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] p-2.5 text-[11px] tabular-nums">
                         <div>
                             <div class="text-[#64748B] dark:text-[#94A3B8]">المبيعات</div>
-                            <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cycle.total_sales_yer) + ' ر.ي'"></div>
+                            <div class="font-extrabold text-[#1C2434] dark:text-white space-y-0.5" x-html="formatCurrencyBreakdownHtml(cycle.sales_by_currency)"></div>
                         </div>
                         <div>
                             <div class="text-[#64748B] dark:text-[#94A3B8]">التحصيلات</div>
-                            <div class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(cycle.total_collections_yer) + ' ر.ي'"></div>
+                            <div class="font-extrabold text-[#059669] dark:text-[#10B981] space-y-0.5" x-html="formatCurrencyBreakdownHtml(cycle.collections_by_currency)"></div>
                         </div>
                         <div>
                             <div class="text-[#64748B] dark:text-[#94A3B8]">النشاط</div>

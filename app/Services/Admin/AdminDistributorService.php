@@ -8,6 +8,7 @@ use App\Models\AdminSyncLog;
 use App\Models\AuditLog;
 use App\Models\Custody;
 use App\Models\Customer;
+use App\Models\CustomerAccount;
 use App\Models\DistributorProductClearance;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -16,6 +17,7 @@ use App\Models\Region;
 use App\Models\SettlementCycle;
 use App\Models\User;
 use App\Models\VanStock;
+use App\Services\CurrencyExchangeService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -462,17 +464,42 @@ class AdminDistributorService
                 ->first();
 
             if ($pendingCycle !== null) {
+                $pendingItems = is_array($pendingCycle->remaining_stock_snapshot) ? $pendingCycle->remaining_stock_snapshot : [];
+                $pendingCurrMap = [];
+                $missingPids = [];
+                foreach ($pendingItems as $pi) {
+                    if (is_array($pi) && empty($pi['currency_code']) && ! empty($pi['product_id'])) {
+                        $missingPids[] = (int) $pi['product_id'];
+                    }
+                }
+                $pidCurrMap = $missingPids !== []
+                    ? Product::query()->whereIn('id', array_unique($missingPids))->pluck('currency_code', 'id')->all()
+                    : [];
+                foreach ($pendingItems as &$pi) {
+                    if (! is_array($pi)) {
+                        continue;
+                    }
+                    $pid = (int) ($pi['product_id'] ?? 0);
+                    $curr = strtoupper(trim((string) ($pi['currency_code'] ?? ($pidCurrMap[$pid] ?? 'SAR'))));
+                    $pi['currency_code'] = $curr;
+                    $val = round((float) ($pi['estimated_value'] ?? $pi['estimated_value_yer'] ?? 0.0), 2);
+                    $pi['estimated_value'] = $val;
+                    $pendingCurrMap[$curr] = ($pendingCurrMap[$curr] ?? 0.0) + $val;
+                }
+                unset($pi);
+
                 $pendingCarryover = [
                     'from_cycle_id' => (int) $pendingCycle->id,
                     'closed_at' => $pendingCycle->closed_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
                     'value_yer' => round((float) $pendingCycle->remaining_stock_value_yer, 2),
-                    'items' => is_array($pendingCycle->remaining_stock_snapshot) ? $pendingCycle->remaining_stock_snapshot : [],
+                    'value_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($pendingCurrMap),
+                    'items' => $pendingItems,
                 ];
             }
         }
 
         $vanStocksRows = VanStock::query()
-            ->with('product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price')
+            ->with('product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code')
             ->where('distributor_id', $loadedDistributor->id)
             ->where('quantity_base_units', '>', 0)
             ->orderBy('product_id')
@@ -499,45 +526,66 @@ class AdminDistributorService
         // Current Cycle Financial Stats
         $currentStats = [
             'total_custodies_yer' => 0.0,
+            'custodies_by_currency' => [],
             'carried_over_value_yer' => 0.0,
+            'carried_over_by_currency' => [],
             'total_sales_yer' => 0.0,
+            'sales_by_currency' => [],
             'cash_sales_yer' => 0.0,
+            'cash_sales_by_currency' => [],
             'credit_sales_yer' => 0.0,
+            'credit_sales_by_currency' => [],
             'payments_collected_yer' => 0.0,
+            'collections_by_currency' => [],
             'expected_cash_yer' => 0.0,
+            'expected_cash_by_currency' => [],
             'invoices_count' => 0,
             'payments_count' => 0,
             'currency_breakdown' => [],
         ];
 
         if ($activeCycleModel !== null) {
-            $cycleCustodiesYer = (float) Custody::query()
+            $cycleCustodies = Custody::query()
                 ->where('settlement_cycle_id', $activeCycleModel->id)
-                ->sum('calculated_total');
+                ->get(['currency_code', 'calculated_total']);
+            $cycleCustodiesYer = (float) $cycleCustodies->sum('calculated_total');
             $carriedInYer = $activeCycleModel->carried_over_from_cycle_id !== null
                 ? (float) (SettlementCycle::query()->whereKey($activeCycleModel->carried_over_from_cycle_id)->value('remaining_stock_value_yer') ?? 0.0)
                 : 0.0;
 
             $cycleInvoices = Invoice::query()
                 ->where('settlement_cycle_id', $activeCycleModel->id)
-                ->get(['id', 'currency_code', 'grand_total_base', 'paid_amount_base', 'paid_amount_original', 'remaining_credit_base']);
+                ->get(['id', 'currency_code', 'grand_total_original', 'grand_total_base', 'paid_amount_base', 'paid_amount_original', 'remaining_credit_base']);
             $cyclePayments = Payment::query()
                 ->where('settlement_cycle_id', $activeCycleModel->id)
-                ->get(['id', 'invoice_id', 'currency_code', 'amount_original', 'amount_base']);
+                ->get(['id', 'invoice_id', 'currency_code', 'paid_currency_code', 'paid_amount', 'amount_original', 'amount_base']);
 
             $paidSales = (float) $cycleInvoices->sum('paid_amount_base');
             $linkedPayments = (float) $cyclePayments->whereNotNull('invoice_id')->sum('amount_base');
             $standalonePayments = (float) $cyclePayments->whereNull('invoice_id')->sum('amount_base');
             $expectedCash = round(max($paidSales, $linkedPayments) + $standalonePayments, 2);
 
+            $cusCurrMap = [];
+            foreach ($cycleCustodies as $cc) {
+                $curr = strtoupper(trim((string) ($cc->currency_code ?: 'SAR')));
+                $cusCurrMap[$curr] = ($cusCurrMap[$curr] ?? 0.0) + (float) $cc->calculated_total;
+            }
+
             $currentStats = [
                 'total_custodies_yer' => round($cycleCustodiesYer, 2),
+                'custodies_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($cusCurrMap),
                 'carried_over_value_yer' => round($carriedInYer, 2),
+                'carried_over_by_currency' => [],
                 'total_sales_yer' => round((float) $cycleInvoices->sum('grand_total_base'), 2),
+                'sales_by_currency' => $activeCycleSummary['sales_by_currency'] ?? [],
                 'cash_sales_yer' => round($paidSales, 2),
+                'cash_sales_by_currency' => $activeCycleSummary['cash_sales_by_currency'] ?? [],
                 'credit_sales_yer' => round((float) $cycleInvoices->sum('remaining_credit_base'), 2),
+                'credit_sales_by_currency' => $activeCycleSummary['credit_sales_by_currency'] ?? [],
                 'payments_collected_yer' => $expectedCash,
+                'collections_by_currency' => $activeCycleSummary['collections_by_currency'] ?? [],
                 'expected_cash_yer' => $expectedCash,
+                'expected_cash_by_currency' => $activeCycleSummary['expected_cash_by_currency'] ?? [],
                 'invoices_count' => $cycleInvoices->count(),
                 'payments_count' => $cyclePayments->count(),
                 'currency_breakdown' => $this->cycleService->buildCurrencyBreakdown($cycleInvoices, $cyclePayments),
@@ -558,6 +606,22 @@ class AdminDistributorService
             ->selectRaw("COUNT(*) as total_cnt, SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END) as closed_cnt")
             ->first();
 
+        $lifetimeSalesCurrRaw = Invoice::query()
+            ->where('distributor_id', $loadedDistributor->id)
+            ->selectRaw("COALESCE(NULLIF(currency_code, ''), 'SAR') as curr, COALESCE(SUM(grand_total_original), 0) as total_sales")
+            ->groupBy('curr')
+            ->pluck('total_sales', 'curr')
+            ->all();
+        $lifetimeSalesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($lifetimeSalesCurrRaw);
+
+        $lifetimePayCurrRaw = Payment::query()
+            ->where('distributor_id', $loadedDistributor->id)
+            ->selectRaw("CASE WHEN paid_amount IS NOT NULL AND COALESCE(paid_currency_code, '') != '' THEN paid_currency_code ELSE currency_code END as curr, COALESCE(SUM(COALESCE(paid_amount, amount_original)), 0) as total_paid")
+            ->groupBy('curr')
+            ->pluck('total_paid', 'curr')
+            ->all();
+        $lifetimeCollectionsByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($lifetimePayCurrRaw);
+
         $lifetimeCollections = round(
             max((float) ($lifetimeInvAgg?->paid_sales ?? 0.0), (float) ($lifetimePayAgg?->linked_payments ?? 0.0))
                 + (float) ($lifetimePayAgg?->standalone_payments ?? 0.0),
@@ -566,7 +630,9 @@ class AdminDistributorService
 
         $lifetimeStats = [
             'total_sales_yer' => round((float) ($lifetimeInvAgg?->total_sales ?? 0.0), 2),
+            'sales_by_currency' => $lifetimeSalesByCurrency,
             'total_collections_yer' => $lifetimeCollections,
+            'collections_by_currency' => $lifetimeCollectionsByCurrency,
             'total_invoices_count' => (int) ($lifetimeInvAgg?->cnt ?? 0),
             'total_payments_count' => (int) ($lifetimePayAgg?->cnt ?? 0),
             'total_cycles_count' => (int) ($lifetimeCycleAgg?->total_cnt ?? 0),
@@ -603,8 +669,9 @@ class AdminDistributorService
             ->with([
                 'customer:id,name,phone,region_id,address,current_balance',
                 'customer.region:id,name',
+                'customerAccount:id,customer_id,currency_code',
                 'distributor:id,name',
-                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+                'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code',
             ])
             ->where('distributor_id', $loadedDistributor->id)
             ->orderByDesc('id')
@@ -618,6 +685,7 @@ class AdminDistributorService
             ->with([
                 'customer:id,name,phone,region_id,address,current_balance',
                 'customer.region:id,name',
+                'customerAccount:id,customer_id,currency_code',
                 'distributor:id,name',
                 'currency:code,name_ar,symbol',
                 'invoice:id,invoice_number',
@@ -630,12 +698,30 @@ class AdminDistributorService
             ->values()
             ->all();
 
-        // Route Customers ordered by highest balance
+        // Route Customers ordered by highest balance + Route Market Debt by Currency
         $assignedRegionIds = $loadedDistributor->assignedRegions->pluck('id')->all();
+        $marketDebtByCurrency = [];
+        if ($assignedRegionIds !== []) {
+            $routeDebtRaw = CustomerAccount::query()
+                ->join('customers', 'customers.id', '=', 'customer_accounts.customer_id')
+                ->whereIn('customers.region_id', $assignedRegionIds)
+                ->where('customers.is_active', true)
+                ->where('customer_accounts.is_active', true)
+                ->where('customer_accounts.current_balance', '>', 0)
+                ->selectRaw('customer_accounts.currency_code as curr, COALESCE(SUM(customer_accounts.current_balance), 0) as total_debt')
+                ->groupBy('customer_accounts.currency_code')
+                ->pluck('total_debt', 'curr')
+                ->all();
+            $marketDebtByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($routeDebtRaw);
+        }
+
         $routeCustomers = $assignedRegionIds === []
             ? []
             : Customer::query()
-                ->with('region:id,name')
+                ->with([
+                    'region:id,name',
+                    'accounts' => fn ($q) => $q->orderBy('id'),
+                ])
                 ->whereIn('region_id', $assignedRegionIds)
                 ->orderByDesc('current_balance')
                 ->orderBy('name')
@@ -652,6 +738,13 @@ class AdminDistributorService
                         'current_balance' => number_format($bal, 2, '.', ''),
                         'balance_status' => $bal > 0.009 ? 'debt' : ($bal < -0.009 ? 'credit' : 'settled'),
                         'is_active' => (bool) $customer->is_active,
+                        'accounts' => $customer->accounts->map(static fn (CustomerAccount $acc): array => [
+                            'id' => (int) $acc->id,
+                            'currency_code' => (string) $acc->currency_code,
+                            'opening_balance' => number_format((float) $acc->opening_balance, 2, '.', ''),
+                            'current_balance' => number_format((float) $acc->current_balance, 2, '.', ''),
+                            'is_active' => (bool) $acc->is_active,
+                        ])->values()->all(),
                     ];
                 })
                 ->values()
@@ -663,6 +756,14 @@ class AdminDistributorService
             'pending_carryover' => $pendingCarryover,
             'van_stocks' => $vanSnapshot['items'],
             'total_van_stock_value_yer' => $vanSnapshot['total_value_yer'],
+            'total_van_stock_value_by_currency' => $vanSnapshot['value_by_currency'],
+            'remaining_stock_value_by_currency' => $vanSnapshot['value_by_currency'],
+            'market_debt_by_currency' => $marketDebtByCurrency,
+            'expected_cash_by_currency' => $currentStats['expected_cash_by_currency'],
+            'sales_by_currency' => $currentStats['sales_by_currency'],
+            'collections_by_currency' => $currentStats['collections_by_currency'],
+            'lifetime_sales_by_currency' => $lifetimeSalesByCurrency,
+            'lifetime_collections_by_currency' => $lifetimeCollectionsByCurrency,
             'stats' => [
                 'current_cycle' => $currentStats,
                 'lifetime' => $lifetimeStats,
@@ -718,13 +819,15 @@ class AdminDistributorService
             }
 
             $majorUnit = $product->majorUnitName();
+            $productCurrency = strtoupper(trim((string) ($product->currency_code ?: 'SAR')));
+            $currencySym = app(CurrencyExchangeService::class)->currencySymbol($productCurrency);
             $regularPrice = round((float) $product->carton_price, 2);
             $clearancePrice = round((float) $data['clearance_price'], 2);
 
             if ($clearancePrice <= 0.0 || $clearancePrice >= $regularPrice) {
                 throw DomainValidationException::withMessage(
                     'clearance_price',
-                    "سعر التصفية يجب أن يكون أكبر من صفر وأقل من سعر الـ {$majorUnit} الأساسي (".number_format($regularPrice, 2).' ر.ي).'
+                    "سعر التصفية يجب أن يكون أكبر من صفر وأقل من سعر الـ {$majorUnit} الأساسي (".number_format($regularPrice, 2)." {$currencySym})."
                 );
             }
 
@@ -795,7 +898,7 @@ class AdminDistributorService
                     'clearance_price' => $clearancePrice,
                     'max_cartons' => $maxCartons,
                     'reason' => $reason,
-                    'summary' => "تخصيص سعر تصفية للموزع {$distributor->name} — {$product->name}: ".number_format($clearancePrice, 2)." ر.ي / {$majorUnit} (سقف {$maxCartons} {$majorUnit})",
+                    'summary' => "تخصيص سعر تصفية للموزع {$distributor->name} — {$product->name}: ".number_format($clearancePrice, 2)." {$currencySym} / {$majorUnit} (سقف {$maxCartons} {$majorUnit})",
                 ],
                 'is_red_flag' => false,
                 'device_created_at' => $now,

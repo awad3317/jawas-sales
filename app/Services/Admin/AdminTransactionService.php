@@ -129,6 +129,21 @@ class AdminTransactionService
             ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(grand_total_base), 0) as total_sales, COALESCE(SUM(paid_amount_base), 0) as total_paid, COALESCE(SUM(remaining_credit_base), 0) as total_credit')
             ->first();
 
+        $invoiceCurrRows = (clone $query)
+            ->selectRaw("COALESCE(NULLIF(currency_code, ''), 'SAR') as curr, COALESCE(SUM(grand_total_original), 0) as total_sales, COALESCE(SUM(paid_amount_original), 0) as total_paid, COALESCE(SUM(CASE WHEN grand_total_original > paid_amount_original THEN grand_total_original - paid_amount_original ELSE 0 END), 0) as total_credit")
+            ->groupBy('curr')
+            ->get();
+
+        $salesByCurrencyMap = [];
+        $paidByCurrencyMap = [];
+        $creditByCurrencyMap = [];
+        foreach ($invoiceCurrRows as $iRow) {
+            $cCode = (string) $iRow->curr;
+            $salesByCurrencyMap[$cCode] = (float) $iRow->total_sales;
+            $paidByCurrencyMap[$cCode] = (float) $iRow->total_paid;
+            $creditByCurrencyMap[$cCode] = (float) $iRow->total_credit;
+        }
+
         $perPage = isset($filters['per_page']) && (int) $filters['per_page'] > 0
             ? min(200, (int) $filters['per_page'])
             : 40;
@@ -143,6 +158,9 @@ class AdminTransactionService
                 'total_sales_yer' => round((float) ($summaryRow?->total_sales ?? 0), 2),
                 'total_paid_yer' => round((float) ($summaryRow?->total_paid ?? 0), 2),
                 'total_credit_yer' => round((float) ($summaryRow?->total_credit ?? 0), 2),
+                'sales_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($salesByCurrencyMap),
+                'paid_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($paidByCurrencyMap),
+                'credit_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($creditByCurrencyMap),
             ],
             'pagination' => [
                 'current_page' => $paginator->currentPage(),
@@ -163,8 +181,9 @@ class AdminTransactionService
         $invoice->loadMissing([
             'customer:id,name,phone,region_id,address,current_balance',
             'customer.region:id,name',
+            'customerAccount:id,customer_id,currency_code',
             'distributor:id,name,phone',
-            'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price',
+            'items.product:id,name,sku,major_unit_name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code',
         ]);
 
         return $this->formatInvoiceItem($invoice, now('Asia/Aden'));
@@ -237,8 +256,8 @@ class AdminTransactionService
             ->first();
 
         $currencyRows = (clone $query)
-            ->selectRaw('currency_code, COALESCE(SUM(amount_original), 0) as total_original, COALESCE(SUM(amount_base), 0) as total_yer, COUNT(*) as cnt')
-            ->groupBy('currency_code')
+            ->selectRaw("CASE WHEN paid_amount IS NOT NULL AND COALESCE(paid_currency_code, '') != '' THEN paid_currency_code ELSE currency_code END as currency_code, COALESCE(SUM(COALESCE(paid_amount, amount_original)), 0) as total_original, COALESCE(SUM(amount_base), 0) as total_yer, COUNT(*) as cnt")
+            ->groupByRaw("CASE WHEN paid_amount IS NOT NULL AND COALESCE(paid_currency_code, '') != '' THEN paid_currency_code ELSE currency_code END")
             ->get();
 
         $perPage = isset($filters['per_page']) && (int) $filters['per_page'] > 0
@@ -295,12 +314,16 @@ class AdminTransactionService
     public function formatInvoiceItem(Invoice $invoice, ?CarbonInterface $now = null): array
     {
         $now = $now ?? now('Asia/Aden');
+        $grandOrig = round((float) $invoice->grand_total_original, 2);
+        $paidOrig = round((float) $invoice->paid_amount_original, 2);
+        $remainingOrig = round(max(0.0, $grandOrig - $paidOrig), 2);
+
         $totalAmount = round((float) $invoice->grand_total_base, 2);
         $paidAmount = round((float) $invoice->paid_amount_base, 2);
         $remainingAmount = round(max(0.0, $totalAmount - $paidAmount), 2);
-        $paymentType = $remainingAmount <= 0.0
+        $paymentType = $remainingOrig <= 0.0
             ? 'cash'
-            : ($paidAmount > 0.0 ? 'partial' : 'credit');
+            : ($paidOrig > 0.0 ? 'partial' : 'credit');
 
         $issuedAt = ($invoice->device_created_at ?? $invoice->created_at ?? $now)
             ->copy()
@@ -349,8 +372,9 @@ class AdminTransactionService
             'exchange_rate' => round((float) $invoice->exchange_rate, 4),
             'subtotal_base' => round((float) $invoice->subtotal_base, 2),
             'discount_total_base' => round((float) $invoice->discount_total_base, 2),
-            'grand_total_original' => round((float) $invoice->grand_total_original, 2),
-            'paid_amount_original' => round((float) $invoice->paid_amount_original, 2),
+            'grand_total_original' => $grandOrig,
+            'paid_amount_original' => $paidOrig,
+            'remaining_amount_original' => $remainingOrig,
             'total_amount' => $totalAmount,
             'paid_amount' => $paidAmount,
             'remaining_amount' => $remainingAmount,
@@ -399,7 +423,7 @@ class AdminTransactionService
             'amount' => round((float) $payment->amount_original, 2),
             'paid_amount' => round((float) ($payment->paid_amount ?? $payment->amount_original), 2),
             'currency_code' => (string) ($payment->currency_code ?: 'YER'),
-            'paid_currency_code' => (string) ($payment->paid_currency_code ?: $payment->currency_code ?: 'YER'),
+            'paid_currency_code' => (string) ($payment->paid_amount !== null && $payment->paid_currency_code ? $payment->paid_currency_code : ($payment->currency_code ?: 'YER')),
             'currency_symbol' => $payment->currency?->symbol ?? 'ر.ي',
             'exchange_rate' => round((float) $payment->exchange_rate, 4),
             'amount_yer' => round((float) $payment->amount_base, 2),

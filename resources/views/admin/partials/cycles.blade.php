@@ -141,30 +141,24 @@
                                 </div>
                             </td>
 
-                            <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap" x-text="formatMoney(cycle.total_sales_yer) + ' ر.ي'"></td>
+                            <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white tabular-nums whitespace-nowrap">
+                                <div class="space-y-0.5" x-html="formatCurrencyBreakdownHtml(cycle.sales_by_currency)"></div>
+                            </td>
 
                             <td class="py-3.5 px-4 tabular-nums whitespace-nowrap">
-                                <template x-if="cycle.cash_boxes && cycle.cash_boxes.length > 0">
+                                <template x-if="nonZeroCashBoxes(cycle.cash_boxes, cycle.status === 'closed').length > 0">
                                     <div class="flex flex-col gap-1">
-                                        <template x-for="cb in cycle.cash_boxes" :key="'cyb-' + cycle.id + '-' + cb.currency_code">
+                                        <template x-for="cb in nonZeroCashBoxes(cycle.cash_boxes, cycle.status === 'closed')" :key="'cyb-' + cycle.id + '-' + cb.currency_code">
                                             <div class="text-[11px] font-extrabold text-[#059669] dark:text-[#10B981]">
-                                                <span class="text-[#64748B] dark:text-[#94A3B8]" dir="ltr" x-text="cb.currency_code + ':'"></span>
                                                 <span x-text="formatMoney(cb.expected_amount) + ' ' + currencySymbol(cb.currency_code)"></span>
                                                 <span x-show="cycle.status === 'closed'" class="text-[10px] text-[#1C2434] dark:text-slate-300" x-text="'(سُلّم: ' + formatMoney(cb.delivered_amount) + ')'"></span>
                                             </div>
                                         </template>
                                     </div>
                                 </template>
-                                <div x-show="!cycle.cash_boxes || cycle.cash_boxes.length === 0" class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(cycle.expected_cash_yer) + ' ر.ي'"></div>
+                                <div x-show="nonZeroCashBoxes(cycle.cash_boxes, cycle.status === 'closed').length === 0" class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatCurrencyBreakdown(cycle.expected_cash_by_currency)">0</div>
                                 <template x-if="cycle.status === 'closed'">
-                                    <div class="text-[10.5px] font-bold mt-0.5"
-                                        :class="Number(cycle.cash_variance_yer || 0) < 0
-                                            ? 'text-[#E11D48] dark:text-rose-400'
-                                            : (Number(cycle.cash_variance_yer || 0) > 0 ? 'text-[#D97706] dark:text-amber-300' : 'text-[#64748B] dark:text-[#94A3B8]')"
-                                    >
-                                        <span x-show="!cycle.cash_boxes || cycle.cash_boxes.length === 0">المُسلّم: <span x-text="formatMoney(cycle.actual_cash_yer)"></span></span>
-                                        <span x-show="Number(cycle.cash_variance_yer || 0) !== 0" x-text="' (' + (Number(cycle.cash_variance_yer) < 0 ? 'عجز ' : 'زيادة ') + formatMoney(Math.abs(Number(cycle.cash_variance_yer))) + ')'"></span>
-                                    </div>
+                                    <div class="text-[10.5px] font-bold mt-0.5 space-y-0.5" x-html="formatVarianceBreakdownHtml(cycle.cash_variance_by_currency || cycle.cash_boxes)"></div>
                                     <div x-show="cycle.remaining_stock_action && cycle.remaining_stock_action !== 'none'" class="mt-0.5">
                                         <span
                                             class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-extrabold"
@@ -231,21 +225,20 @@
                 <div class="grid grid-cols-2 gap-2 rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] p-2.5 text-[11px] tabular-nums">
                     <div>
                         <div class="text-[#64748B] dark:text-[#94A3B8]">إجمالي المبيعات</div>
-                        <div class="font-extrabold text-[#1C2434] dark:text-white" x-text="formatMoney(cycle.total_sales_yer) + ' ر.ي'"></div>
+                        <div class="font-extrabold text-[#1C2434] dark:text-white space-y-0.5" x-html="formatCurrencyBreakdownHtml(cycle.sales_by_currency)"></div>
                     </div>
                     <div>
                         <div class="text-[#64748B] dark:text-[#94A3B8]">الكاش المتوقع</div>
-                        <template x-if="cycle.cash_boxes && cycle.cash_boxes.length > 0">
+                        <template x-if="nonZeroCashBoxes(cycle.cash_boxes, cycle.status === 'closed').length > 0">
                             <div class="space-y-0.5 mt-0.5">
-                                <template x-for="cb in cycle.cash_boxes" :key="'cybm-' + cycle.id + '-' + cb.currency_code">
+                                <template x-for="cb in nonZeroCashBoxes(cycle.cash_boxes, cycle.status === 'closed')" :key="'cybm-' + cycle.id + '-' + cb.currency_code">
                                     <div class="font-extrabold text-[#059669] dark:text-[#10B981]">
-                                        <span dir="ltr" x-text="cb.currency_code + ':'"></span>
                                         <span x-text="formatMoney(cb.expected_amount) + ' ' + currencySymbol(cb.currency_code)"></span>
                                     </div>
                                 </template>
                             </div>
                         </template>
-                        <div x-show="!cycle.cash_boxes || cycle.cash_boxes.length === 0" class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatMoney(cycle.expected_cash_yer) + ' ر.ي'"></div>
+                        <div x-show="nonZeroCashBoxes(cycle.cash_boxes, cycle.status === 'closed').length === 0" class="font-extrabold text-[#059669] dark:text-[#10B981]" x-text="formatCurrencyBreakdown(cycle.expected_cash_by_currency)">0</div>
                     </div>
                     <div>
                         <div class="text-[#64748B] dark:text-[#94A3B8]">العُهد وفواتير المبيعات</div>
@@ -255,7 +248,8 @@
                     </div>
                     <div x-show="cycle.status === 'closed'">
                         <div class="text-[#64748B] dark:text-[#94A3B8]">المُسلّم / الفارق</div>
-                        <div class="font-bold text-[#1C2434] dark:text-slate-200" x-text="formatMoney(cycle.actual_cash_yer) + ' ر.ي'"></div>
+                        <div class="font-bold text-[#1C2434] dark:text-slate-200 space-y-0.5" x-html="formatCurrencyBreakdownHtml(cycle.actual_cash_by_currency)"></div>
+                        <div class="text-[10px] font-bold mt-0.5" x-html="formatVarianceBreakdownHtml(cycle.cash_variance_by_currency || cycle.cash_boxes)"></div>
                         <div x-show="cycle.closed_by_name" class="text-[10px] text-[#64748B] dark:text-[#94A3B8] mt-0.5" x-text="'أُغلقت بواسطة: ' + cycle.closed_by_name"></div>
                     </div>
                 </div>

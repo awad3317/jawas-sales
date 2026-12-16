@@ -97,6 +97,8 @@ class AdminCustomerService
         $totalDebt = 0.0;
         $indebtedCount = 0;
         $totalCredit = 0.0;
+        $debtByCurrencyMap = [];
+        $creditByCurrencyMap = [];
 
         foreach ($customers as $customer) {
             $bal = round((float) $customer->current_balance, 2);
@@ -106,6 +108,27 @@ class AdminCustomerService
             } elseif ($bal < -0.009) {
                 $totalCredit += abs($bal);
             }
+
+            if ($customer->relationLoaded('accounts') && $customer->accounts->isNotEmpty()) {
+                $hasAnyPositive = false;
+                foreach ($customer->accounts as $acc) {
+                    $accBal = round((float) $acc->current_balance, 2);
+                    $accCurr = strtoupper(trim((string) $acc->currency_code));
+                    if ($accBal > 0.009) {
+                        $debtByCurrencyMap[$accCurr] = ($debtByCurrencyMap[$accCurr] ?? 0.0) + $accBal;
+                        $hasAnyPositive = true;
+                    } elseif ($accBal < -0.009) {
+                        $creditByCurrencyMap[$accCurr] = ($creditByCurrencyMap[$accCurr] ?? 0.0) + abs($accBal);
+                    }
+                }
+                if ($hasAnyPositive && $bal <= 0.009) {
+                    $indebtedCount++;
+                }
+            } elseif ($bal > 0.009) {
+                $debtByCurrencyMap['YER'] = ($debtByCurrencyMap['YER'] ?? 0.0) + $bal;
+            } elseif ($bal < -0.009) {
+                $creditByCurrencyMap['YER'] = ($creditByCurrencyMap['YER'] ?? 0.0) + abs($bal);
+            }
         }
 
         return [
@@ -113,6 +136,8 @@ class AdminCustomerService
             'indebted_customers_count' => $indebtedCount,
             'total_debt_yer' => round($totalDebt, 2),
             'total_credit_yer' => round($totalCredit, 2),
+            'debt_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($debtByCurrencyMap),
+            'credit_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($creditByCurrencyMap),
         ];
     }
 

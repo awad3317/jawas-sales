@@ -22,6 +22,10 @@ class VanStockResource extends JsonResource
             'id' => $this->id,
             'product_id' => $this->product_id,
             'product_name' => $this->whenLoaded('product', fn (): ?string => $this->product?->name),
+            'currency_code' => $this->whenLoaded(
+                'product',
+                fn (): string => strtoupper(trim((string) ($this->product?->currency_code ?: 'SAR')))
+            ),
             'major_unit_name' => $this->whenLoaded(
                 'product',
                 fn (): string => $this->product !== null ? $this->product->majorUnitName() : 'كرتون'

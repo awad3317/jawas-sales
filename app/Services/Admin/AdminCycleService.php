@@ -12,6 +12,7 @@ use App\Models\CycleCashBox;
 use App\Models\DistributorProductClearance;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\Product;
 use App\Models\SettlementCycle;
 use App\Models\StockMovement;
 use App\Models\User;
@@ -220,16 +221,44 @@ class AdminCycleService
             : 0.0;
         $remainingVanValueYer = round(collect($vanStocks)->sum(fn (array $item): float => (float) ($item['estimated_value_yer'] ?? 0)), 2);
 
+        $custodiesByCurrencyMap = [];
+        foreach ($custodies as $cus) {
+            $cusCurr = strtoupper(trim((string) ($cus->currency_code ?: 'SAR')));
+            $custodiesByCurrencyMap[$cusCurr] = ($custodiesByCurrencyMap[$cusCurr] ?? 0.0) + (float) $cus->calculated_total;
+        }
+        $custodiesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($custodiesByCurrencyMap);
+
+        $carriedOverByCurrency = [];
         $carriedOverFromInfo = null;
         if ($cycle->carriedOverFromCycle !== null) {
             $sourceCycle = $cycle->carriedOverFromCycle;
+            $sourceItems = is_array($sourceCycle->remaining_stock_snapshot) ? $sourceCycle->remaining_stock_snapshot : [];
+            $sourceItems = $this->hydrateSnapshotCurrencies($sourceItems);
+            $carriedMap = [];
+            foreach ($sourceItems as $sItem) {
+                $sCurr = strtoupper(trim((string) ($sItem['currency_code'] ?? 'SAR')));
+                $sVal = (float) ($sItem['estimated_value'] ?? $sItem['estimated_value_yer'] ?? 0.0);
+                $carriedMap[$sCurr] = ($carriedMap[$sCurr] ?? 0.0) + $sVal;
+            }
+            $carriedOverByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($carriedMap);
             $carriedOverFromInfo = [
                 'cycle_id' => (int) $sourceCycle->id,
                 'closed_at' => $sourceCycle->closed_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
                 'value_yer' => round((float) $sourceCycle->remaining_stock_value_yer, 2),
-                'items' => is_array($sourceCycle->remaining_stock_snapshot) ? $sourceCycle->remaining_stock_snapshot : [],
+                'value_by_currency' => $carriedOverByCurrency,
+                'items' => $sourceItems,
             ];
         }
+
+        $totalStockChargedByCurrency = CurrencyExchangeService::mergeCurrencyTotals($custodiesByCurrency, $carriedOverByCurrency);
+
+        $remainingStockMap = [];
+        foreach ($vanStocks as $vsItem) {
+            $vsCurr = strtoupper(trim((string) ($vsItem['currency_code'] ?? 'SAR')));
+            $vsVal = (float) ($vsItem['estimated_value'] ?? $vsItem['estimated_value_yer'] ?? 0.0);
+            $remainingStockMap[$vsCurr] = ($remainingStockMap[$vsCurr] ?? 0.0) + $vsVal;
+        }
+        $remainingStockValueByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($remainingStockMap);
 
         return [
             'cycle' => $summary,
@@ -241,25 +270,51 @@ class AdminCycleService
             'carried_over_from_cycle' => $carriedOverFromInfo,
             'remaining_stock_action' => (string) ($cycle->remaining_stock_action ?? 'none'),
             'remaining_stock_value_yer' => round((float) ($cycle->remaining_stock_value_yer ?? 0), 2),
+            'remaining_stock_value_by_currency' => $remainingStockValueByCurrency,
             'remaining_stock_snapshot' => is_array($cycle->remaining_stock_snapshot) ? $cycle->remaining_stock_snapshot : [],
             'carried_over_to_cycle_id' => $cycle->carried_over_to_cycle_id !== null ? (int) $cycle->carried_over_to_cycle_id : null,
+            'sales_by_currency' => $summary['sales_by_currency'],
+            'cash_sales_by_currency' => $summary['cash_sales_by_currency'],
+            'credit_sales_by_currency' => $summary['credit_sales_by_currency'],
+            'collections_by_currency' => $summary['collections_by_currency'],
+            'collection_counts_by_currency' => $summary['collection_counts_by_currency'],
+            'expected_cash_by_currency' => $summary['expected_cash_by_currency'],
+            'actual_cash_by_currency' => $summary['actual_cash_by_currency'],
+            'cash_variance_by_currency' => $summary['cash_variance_by_currency'],
+            'custodies_by_currency' => $custodiesByCurrency,
+            'carried_over_by_currency' => $carriedOverByCurrency,
+            'stock_charged_by_currency' => $totalStockChargedByCurrency,
             'inventory_reconciliation' => [
                 'total_received_custodies_yer' => $totalCustodiesYer,
+                'total_received_custodies_by_currency' => $custodiesByCurrency,
                 'carried_over_in_value_yer' => $carriedOverInValueYer,
+                'carried_over_in_by_currency' => $carriedOverByCurrency,
                 'total_stock_charged_yer' => round($totalCustodiesYer + $carriedOverInValueYer, 2),
+                'total_stock_charged_by_currency' => $totalStockChargedByCurrency,
                 'total_sales_yer' => $summary['total_sales_yer'],
+                'total_sales_by_currency' => $summary['sales_by_currency'],
                 'remaining_van_stock_value_yer' => $remainingVanValueYer,
+                'remaining_van_stock_value_by_currency' => $remainingStockValueByCurrency,
             ],
             'financial_summary' => [
                 'total_custodies_value_yer' => $totalCustodiesYer,
+                'custodies_by_currency' => $custodiesByCurrency,
                 'total_sales_yer' => $summary['total_sales_yer'],
+                'sales_by_currency' => $summary['sales_by_currency'],
                 'cash_sales_yer' => $cashSalesYer,
+                'cash_sales_by_currency' => $summary['cash_sales_by_currency'],
                 'credit_sales_yer' => $creditSalesYer,
+                'credit_sales_by_currency' => $summary['credit_sales_by_currency'],
                 'payments_collected_yer' => $summary['total_collections_yer'],
+                'collections_by_currency' => $summary['collections_by_currency'],
+                'collection_counts_by_currency' => $summary['collection_counts_by_currency'],
                 'debt_collections_yer' => $debtCollectionsYer,
                 'expected_cash_yer' => $summary['expected_cash_yer'],
+                'expected_cash_by_currency' => $summary['expected_cash_by_currency'],
                 'actual_cash_yer' => $summary['actual_cash_yer'],
+                'actual_cash_by_currency' => $summary['actual_cash_by_currency'],
                 'cash_variance_yer' => $summary['cash_variance_yer'],
+                'cash_variance_by_currency' => $summary['cash_variance_by_currency'],
                 'cash_boxes' => $summary['cash_boxes'],
                 'currency_breakdown' => $currencyBuckets,
             ],
@@ -620,7 +675,7 @@ class AdminCycleService
             $vanStocks = VanStock::query()
                 ->where('distributor_id', $lockedCycle->distributor_id)
                 ->where('quantity_base_units', '>', 0)
-                ->with('product:id,sku,major_unit_name,name,units_per_carton,is_carton_only,small_unit_name,large_unit_name,carton_price,small_unit_price')
+                ->with('product:id,sku,major_unit_name,name,units_per_carton,is_carton_only,small_unit_name,large_unit_name,carton_price,small_unit_price,currency_code')
                 ->orderBy('product_id')
                 ->lockForUpdate()
                 ->get();
@@ -818,12 +873,62 @@ class AdminCycleService
             ->get()
             ->groupBy('settlement_cycle_id');
 
+        $custodyCurrAggs = Custody::query()
+            ->selectRaw("settlement_cycle_id, COALESCE(NULLIF(currency_code, ''), 'SAR') as curr, SUM(calculated_total) as total_val")
+            ->whereIn('settlement_cycle_id', $cycleIds)
+            ->groupBy('settlement_cycle_id', 'curr')
+            ->get()
+            ->groupBy('settlement_cycle_id');
+
+        $invoiceCurrAggs = Invoice::query()
+            ->selectRaw("settlement_cycle_id, COALESCE(NULLIF(currency_code, ''), 'SAR') as curr, COALESCE(SUM(grand_total_original), 0) as total_sales, COALESCE(SUM(paid_amount_original), 0) as paid_sales, COALESCE(SUM(CASE WHEN grand_total_original > paid_amount_original THEN grand_total_original - paid_amount_original ELSE 0 END), 0) as credit_sales")
+            ->whereIn('settlement_cycle_id', $cycleIds)
+            ->groupBy('settlement_cycle_id', 'curr')
+            ->get()
+            ->groupBy('settlement_cycle_id');
+
+        $paymentCurrAggs = Payment::query()
+            ->selectRaw("settlement_cycle_id, CASE WHEN paid_amount IS NOT NULL AND COALESCE(paid_currency_code, '') != '' THEN paid_currency_code ELSE currency_code END as curr, COUNT(*) as cnt, COALESCE(SUM(COALESCE(paid_amount, amount_original)), 0) as total_paid")
+            ->whereIn('settlement_cycle_id', $cycleIds)
+            ->groupBy('settlement_cycle_id', 'curr')
+            ->get()
+            ->groupBy('settlement_cycle_id');
+
+        $openDistributorIds = $cycles->where('status', 'open')->pluck('distributor_id')->unique()->values()->all();
+        $openVanStocksByDist = $openDistributorIds !== []
+            ? VanStock::query()
+                ->with('product:id,currency_code,units_per_carton,carton_price,small_unit_price')
+                ->whereIn('distributor_id', $openDistributorIds)
+                ->where('quantity_base_units', '>', 0)
+                ->get(['id', 'distributor_id', 'product_id', 'quantity_base_units'])
+                ->groupBy('distributor_id')
+            : collect();
+
+        $closedSnapshotProductIds = [];
+        foreach ($cycles as $cyc) {
+            if ($cyc->status === 'closed' && is_array($cyc->remaining_stock_snapshot)) {
+                foreach ($cyc->remaining_stock_snapshot as $snapItem) {
+                    if (is_array($snapItem) && empty($snapItem['currency_code']) && ! empty($snapItem['product_id'])) {
+                        $closedSnapshotProductIds[] = (int) $snapItem['product_id'];
+                    }
+                }
+            }
+        }
+        $closedProductCurrencyLookup = $closedSnapshotProductIds !== []
+            ? Product::query()->whereIn('id', array_unique($closedSnapshotProductIds))->pluck('currency_code', 'id')->all()
+            : [];
+
         return $cycles->map(function (SettlementCycle $cycle) use (
             $now,
             $custodyAggs,
             $invoiceAggs,
             $paymentAggs,
             $cashBoxesByCycle,
+            $custodyCurrAggs,
+            $invoiceCurrAggs,
+            $paymentCurrAggs,
+            $openVanStocksByDist,
+            $closedProductCurrencyLookup,
         ): array {
             $distributor = $cycle->distributor;
 
@@ -865,13 +970,94 @@ class AdminCycleService
                 : $totalCollections;
 
             $isClosed = $cycle->status === 'closed';
-            $cycleBoxes = ($cashBoxesByCycle->get($cycle->id) ?? collect())->map(static fn (CycleCashBox $box): array => [
+            $rawBoxes = $cashBoxesByCycle->get($cycle->id) ?? collect();
+            $cycleBoxes = $rawBoxes->map(static fn (CycleCashBox $box): array => [
                 'id' => (int) $box->id,
                 'currency_code' => (string) $box->currency_code,
                 'expected_amount' => round((float) $box->expected_amount, 2),
                 'delivered_amount' => round((float) $box->delivered_amount, 2),
                 'variance' => $isClosed ? round((float) $box->delivered_amount - (float) $box->expected_amount, 2) : null,
             ])->values()->all();
+
+            $cusCurrMap = [];
+            foreach ($custodyCurrAggs->get($cycle->id, collect()) as $row) {
+                $cusCurrMap[(string) $row->curr] = (float) $row->total_val;
+            }
+            $custodiesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($cusCurrMap);
+
+            $salesCurrMap = [];
+            $cashSalesCurrMap = [];
+            $creditSalesCurrMap = [];
+            foreach ($invoiceCurrAggs->get($cycle->id, collect()) as $row) {
+                $curr = (string) $row->curr;
+                $salesCurrMap[$curr] = (float) $row->total_sales;
+                $cashSalesCurrMap[$curr] = (float) $row->paid_sales;
+                $creditSalesCurrMap[$curr] = (float) $row->credit_sales;
+            }
+            $salesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($salesCurrMap);
+            $cashSalesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($cashSalesCurrMap);
+            $creditSalesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($creditSalesCurrMap);
+
+            $collectionsCurrMap = [];
+            $collectionCountsMap = [];
+            foreach ($paymentCurrAggs->get($cycle->id, collect()) as $row) {
+                $curr = (string) $row->curr;
+                $collectionsCurrMap[$curr] = (float) $row->total_paid;
+                $collectionCountsMap[$curr] = (int) $row->cnt;
+            }
+            $collectionsByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($collectionsCurrMap);
+            $collectionCountsByCurrency = CurrencyExchangeService::sortCurrencyCounts($collectionCountsMap);
+
+            $expectedBoxMap = [];
+            $deliveredBoxMap = [];
+            $varianceBoxMap = [];
+            foreach ($rawBoxes as $box) {
+                $curr = strtoupper(trim((string) $box->currency_code));
+                $exp = round((float) $box->expected_amount, 2);
+                $del = round((float) $box->delivered_amount, 2);
+                $expectedBoxMap[$curr] = ($expectedBoxMap[$curr] ?? 0.0) + $exp;
+                if ($isClosed) {
+                    $deliveredBoxMap[$curr] = ($deliveredBoxMap[$curr] ?? 0.0) + $del;
+                    $varianceBoxMap[$curr] = ($varianceBoxMap[$curr] ?? 0.0) + ($del - $exp);
+                }
+            }
+
+            $expectedCashByCurrency = $rawBoxes->isNotEmpty()
+                ? CurrencyExchangeService::normalizeCurrencyTotals($expectedBoxMap)
+                : $collectionsByCurrency;
+            $actualCashByCurrency = $isClosed
+                ? CurrencyExchangeService::normalizeCurrencyTotals($deliveredBoxMap)
+                : [];
+            $cashVarianceByCurrency = $isClosed
+                ? CurrencyExchangeService::normalizeCurrencyTotals($varianceBoxMap, true)
+                : [];
+
+            $remainingStockCurrMap = [];
+            if ($isClosed) {
+                $snapItems = is_array($cycle->remaining_stock_snapshot) ? $cycle->remaining_stock_snapshot : [];
+                foreach ($snapItems as $sItem) {
+                    if (! is_array($sItem)) {
+                        continue;
+                    }
+                    $pid = (int) ($sItem['product_id'] ?? 0);
+                    $sCurr = strtoupper(trim((string) ($sItem['currency_code'] ?? ($closedProductCurrencyLookup[$pid] ?? 'SAR'))));
+                    $sVal = (float) ($sItem['estimated_value'] ?? $sItem['estimated_value_yer'] ?? 0.0);
+                    $remainingStockCurrMap[$sCurr] = ($remainingStockCurrMap[$sCurr] ?? 0.0) + $sVal;
+                }
+            } else {
+                foreach ($openVanStocksByDist->get($cycle->distributor_id, collect()) as $vs) {
+                    $prod = $vs->product;
+                    if ($prod === null) {
+                        continue;
+                    }
+                    $upc = max(1, (int) $prod->units_per_carton);
+                    $tot = (int) $vs->quantity_base_units;
+                    $val = round((intdiv($tot, $upc) * (float) $prod->carton_price) + (($tot % $upc) * (float) $prod->small_unit_price), 2);
+                    $pCurr = strtoupper(trim((string) ($prod->currency_code ?: 'SAR')));
+                    $remainingStockCurrMap[$pCurr] = ($remainingStockCurrMap[$pCurr] ?? 0.0) + $val;
+                }
+            }
+            $remainingStockByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($remainingStockCurrMap);
 
             return [
                 'id' => (int) $cycle->id,
@@ -891,17 +1077,27 @@ class AdminCycleService
                 'custodies_count' => (int) ($custodyStats?->cnt ?? 0),
                 'unmatched_custodies_count' => (int) ($custodyStats?->unmatched_cnt ?? 0),
                 'total_custodies_value_yer' => round((float) ($custodyStats?->total_val ?? 0.0), 2),
+                'custodies_by_currency' => $custodiesByCurrency,
                 'invoices_count' => (int) ($invStats?->cnt ?? 0),
                 'payments_count' => (int) ($payStats?->cnt ?? 0),
                 'total_sales_yer' => $totalSales,
+                'sales_by_currency' => $salesByCurrency,
+                'cash_sales_by_currency' => $cashSalesByCurrency,
+                'credit_sales_by_currency' => $creditSalesByCurrency,
                 'total_collections_yer' => $totalCollections,
+                'collections_by_currency' => $collectionsByCurrency,
+                'collection_counts_by_currency' => $collectionCountsByCurrency,
                 'expected_cash_yer' => $expectedCash,
+                'expected_cash_by_currency' => $expectedCashByCurrency,
                 'actual_cash_yer' => $isClosed ? round((float) $cycle->received_cash, 2) : null,
+                'actual_cash_by_currency' => $actualCashByCurrency,
                 'received_cash' => number_format((float) $cycle->received_cash, 2, '.', ''),
                 'cash_variance_yer' => $isClosed ? round((float) $cycle->cash_variance, 2) : null,
                 'cash_variance' => number_format((float) $cycle->cash_variance, 2, '.', ''),
+                'cash_variance_by_currency' => $cashVarianceByCurrency,
                 'remaining_stock_action' => (string) ($cycle->remaining_stock_action ?? 'none'),
                 'remaining_stock_value_yer' => round((float) ($cycle->remaining_stock_value_yer ?? 0), 2),
+                'remaining_stock_value_by_currency' => $remainingStockByCurrency,
                 'remaining_stock_snapshot' => is_array($cycle->remaining_stock_snapshot) ? $cycle->remaining_stock_snapshot : [],
                 'carried_over_from_cycle_id' => $cycle->carried_over_from_cycle_id !== null ? (int) $cycle->carried_over_from_cycle_id : null,
                 'carried_over_to_cycle_id' => $cycle->carried_over_to_cycle_id !== null ? (int) $cycle->carried_over_to_cycle_id : null,
@@ -912,15 +1108,16 @@ class AdminCycleService
     }
 
     /**
-     * Build canonical remaining van stock snapshot rows and total valuation in YER.
+     * Build canonical remaining van stock snapshot rows and per-currency totals.
      *
      * @param  Collection<int, VanStock>  $vanStocks
-     * @return array{items: list<array<string, mixed>>, total_value_yer: float}
+     * @return array{items: list<array<string, mixed>>, total_value_yer: float, value_by_currency: array<string, float>}
      */
     public function buildVanStockSnapshot(Collection $vanStocks): array
     {
         $items = [];
         $totalValueYer = 0.0;
+        $valueByCurrencyMap = [];
 
         foreach ($vanStocks as $stock) {
             $totalSmallUnits = (int) $stock->quantity_base_units;
@@ -935,8 +1132,10 @@ class AdminCycleService
             $cartonPrice = (float) ($product?->carton_price ?? 0.0);
             $smallUnitPrice = (float) ($product?->small_unit_price ?? 0.0);
             $estimatedValue = round(($cartons * $cartonPrice) + ($smallUnits * $smallUnitPrice), 2);
+            $productCurrency = strtoupper(trim((string) ($product?->currency_code ?: 'SAR')));
 
             $totalValueYer = round($totalValueYer + $estimatedValue, 2);
+            $valueByCurrencyMap[$productCurrency] = ($valueByCurrencyMap[$productCurrency] ?? 0.0) + $estimatedValue;
 
             $majorUnit = $product !== null ? $product->majorUnitName() : 'كرتون';
 
@@ -944,6 +1143,7 @@ class AdminCycleService
                 'product_id' => (int) $stock->product_id,
                 'sku' => $product?->sku,
                 'product_name' => $product?->name ?? "صنف #{$stock->product_id}",
+                'currency_code' => $productCurrency,
                 'major_unit_name' => $majorUnit,
                 'small_unit_name' => $product?->small_unit_name ?? 'باكت',
                 'large_unit_name' => $majorUnit,
@@ -953,6 +1153,7 @@ class AdminCycleService
                 'small_units_qty' => $smallUnits,
                 'total_small_units' => $totalSmallUnits,
                 'quantity_base_units' => $totalSmallUnits,
+                'estimated_value' => $estimatedValue,
                 'estimated_value_yer' => $estimatedValue,
             ];
         }
@@ -960,6 +1161,7 @@ class AdminCycleService
         return [
             'items' => $items,
             'total_value_yer' => $totalValueYer,
+            'value_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($valueByCurrencyMap),
         ];
     }
 
@@ -976,7 +1178,15 @@ class AdminCycleService
         $currencyBuckets = [];
 
         foreach ($payments as $payment) {
-            $code = (string) ($payment->currency_code ?: 'YER');
+            $code = strtoupper(trim((string) (
+                $payment->paid_amount !== null && $payment->paid_currency_code
+                    ? $payment->paid_currency_code
+                    : ($payment->currency_code ?: 'YER')
+            )));
+            $paidAmt = round((float) ($payment->paid_amount ?? $payment->amount_original ?? 0.0), 2);
+            if ($paidAmt < 0.01) {
+                continue;
+            }
             if (! isset($currencyBuckets[$code])) {
                 $curr = $currenciesByCode->get($code);
                 $currencyBuckets[$code] = [
@@ -988,7 +1198,7 @@ class AdminCycleService
                     'transactions_count' => 0,
                 ];
             }
-            $currencyBuckets[$code]['total_original'] = round($currencyBuckets[$code]['total_original'] + (float) $payment->amount_original, 2);
+            $currencyBuckets[$code]['total_original'] = round($currencyBuckets[$code]['total_original'] + $paidAmt, 2);
             $currencyBuckets[$code]['total_base_yer'] = round($currencyBuckets[$code]['total_base_yer'] + (float) $payment->amount_base, 2);
             $currencyBuckets[$code]['transactions_count']++;
         }
@@ -996,7 +1206,11 @@ class AdminCycleService
         $paymentLinkedInvoiceIds = $payments->pluck('invoice_id')->filter()->flip();
         foreach ($invoices as $invoice) {
             if ((float) $invoice->paid_amount_base > 0.0 && ! $paymentLinkedInvoiceIds->has($invoice->id)) {
-                $code = (string) ($invoice->currency_code ?: 'YER');
+                $code = strtoupper(trim((string) ($invoice->currency_code ?: 'YER')));
+                $paidOrig = round((float) $invoice->paid_amount_original, 2);
+                if ($paidOrig < 0.01) {
+                    continue;
+                }
                 if (! isset($currencyBuckets[$code])) {
                     $curr = $currenciesByCode->get($code);
                     $currencyBuckets[$code] = [
@@ -1008,7 +1222,7 @@ class AdminCycleService
                         'transactions_count' => 0,
                     ];
                 }
-                $currencyBuckets[$code]['total_original'] = round($currencyBuckets[$code]['total_original'] + (float) $invoice->paid_amount_original, 2);
+                $currencyBuckets[$code]['total_original'] = round($currencyBuckets[$code]['total_original'] + $paidOrig, 2);
                 $currencyBuckets[$code]['total_base_yer'] = round($currencyBuckets[$code]['total_base_yer'] + (float) $invoice->paid_amount_base, 2);
                 $currencyBuckets[$code]['transactions_count']++;
             }
@@ -1026,7 +1240,7 @@ class AdminCycleService
     {
         if ($cycle->status === 'open') {
             $stocks = VanStock::query()
-                ->with('product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price')
+                ->with('product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code')
                 ->where('distributor_id', $cycle->distributor_id)
                 ->where('quantity_base_units', '>', 0)
                 ->orderBy('product_id')
@@ -1036,11 +1250,11 @@ class AdminCycleService
         }
 
         if (is_array($cycle->remaining_stock_snapshot) && $cycle->remaining_stock_snapshot !== []) {
-            return array_values($cycle->remaining_stock_snapshot);
+            return $this->hydrateSnapshotCurrencies(array_values($cycle->remaining_stock_snapshot));
         }
 
         $movements = StockMovement::query()
-            ->with('product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price')
+            ->with('product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code')
             ->where('settlement_cycle_id', $cycle->id)
             ->whereIn('movement_type', ['settlement_carryover', 'return_in'])
             ->whereIn('reference_type', ['settlement_cycle', 'settlement_cycle_return'])
@@ -1060,11 +1274,13 @@ class AdminCycleService
             );
 
             $majorUnit = $product !== null ? $product->majorUnitName() : 'كرتون';
+            $productCurrency = strtoupper(trim((string) ($product?->currency_code ?: 'SAR')));
 
             return [
                 'product_id' => (int) $movement->product_id,
                 'sku' => $product?->sku,
                 'product_name' => $product?->name ?? "صنف #{$movement->product_id}",
+                'currency_code' => $productCurrency,
                 'major_unit_name' => $majorUnit,
                 'small_unit_name' => $product?->small_unit_name ?? 'باكت',
                 'large_unit_name' => $majorUnit,
@@ -1074,9 +1290,44 @@ class AdminCycleService
                 'small_units_qty' => $smallUnits,
                 'total_small_units' => $baseUnits,
                 'quantity_base_units' => $baseUnits,
+                'estimated_value' => $estimatedValue,
                 'estimated_value_yer' => $estimatedValue,
             ];
         })->values()->all();
+    }
+
+    /**
+     * Backfill native currency_code and estimated_value on legacy snapshot items cleanly in one batch query.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @return list<array<string, mixed>>
+     */
+    private function hydrateSnapshotCurrencies(array $items): array
+    {
+        if ($items === []) {
+            return [];
+        }
+
+        $missingProductIds = [];
+        foreach ($items as $item) {
+            if (is_array($item) && empty($item['currency_code']) && ! empty($item['product_id'])) {
+                $missingProductIds[] = (int) $item['product_id'];
+            }
+        }
+
+        $currencyLookup = $missingProductIds !== []
+            ? Product::query()->whereIn('id', array_unique($missingProductIds))->pluck('currency_code', 'id')->all()
+            : [];
+
+        return array_map(static function (array $item) use ($currencyLookup): array {
+            $pid = (int) ($item['product_id'] ?? 0);
+            $curr = strtoupper(trim((string) ($item['currency_code'] ?? ($currencyLookup[$pid] ?? 'SAR'))));
+            $val = round((float) ($item['estimated_value'] ?? $item['estimated_value_yer'] ?? 0.0), 2);
+            $item['currency_code'] = $curr !== '' ? $curr : 'SAR';
+            $item['estimated_value'] = $val;
+
+            return $item;
+        }, $items);
     }
 
     private function parseTimestamp(mixed $value): Carbon

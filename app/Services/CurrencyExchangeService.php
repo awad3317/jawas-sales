@@ -158,6 +158,97 @@ class CurrencyExchangeService
     }
 
     /**
+     * Filter out zero balances and sort a keyed currency map in canonical display order (SAR, YER, USD, ...).
+     *
+     * @param  array<string, float|int|string>  $totals
+     * @return array<string, float>
+     */
+    public static function normalizeCurrencyTotals(array $totals, bool $keepNegative = false): array
+    {
+        $clean = [];
+        foreach ($totals as $rawCode => $rawVal) {
+            $code = strtoupper(trim((string) $rawCode));
+            if ($code === '') {
+                continue;
+            }
+
+            $val = round((float) $rawVal, 2);
+            if ($keepNegative ? abs($val) < 0.01 : $val < 0.01) {
+                continue;
+            }
+
+            $clean[$code] = round(($clean[$code] ?? 0.0) + $val, 2);
+        }
+
+        $order = ['SAR' => 0, 'YER' => 1, 'USD' => 2];
+        uksort($clean, static function (string $a, string $b) use ($order): int {
+            $ia = $order[$a] ?? 99;
+            $ib = $order[$b] ?? 99;
+            if ($ia !== $ib) {
+                return $ia <=> $ib;
+            }
+
+            return strcmp($a, $b);
+        });
+
+        return $clean;
+    }
+
+    /**
+     * Merge multiple keyed currency maps cleanly without currency conversion.
+     *
+     * @param  array<string, float|int|string>  ...$maps
+     * @return array<string, float>
+     */
+    public static function mergeCurrencyTotals(array ...$maps): array
+    {
+        $combined = [];
+        foreach ($maps as $map) {
+            foreach ($map as $rawCode => $rawVal) {
+                $code = strtoupper(trim((string) $rawCode));
+                if ($code === '') {
+                    continue;
+                }
+                $combined[$code] = round(($combined[$code] ?? 0.0) + (float) $rawVal, 2);
+            }
+        }
+
+        return self::normalizeCurrencyTotals($combined);
+    }
+
+    /**
+     * Sort integer transaction counts per currency in canonical display order, omitting zeros.
+     *
+     * @param  array<string, int|float|string>  $counts
+     * @return array<string, int>
+     */
+    public static function sortCurrencyCounts(array $counts): array
+    {
+        $clean = [];
+        foreach ($counts as $rawCode => $rawVal) {
+            $code = strtoupper(trim((string) $rawCode));
+            $cnt = (int) $rawVal;
+            if ($code === '' || $cnt <= 0) {
+                continue;
+            }
+            $clean[$code] = ($clean[$code] ?? 0) + $cnt;
+        }
+
+        $order = ['SAR' => 0, 'YER' => 1, 'USD' => 2];
+        uksort($clean, static function (string $a, string $b) use ($order): int {
+            $ia = $order[$a] ?? 99;
+            $ib = $order[$b] ?? 99;
+            if ($ia !== $ib) {
+                return $ia <=> $ib;
+            }
+
+            return strcmp($a, $b);
+        });
+
+        return $clean;
+    }
+
+    /**
      * Return Arabic display symbol for standard currencies without querying DB.
      */
     public function currencySymbol(string $currencyCode): string

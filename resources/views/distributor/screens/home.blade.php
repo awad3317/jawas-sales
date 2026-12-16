@@ -172,7 +172,7 @@
         >
             <template x-for="box in $store.ui.cycleCashBoxes" :key="'hbox-' + box.currency_code">
                 <div class="px-2.5 py-1 rounded-lg bg-light-success-bg/70 dark:bg-dark-success-bg/70 border border-success/40 text-[11px] font-extrabold text-light-success-text dark:text-dark-success-text whitespace-nowrap shrink-0 tabular-nums">
-                    <span>صندوق <span x-text="box.currency_code"></span>:</span>
+                    <span>صندوق:</span>
                     <span x-text="$store.ui.formatMoney(box.expected_amount) + ' ' + $store.ui.currencySymbol(box.currency_code)"></span>
                 </div>
             </template>
@@ -284,7 +284,7 @@
 
         {{-- Live API + Offline Pending Customers --}}
         <template x-if="apiReady">
-            <div class="space-y-2.5 pb-28">
+            <div class="space-y-2.5 pb-32">
                 <div
                     x-show="filteredApiCustomers.length === 0 && !loadingCustomers"
                     class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline p-6 text-center space-y-3 shadow-2xs"
@@ -438,18 +438,30 @@
         </button>
     </div>
 
-    {{-- Fixed Bottom KPI Summary Bar (100% Live Reactive Values from Alpine.store('ui')) --}}
+    {{-- Fixed Bottom KPI Summary Bar (100% Live Exact Per-Currency Reactive Values) --}}
     <footer class="jawas-safe-footer fixed bottom-0 inset-x-0 max-w-[430px] mx-auto z-30 bg-brand-header text-on-brand-header px-3 py-2.5 border-t border-white/15 shadow-2xl">
-        <div class="grid grid-cols-3 divide-x divide-x-reverse divide-white/15 text-center tabular-nums">
-            <div class="px-1">
+        <div class="grid grid-cols-3 divide-x divide-x-reverse divide-white/15 text-center tabular-nums items-center">
+            <div class="px-1 flex flex-col justify-center min-w-0">
                 <div class="text-[11px] text-emerald-100/85 font-medium">الكاش المتوقع</div>
                 <div
+                    x-show="$store.ui.expectedCashEntries.length === 0"
                     class="text-sm font-extrabold text-dark-success-text mt-0.5"
-                    x-text="formatMoney($store.ui.expectedCash) + ' ر.ي'"
-                >0 ر.ي</div>
+                >0</div>
+                <div
+                    x-show="$store.ui.expectedCashEntries.length > 0"
+                    class="flex flex-col items-center justify-center gap-0.5 mt-0.5"
+                >
+                    <template x-for="entry in $store.ui.expectedCashEntries" :key="'exp-' + entry.currency_code">
+                        <div
+                            class="font-extrabold text-dark-success-text leading-tight whitespace-nowrap"
+                            :class="$store.ui.expectedCashEntries.length > 1 ? 'text-xs' : 'text-sm'"
+                            x-text="entry.formatted + ' ' + entry.symbol"
+                        ></div>
+                    </template>
+                </div>
             </div>
 
-            <div class="px-1">
+            <div class="px-1 flex flex-col justify-center min-w-0">
                 <div class="text-[11px] text-emerald-100/85 font-medium">كراتين السيارة</div>
                 <div
                     class="text-sm font-extrabold text-white mt-0.5"
@@ -457,12 +469,24 @@
                 >0 كرتون</div>
             </div>
 
-            <div class="px-1">
+            <div class="px-1 flex flex-col justify-center min-w-0">
                 <div class="text-[11px] text-emerald-100/85 font-medium">الآجل بالسوق</div>
                 <div
+                    x-show="$store.ui.marketCreditEntries.length === 0"
                     class="text-sm font-extrabold text-dark-warning-text mt-0.5"
-                    x-text="formatMoney($store.ui.totalMarketCredit) + ' ر.ي'"
-                >0 ر.ي</div>
+                >0</div>
+                <div
+                    x-show="$store.ui.marketCreditEntries.length > 0"
+                    class="flex flex-col items-center justify-center gap-0.5 mt-0.5"
+                >
+                    <template x-for="entry in $store.ui.marketCreditEntries" :key="'mkt-' + entry.currency_code">
+                        <div
+                            class="font-extrabold text-dark-warning-text leading-tight whitespace-nowrap"
+                            :class="$store.ui.marketCreditEntries.length > 1 ? 'text-xs' : 'text-sm'"
+                            x-text="entry.formatted + ' ' + entry.symbol"
+                        ></div>
+                    </template>
+                </div>
             </div>
         </div>
     </footer>

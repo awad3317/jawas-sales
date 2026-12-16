@@ -13,12 +13,13 @@ use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\Custody;
 use App\Models\Customer;
+use App\Models\CycleCashBox;
 use App\Models\Invoice;
 use App\Models\Payment;
-use App\Models\Product;
 use App\Models\Region;
 use App\Models\SettlementCycle;
 use App\Models\User;
+use App\Services\CurrencyExchangeService;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
@@ -33,7 +34,10 @@ class AdminBootstrapService
         public AdminCustomerService $customerService,
         public AdminTransactionService $transactionService,
         public AdminAuditLogService $auditLogService,
-    ) {}
+        public ?AdminDashboardService $dashboardService = null,
+    ) {
+        $this->dashboardService ??= app(AdminDashboardService::class);
+    }
 
     /**
      * Alias for controller/service consumers requesting the Admin offline snapshot.
@@ -53,47 +57,11 @@ class AdminBootstrapService
     public function buildPayload(User $admin): array
     {
         $now = now('Asia/Aden');
-        $todayStart = $now->copy()->startOfDay();
-        $todayEnd = $now->copy()->endOfDay();
-
-        $todaySales = (float) Invoice::query()
-            ->whereBetween('created_at', [$todayStart, $todayEnd])
-            ->sum('grand_total_base');
-
-        $todayCollections = (float) Payment::query()
-            ->whereBetween('created_at', [$todayStart, $todayEnd])
-            ->sum('amount_base');
-
-        $totalCustomerDebt = (float) Customer::query()
-            ->where('is_active', true)
-            ->where('current_balance', '>', 0)
-            ->sum('current_balance');
-
-        $openCyclesCount = SettlementCycle::query()
-            ->where('status', 'open')
-            ->count();
-
-        $activeCustomersCount = Customer::query()
-            ->where('is_active', true)
-            ->count();
-
-        $activeProductsCount = Product::query()
-            ->where('is_active', true)
-            ->count();
 
         $regions = $this->regionService->listRegions();
         $distributors = $this->distributorService->listDistributors();
-
-        $activeRegionsCount = $regions->where('is_active', true)->count();
-        $activeDistributorsCount = $distributors->where('is_active', true)->count();
-
-        $redFlagAlertsCount = AuditLog::query()
-            ->where('is_red_flag', true)
-            ->count();
-
-        $recentAuditLogsCount = AuditLog::query()
-            ->where('created_at', '>=', $now->copy()->subDays(7))
-            ->count();
+        $kpis = $this->dashboardService->buildKpis($now, $regions, $distributors);
+        $totalCustomerDebt = (float) ($kpis['total_customer_debt_yer'] ?? 0.0);
 
         $recentActivity = AuditLog::query()
             ->with('user:id,name,role')
@@ -123,20 +91,7 @@ class AdminBootstrapService
         return [
             'admin' => (new AdminProfileResource($admin))->resolve(),
             'synced_at' => $now->copy()->setTimezone('Asia/Aden')->toIso8601String(),
-            'kpis' => [
-                'today_sales_yer' => number_format(round($todaySales, 2), 2, '.', ''),
-                'today_collections_yer' => number_format(round($todayCollections, 2), 2, '.', ''),
-                'total_customer_debt_yer' => number_format(round($totalCustomerDebt, 2), 2, '.', ''),
-                'open_cycles_count' => $openCyclesCount,
-                'active_distributors_count' => $activeDistributorsCount,
-                'total_distributors_count' => $distributors->count(),
-                'active_regions_count' => $activeRegionsCount,
-                'total_regions_count' => $regions->count(),
-                'total_customers_count' => $activeCustomersCount,
-                'active_products_count' => $activeProductsCount,
-                'unreviewed_alerts_count' => $redFlagAlertsCount,
-                'recent_audit_logs_count' => $recentAuditLogsCount,
-            ],
+            'kpis' => $kpis,
             'charts' => [
                 'sales_vs_collections_7d' => $salesVsCollections7d,
                 'debt_by_region' => $debtByRegion,
@@ -175,31 +130,48 @@ class AdminBootstrapService
         $queryEnd = $todayEnd->copy()->setTimezone($appTimezone);
 
         $invoicesWindow = Invoice::query()
-            ->select(['created_at', 'grand_total_base'])
+            ->select(['created_at', 'currency_code', 'grand_total_original', 'grand_total_base'])
             ->whereBetween('created_at', [$queryStart, $queryEnd])
             ->get();
 
         $paymentsWindow = Payment::query()
-            ->select(['created_at', 'amount_base'])
+            ->select(['created_at', 'paid_currency_code', 'currency_code', 'paid_amount', 'amount_original', 'amount_base'])
             ->whereBetween('created_at', [$queryStart, $queryEnd])
             ->get();
 
         $salesByDate = [];
+        $salesByDateCurrency = [];
         foreach ($invoicesWindow as $invoice) {
             if ($invoice->created_at === null) {
                 continue;
             }
             $dateKey = $invoice->created_at->copy()->setTimezone('Asia/Aden')->format('Y-m-d');
             $salesByDate[$dateKey] = ($salesByDate[$dateKey] ?? 0.0) + (float) $invoice->grand_total_base;
+            $invCurr = strtoupper(trim((string) ($invoice->currency_code ?: 'SAR')));
+            $salesByDateCurrency[$dateKey][$invCurr] = round(
+                ($salesByDateCurrency[$dateKey][$invCurr] ?? 0.0) + (float) $invoice->grand_total_original,
+                2
+            );
         }
 
         $collectionsByDate = [];
+        $collectionsByDateCurrency = [];
         foreach ($paymentsWindow as $payment) {
             if ($payment->created_at === null) {
                 continue;
             }
             $dateKey = $payment->created_at->copy()->setTimezone('Asia/Aden')->format('Y-m-d');
             $collectionsByDate[$dateKey] = ($collectionsByDate[$dateKey] ?? 0.0) + (float) $payment->amount_base;
+            $payCurr = strtoupper(trim((string) (
+                $payment->paid_amount !== null && $payment->paid_currency_code
+                    ? $payment->paid_currency_code
+                    : ($payment->currency_code ?: 'YER')
+            )));
+            $payAmt = (float) ($payment->paid_amount ?? $payment->amount_original ?? 0.0);
+            $collectionsByDateCurrency[$dateKey][$payCurr] = round(
+                ($collectionsByDateCurrency[$dateKey][$payCurr] ?? 0.0) + $payAmt,
+                2
+            );
         }
 
         $arabicWeekdays = [
@@ -226,6 +198,8 @@ class AdminBootstrapService
                 'short_date' => $shortDate,
                 'sales_yer' => round($salesByDate[$dateStr] ?? 0.0, 2),
                 'collections_yer' => round($collectionsByDate[$dateStr] ?? 0.0, 2),
+                'sales_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($salesByDateCurrency[$dateStr] ?? []),
+                'collections_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($collectionsByDateCurrency[$dateStr] ?? []),
             ];
         }
 
@@ -295,7 +269,10 @@ class AdminBootstrapService
     protected function buildTopDebtCustomers(float $totalCustomerDebt): array
     {
         $topFive = Customer::query()
-            ->with('region:id,name')
+            ->with([
+                'region:id,name',
+                'accounts' => fn ($q) => $q->where('current_balance', '>', 0)->orderBy('id'),
+            ])
             ->where('is_active', true)
             ->where('current_balance', '>', 0)
             ->orderByDesc('current_balance')
@@ -305,6 +282,13 @@ class AdminBootstrapService
 
         $topDebtCustomers = $topFive->map(static function (Customer $customer) use ($totalCustomerDebt): array {
             $balance = round((float) $customer->current_balance, 2);
+            $accMap = [];
+            if ($customer->relationLoaded('accounts')) {
+                foreach ($customer->accounts as $acc) {
+                    $accMap[strtoupper(trim((string) $acc->currency_code))] = round((float) $acc->current_balance, 2);
+                }
+            }
+            $debtByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($accMap);
 
             return [
                 'customer_id' => (int) $customer->id,
@@ -313,6 +297,7 @@ class AdminBootstrapService
                 'region_id' => $customer->region_id !== null ? (int) $customer->region_id : null,
                 'region_name' => $customer->region?->name ?? 'غير محددة',
                 'current_balance' => $balance,
+                'debt_by_currency' => $debtByCurrency,
                 'percentage' => $totalCustomerDebt > 0
                     ? round(($balance / $totalCustomerDebt) * 100, 1)
                     : 0.0,
@@ -391,12 +376,34 @@ class AdminBootstrapService
             ->groupBy('settlement_cycle_id')
             ->pluck('total_collections', 'settlement_cycle_id');
 
+        $invoiceByCycleCurr = Invoice::query()
+            ->selectRaw("settlement_cycle_id, COALESCE(NULLIF(currency_code, ''), 'SAR') as curr, COALESCE(SUM(grand_total_original), 0) as total_sales")
+            ->whereIn('settlement_cycle_id', $openCycleIds)
+            ->groupBy('settlement_cycle_id', 'curr')
+            ->get()
+            ->groupBy('settlement_cycle_id');
+
+        $paymentByCycleCurr = Payment::query()
+            ->selectRaw("settlement_cycle_id, CASE WHEN paid_amount IS NOT NULL AND COALESCE(paid_currency_code, '') != '' THEN paid_currency_code ELSE currency_code END as curr, COALESCE(SUM(COALESCE(paid_amount, amount_original)), 0) as total_paid")
+            ->whereIn('settlement_cycle_id', $openCycleIds)
+            ->groupBy('settlement_cycle_id', 'curr')
+            ->get()
+            ->groupBy('settlement_cycle_id');
+
+        $cashBoxesByCycle = CycleCashBox::query()
+            ->whereIn('settlement_cycle_id', $openCycleIds)
+            ->get()
+            ->groupBy('settlement_cycle_id');
+
         return $openCycles->map(function (SettlementCycle $cycle) use (
             $now,
             $regionMap,
             $custodyCounts,
             $invoiceAggregates,
             $paymentTotals,
+            $invoiceByCycleCurr,
+            $paymentByCycleCurr,
+            $cashBoxesByCycle,
         ): array {
             $distributor = $cycle->distributor;
 
@@ -425,6 +432,27 @@ class AdminBootstrapService
 
             $invoiceStats = $invoiceAggregates->get($cycle->id);
 
+            $salesMap = [];
+            foreach ($invoiceByCycleCurr->get($cycle->id, collect()) as $row) {
+                $salesMap[(string) $row->curr] = (float) $row->total_sales;
+            }
+            $salesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($salesMap);
+
+            $collectionsMap = [];
+            foreach ($paymentByCycleCurr->get($cycle->id, collect()) as $row) {
+                $collectionsMap[(string) $row->curr] = (float) $row->total_paid;
+            }
+            $collectionsByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($collectionsMap);
+
+            $boxRows = $cashBoxesByCycle->get($cycle->id, collect());
+            $expectedMap = [];
+            foreach ($boxRows as $box) {
+                $expectedMap[(string) $box->currency_code] = (float) $box->expected_amount;
+            }
+            $expectedCashByCurrency = $boxRows->isNotEmpty()
+                ? CurrencyExchangeService::normalizeCurrencyTotals($expectedMap)
+                : $collectionsByCurrency;
+
             return [
                 'cycle_id' => (int) $cycle->id,
                 'distributor_id' => (int) $cycle->distributor_id,
@@ -440,6 +468,9 @@ class AdminBootstrapService
                 'invoices_count' => (int) ($invoiceStats?->cnt ?? 0),
                 'total_sales_yer' => round((float) ($invoiceStats?->total_sales ?? 0.0), 2),
                 'total_collections_yer' => round((float) ($paymentTotals->get($cycle->id) ?? 0.0), 2),
+                'sales_by_currency' => $salesByCurrency,
+                'collections_by_currency' => $collectionsByCurrency,
+                'expected_cash_by_currency' => $expectedCashByCurrency,
             ];
         })->values()->all();
     }

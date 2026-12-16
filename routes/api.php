@@ -56,6 +56,7 @@ Route::prefix('v1/admin')->name('api.v1.admin.')->group(function (): void {
         Route::get('/auth/me', [AdminAuthController::class, 'me'])->name('auth.me');
         Route::post('/auth/logout', [AdminAuthController::class, 'logout'])->name('auth.logout');
         Route::get('/bootstrap', [AdminBootstrapController::class, 'index'])->name('bootstrap');
+        Route::get('/dashboard', [AdminBootstrapController::class, 'dashboard'])->name('dashboard');
 
         Route::get('/regions', [AdminRegionController::class, 'index'])->name('regions.index');
         Route::post('/regions', [AdminRegionController::class, 'store'])->name('regions.store');
@@ -64,6 +65,7 @@ Route::prefix('v1/admin')->name('api.v1.admin.')->group(function (): void {
 
         Route::get('/distributors', [AdminDistributorController::class, 'index'])->name('distributors.index');
         Route::post('/distributors', [AdminDistributorController::class, 'store'])->name('distributors.store');
+        Route::get('/distributors/{distributor}', [AdminDistributorController::class, 'profile'])->name('distributors.show');
         Route::get('/distributors/{distributor}/profile', [AdminDistributorController::class, 'profile'])->name('distributors.profile');
         Route::put('/distributors/{distributor}', [AdminDistributorController::class, 'update'])->name('distributors.update');
         Route::patch('/distributors/{distributor}/toggle', [AdminDistributorController::class, 'toggle'])->name('distributors.toggle');

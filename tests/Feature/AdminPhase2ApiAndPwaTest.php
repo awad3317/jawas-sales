@@ -514,7 +514,7 @@ class AdminPhase2ApiAndPwaTest extends TestCase
     {
         $shellRes = $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=19', false)
+            ->assertSee('assets/css/admin-overrides.css?v=20', false)
             ->assertSee('المنتجات والأسعار', false)
             ->assertSee('العملات وأسعار الصرف', false)
             ->assertSee('الدورات والعُهد', false)
@@ -531,7 +531,7 @@ class AdminPhase2ApiAndPwaTest extends TestCase
         $this->assertNotEmpty($shellRes->getContent());
 
         $swRes = $this->get('/admin/sw.js')->assertOk();
-        $this->assertStringContainsString('jawas-admin-pwa-v19', (string) $swRes->getContent());
+        $this->assertStringContainsString('jawas-admin-pwa-v20', (string) $swRes->getContent());
 
         $offlineJs = (string) file_get_contents(public_path('js/jawas-admin-offline.js'));
         $this->assertStringContainsString('products', $offlineJs);

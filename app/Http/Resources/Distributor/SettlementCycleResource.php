@@ -4,6 +4,7 @@ namespace App\Http\Resources\Distributor;
 
 use App\Models\CycleCashBox;
 use App\Models\SettlementCycle;
+use App\Services\CurrencyExchangeService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -17,6 +18,16 @@ class SettlementCycleResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $expectedCashByCurrency = $this->relationLoaded('cashBoxes')
+            ? CurrencyExchangeService::normalizeCurrencyTotals(
+                $this->cashBoxes
+                    ->mapWithKeys(static fn (CycleCashBox $box): array => [
+                        (string) $box->currency_code => (float) $box->expected_amount,
+                    ])
+                    ->all()
+            )
+            : [];
+
         return [
             'id' => $this->id,
             'distributor_id' => $this->distributor_id,
@@ -27,6 +38,7 @@ class SettlementCycleResource extends JsonResource
             'received_cash' => $this->received_cash,
             'cash_variance' => $this->cash_variance,
             'notes' => $this->notes,
+            'expected_cash_by_currency' => $expectedCashByCurrency,
             'cash_boxes' => $this->whenLoaded('cashBoxes', fn (): array => $this->cashBoxes->map(static fn (CycleCashBox $box): array => [
                 'id' => (int) $box->id,
                 'currency_code' => (string) $box->currency_code,

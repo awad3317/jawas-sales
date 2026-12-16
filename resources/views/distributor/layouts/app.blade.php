@@ -48,7 +48,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=23">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=24">
     <script src="{{ asset('js/jawas-image.js') }}?v={{ $jawasImageJsVersion }}"></script>
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
@@ -968,9 +968,22 @@
                         if (!this.settlementCycle || !Array.isArray(this.settlementCycle.cash_boxes)) {
                             return [];
                         }
-                        return this.settlementCycle.cash_boxes.filter(function (b) {
-                            return b && b.currency_code;
-                        });
+                        var order = { SAR: 0, YER: 1, USD: 2 };
+                        return this.settlementCycle.cash_boxes
+                            .filter(function (b) {
+                                return b && b.currency_code && (Number(b.expected_amount) || 0) >= 0.01;
+                            })
+                            .slice()
+                            .sort(function (a, b) {
+                                var ca = String(a.currency_code || '').toUpperCase();
+                                var cb = String(b.currency_code || '').toUpperCase();
+                                var ia = order.hasOwnProperty(ca) ? order[ca] : 99;
+                                var ib = order.hasOwnProperty(cb) ? order[cb] : 99;
+                                if (ia !== ib) {
+                                    return ia - ib;
+                                }
+                                return ca.localeCompare(cb);
+                            });
                     },
 
                     customerAccountForCurrency: function (customer, currencyCode) {
@@ -1112,6 +1125,22 @@
                                     (window.JawasApi ? window.JawasApi.formatLocalPhone(p.phone) : '');
                                 var calcBal = Math.round((offlineBalanceMap[cUuid] || 0) * 100) / 100;
                                 var currDeltas = offlineCurrencyMap[cUuid] || { SAR: 0, YER: 0 };
+                                var offlineAccounts = [
+                                    { id: null, currency_code: 'SAR', opening_balance: '0.00', current_balance: (Number(currDeltas.SAR) || 0).toFixed(2), is_active: true },
+                                    { id: null, currency_code: 'YER', opening_balance: '0.00', current_balance: (Number(currDeltas.YER) || 0).toFixed(2), is_active: true }
+                                ];
+                                Object.keys(currDeltas).forEach(function (extraCurr) {
+                                    var up = String(extraCurr || '').toUpperCase();
+                                    if (up && up !== 'SAR' && up !== 'YER' && Math.abs(Number(currDeltas[extraCurr]) || 0) > 0.009) {
+                                        offlineAccounts.push({
+                                            id: null,
+                                            currency_code: up,
+                                            opening_balance: '0.00',
+                                            current_balance: Number(currDeltas[extraCurr]).toFixed(2),
+                                            is_active: true
+                                        });
+                                    }
+                                });
                                 return {
                                     id: 'offline_' + item.client_uuid,
                                     client_uuid: item.client_uuid,
@@ -1121,10 +1150,7 @@
                                     region_id: p.region_id,
                                     address: p.address || null,
                                     current_balance: calcBal.toFixed(2),
-                                    accounts: [
-                                        { id: null, currency_code: 'SAR', opening_balance: '0.00', current_balance: (Number(currDeltas.SAR) || 0).toFixed(2), is_active: true },
-                                        { id: null, currency_code: 'YER', opening_balance: '0.00', current_balance: (Number(currDeltas.YER) || 0).toFixed(2), is_active: true }
-                                    ],
+                                    accounts: offlineAccounts,
                                     credit_limit: '0.00',
                                     last_transaction_at: null,
                                     pending_sync: item.status === 'pending',
@@ -2509,6 +2535,80 @@
 
                     get expectedCash() {
                         return this.settlementCycle ? (Number(this.settlementCycle.expected_cash) || 0) : 0;
+                    },
+
+                    get expectedCashEntries() {
+                        var self = this;
+                        var boxes = this.cycleCashBoxes;
+                        if (boxes.length > 0) {
+                            return boxes.map(function (box) {
+                                var code = String(box.currency_code || 'SAR').trim().toUpperCase();
+                                var amt = Math.round((Number(box.expected_amount) || 0) * 100) / 100;
+                                return {
+                                    currency_code: code,
+                                    symbol: self.currencySymbol(code),
+                                    amount: amt,
+                                    formatted: formatMoney(amt)
+                                };
+                            });
+                        }
+                        if (this.settlementCycle && !Array.isArray(this.settlementCycle.cash_boxes) && this.expectedCash >= 0.01) {
+                            var legacyAmt = Math.round(this.expectedCash * 100) / 100;
+                            return [{
+                                currency_code: 'YER',
+                                symbol: this.currencySymbol('YER'),
+                                amount: legacyAmt,
+                                formatted: formatMoney(legacyAmt)
+                            }];
+                        }
+                        return [];
+                    },
+
+                    get marketCreditEntries() {
+                        var self = this;
+                        var totals = {};
+                        this.mergedCustomers.forEach(function (customer) {
+                            if (!customer) {
+                                return;
+                            }
+                            if (Array.isArray(customer.accounts) && customer.accounts.length > 0) {
+                                customer.accounts.forEach(function (acc) {
+                                    var bal = Math.round((Number(acc && acc.current_balance) || 0) * 100) / 100;
+                                    var code = String((acc && acc.currency_code) || 'SAR').trim().toUpperCase();
+                                    if (bal >= 0.01 && code) {
+                                        totals[code] = Math.round(((totals[code] || 0) + bal) * 100) / 100;
+                                    }
+                                });
+                            } else {
+                                var legacyBal = Math.round((Number(customer.current_balance) || 0) * 100) / 100;
+                                if (legacyBal >= 0.01) {
+                                    totals.YER = Math.round(((totals.YER || 0) + legacyBal) * 100) / 100;
+                                }
+                            }
+                        });
+
+                        var order = { SAR: 0, YER: 1, USD: 2 };
+                        return Object.keys(totals)
+                            .filter(function (code) {
+                                return (Number(totals[code]) || 0) >= 0.01;
+                            })
+                            .sort(function (a, b) {
+                                var ia = order.hasOwnProperty(a) ? order[a] : 99;
+                                var ib = order.hasOwnProperty(b) ? order[b] : 99;
+                                if (ia !== ib) {
+                                    return ia - ib;
+                                }
+                                return a.localeCompare(b);
+                            })
+                            .map(function (code) {
+                                var amt = totals[code];
+                                return {
+                                    currency_code: code,
+                                    symbol: self.currencySymbol(code),
+                                    amount: amt,
+                                    formatted: formatMoney(amt)
+                                };
+                            });
                     },
 
                     regionNameById: function (regionId) {

@@ -53,21 +53,15 @@
         </div>
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي المبيعات</div>
-            <div class="text-lg font-extrabold text-[#1C2434] dark:text-white tabular-nums mt-1">
-                <span x-text="formatMoney(displayedInvoiceSummary.total_sales_yer)">0</span> <span class="text-xs font-bold">ر.ي</span>
-            </div>
+            <div class="text-base sm:text-lg font-extrabold text-[#1C2434] dark:text-white tabular-nums mt-1 space-y-0.5" x-html="formatCurrencyBreakdownHtml(displayedInvoiceSummary.sales_by_currency)">0</div>
         </div>
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">المدفوع نقداً</div>
-            <div class="text-lg font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums mt-1">
-                <span x-text="formatMoney(displayedInvoiceSummary.total_paid_yer)">0</span> <span class="text-xs font-bold">ر.ي</span>
-            </div>
+            <div class="text-base sm:text-lg font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums mt-1 space-y-0.5" x-html="formatCurrencyBreakdownHtml(displayedInvoiceSummary.paid_by_currency)">0</div>
         </div>
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">الآجل المتبقي</div>
-            <div class="text-lg font-extrabold text-[#E11D48] dark:text-rose-400 tabular-nums mt-1">
-                <span x-text="formatMoney(displayedInvoiceSummary.total_credit_yer)">0</span> <span class="text-xs font-bold">ر.ي</span>
-            </div>
+            <div class="text-base sm:text-lg font-extrabold text-[#E11D48] dark:text-rose-400 tabular-nums mt-1 space-y-0.5" x-html="formatCurrencyBreakdownHtml(displayedInvoiceSummary.credit_by_currency)">0</div>
         </div>
     </div>
 
@@ -76,21 +70,13 @@
             <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">عدد السندات</div>
             <div class="text-lg font-extrabold text-[#1C2434] dark:text-white tabular-nums mt-1" x-text="displayedPaymentSummary.count">0</div>
         </div>
-        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-            <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي التحصيل (المعادل باليمني)</div>
-            <div class="text-lg font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums mt-1">
-                <span x-text="formatMoney(displayedPaymentSummary.total_amount_yer)">0</span> <span class="text-xs font-bold">ر.ي</span>
-            </div>
-        </div>
-        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-            <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] mb-1.5">التوزيع حسب العملة</div>
-            <div class="flex flex-wrap gap-1.5">
-                <template x-for="cb in (displayedPaymentSummary.by_currency || [])" :key="cb.currency_code">
-                    <span class="px-2 py-0.5 rounded-md bg-[#F1F5F9] dark:bg-[#1A222C] text-[11px] font-extrabold text-[#1C2434] dark:text-slate-200 tabular-nums">
-                        <span x-text="formatMoney(cb.total_original)"></span> <span dir="ltr" x-text="cb.currency_code"></span>
-                    </span>
+        <div class="md:col-span-2 rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+            <div class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8] mb-2">إجمالي التحصيل الفعلي حسب العملات</div>
+            <div class="flex flex-wrap gap-2">
+                <template x-for="cb in currencyBreakdownEntries(displayedPaymentSummary.by_currency)" :key="cb.currency_code">
+                    <span class="px-3 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200/70 dark:border-emerald-500/30 text-sm font-extrabold text-[#059669] dark:text-[#10B981] tabular-nums" x-text="cb.text"></span>
                 </template>
-                <span x-show="!displayedPaymentSummary.by_currency || displayedPaymentSummary.by_currency.length === 0" class="text-xs text-[#64748B] dark:text-[#94A3B8]">—</span>
+                <span x-show="currencyBreakdownEntries(displayedPaymentSummary.by_currency).length === 0" class="text-lg font-extrabold text-[#64748B] dark:text-[#94A3B8]">0</span>
             </div>
         </div>
     </div>

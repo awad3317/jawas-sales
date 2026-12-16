@@ -41,7 +41,7 @@
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=19">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=20">
     <script src="{{ asset('js/jawas-image.js') }}?v={{ $jawasImageVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
@@ -1512,7 +1512,7 @@
             <div x-show="distributorClearanceTargetStock" class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3 grid grid-cols-2 gap-2 text-xs tabular-nums">
                 <div>
                     <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">السعر الأساسي</div>
-                    <div class="font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="formatMoney(distributorClearanceTargetStock ? distributorClearanceTargetStock.standard_carton_price : 0) + ' ر.ي / ' + (distributorClearanceTargetStock ? distributorClearanceTargetStock.major_unit_name : 'كرتون')"></div>
+                    <div class="font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="formatMoney(distributorClearanceTargetStock ? distributorClearanceTargetStock.standard_carton_price : 0) + ' ' + currencySymbol(distributorClearanceTargetStock ? (distributorClearanceTargetStock.currency_code || 'SAR') : 'SAR') + ' / ' + (distributorClearanceTargetStock ? distributorClearanceTargetStock.major_unit_name : 'كرتون')"></div>
                 </div>
                 <div>
                     <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">المتوفر في السيارة</div>
@@ -1523,7 +1523,7 @@
             <form @submit.prevent="submitDistributorClearance()" class="space-y-3.5">
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div class="space-y-1">
-                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]" x-text="'سعر التصفية (ر.ي / ' + (distributorClearanceTargetStock ? distributorClearanceTargetStock.major_unit_name : 'كرتون') + ')'"></label>
+                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]" x-text="'سعر التصفية (' + currencySymbol(distributorClearanceTargetStock ? (distributorClearanceTargetStock.currency_code || 'SAR') : 'SAR') + ' / ' + (distributorClearanceTargetStock ? distributorClearanceTargetStock.major_unit_name : 'كرتون') + ')'"></label>
                         <input
                             type="number"
                             min="1"
@@ -2271,27 +2271,29 @@
                     <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs tabular-nums a4-avoid-break">
                         <div class="rounded-lg border border-[#CBD5E1] p-2.5">
                             <div class="text-[#64748B] font-bold">العُهد + المرحّل</div>
-                            <div class="font-extrabold mt-1" x-text="formatMoney(printDocument.data.inventory_reconciliation ? printDocument.data.inventory_reconciliation.total_stock_charged_yer : 0) + ' ر.ي'"></div>
+                            <div class="font-extrabold mt-1 space-y-0.5" x-html="formatCurrencyBreakdownHtml((printDocument.data.inventory_reconciliation && printDocument.data.inventory_reconciliation.stock_charged_by_currency) ? printDocument.data.inventory_reconciliation.stock_charged_by_currency : (printDocument.data.cycle ? printDocument.data.cycle.custodies_by_currency : null))"></div>
                         </div>
                         <div class="rounded-lg border border-[#CBD5E1] p-2.5">
                             <div class="text-[#64748B] font-bold">إجمالي المبيعات</div>
-                            <div class="font-extrabold mt-1" x-text="formatMoney(printDocument.data.financial_summary ? printDocument.data.financial_summary.total_sales_yer : 0) + ' ر.ي'"></div>
+                            <div class="font-extrabold mt-1 space-y-0.5" x-html="formatCurrencyBreakdownHtml((printDocument.data.financial_summary && printDocument.data.financial_summary.sales_by_currency) ? printDocument.data.financial_summary.sales_by_currency : (printDocument.data.cycle ? printDocument.data.cycle.sales_by_currency : null))"></div>
                         </div>
                         <div class="rounded-lg border border-[#CBD5E1] p-2.5">
                             <div class="text-[#64748B] font-bold">الكاش المتوقع</div>
-                            <div class="font-extrabold mt-1" x-text="formatMoney(printDocument.data.financial_summary ? printDocument.data.financial_summary.expected_cash_yer : 0) + ' ر.ي'"></div>
+                            <div class="font-extrabold mt-1 space-y-0.5" x-html="formatCurrencyBreakdownHtml((printDocument.data.financial_summary && printDocument.data.financial_summary.expected_cash_by_currency) ? printDocument.data.financial_summary.expected_cash_by_currency : (printDocument.data.cycle ? printDocument.data.cycle.expected_cash_by_currency : null))"></div>
                         </div>
                         <div class="rounded-lg border border-[#CBD5E1] p-2.5">
                             <div class="text-[#64748B] font-bold">النقد المُسلّم</div>
-                            <div class="font-extrabold mt-1 text-[#059669]" x-text="printDocument.data.cycle && printDocument.data.cycle.actual_cash_yer !== null ? (formatMoney(printDocument.data.cycle.actual_cash_yer) + ' ر.ي') : 'قيد التصفية'"></div>
+                            <div class="font-extrabold mt-1 text-[#059669] space-y-0.5" x-show="printDocument.data.cycle && printDocument.data.cycle.status === 'closed'" x-html="formatCurrencyBreakdownHtml((printDocument.data.financial_summary && printDocument.data.financial_summary.actual_cash_by_currency) ? printDocument.data.financial_summary.actual_cash_by_currency : (printDocument.data.cycle ? printDocument.data.cycle.actual_cash_by_currency : null))"></div>
+                            <div class="font-extrabold mt-1 text-[#059669]" x-show="!printDocument.data.cycle || printDocument.data.cycle.status !== 'closed'">قيد التصفية</div>
                         </div>
                         <div class="rounded-lg border border-[#CBD5E1] p-2.5">
                             <div class="text-[#64748B] font-bold">الفارق النقدي</div>
-                            <div class="font-extrabold mt-1" x-text="printDocument.data.cycle && printDocument.data.cycle.cash_variance_yer !== null ? ((Number(printDocument.data.cycle.cash_variance_yer) < 0 ? 'عجز ' : (Number(printDocument.data.cycle.cash_variance_yer) > 0 ? 'زيادة ' : 'مطابق ')) + formatMoney(Math.abs(Number(printDocument.data.cycle.cash_variance_yer))) + ' ر.ي') : '—'"></div>
+                            <div class="font-extrabold mt-1 space-y-0.5" x-show="printDocument.data.cycle && printDocument.data.cycle.status === 'closed'" x-html="formatVarianceBreakdownHtml((printDocument.data.financial_summary && printDocument.data.financial_summary.cash_variance_by_currency) || (printDocument.data.cycle && printDocument.data.cycle.cash_variance_by_currency) || printDocument.data.cash_boxes)"></div>
+                            <div class="font-extrabold mt-1" x-show="!printDocument.data.cycle || printDocument.data.cycle.status !== 'closed'">—</div>
                         </div>
                     </div>
 
-                    <div x-show="printDocument.data.cash_boxes && printDocument.data.cash_boxes.length > 0" class="space-y-1.5 a4-avoid-break">
+                    <div x-show="nonZeroCashBoxes(printDocument.data.cash_boxes, printDocument.data.cycle && printDocument.data.cycle.status === 'closed').length > 0" class="space-y-1.5 a4-avoid-break">
                         <div class="text-xs font-extrabold">صناديق النقد حسب العملة</div>
                         <table class="w-full text-right text-xs border border-[#CBD5E1] tabular-nums">
                             <thead>
@@ -2303,12 +2305,12 @@
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-[#CBD5E1]">
-                                <template x-for="pb in printDocument.data.cash_boxes" :key="'pcb-' + pb.currency_code">
+                                <template x-for="pb in nonZeroCashBoxes(printDocument.data.cash_boxes, printDocument.data.cycle && printDocument.data.cycle.status === 'closed')" :key="'pcb-' + pb.currency_code">
                                     <tr>
                                         <td class="py-1.5 px-3 border-l border-[#CBD5E1] font-extrabold" dir="ltr" x-text="pb.currency_code"></td>
                                         <td class="py-1.5 px-3 border-l border-[#CBD5E1] text-center font-bold" x-text="formatMoney(pb.expected_amount) + ' ' + currencySymbol(pb.currency_code)"></td>
                                         <td class="py-1.5 px-3 border-l border-[#CBD5E1] text-center font-bold text-[#059669]" x-text="printDocument.data.cycle && printDocument.data.cycle.status === 'closed' ? (formatMoney(pb.delivered_amount) + ' ' + currencySymbol(pb.currency_code)) : 'قيد التصفية'"></td>
-                                        <td class="py-1.5 px-3 text-left font-extrabold" x-text="pb.variance !== null && pb.variance !== undefined ? formatMoney(pb.variance) : '—'"></td>
+                                        <td class="py-1.5 px-3 text-left font-extrabold" x-text="formatSingleVariance(pb.variance, pb.currency_code)"></td>
                                     </tr>
                                 </template>
                             </tbody>
@@ -2316,9 +2318,9 @@
                     </div>
 
                     <div x-show="printDocument.data.van_stocks && printDocument.data.van_stocks.length > 0" class="space-y-2">
-                        <div class="flex items-center justify-between text-xs font-extrabold">
+                        <div class="flex items-center justify-between gap-2 text-xs font-extrabold">
                             <span>جدول البضاعة المتبقية في السيارة</span>
-                            <span class="tabular-nums" x-text="'إجمالي القيمة: ' + formatMoney(printDocument.data.inventory_reconciliation ? printDocument.data.inventory_reconciliation.remaining_van_stock_value_yer : (printDocument.data.remaining_stock_value_yer || 0)) + ' ر.ي'"></span>
+                            <span class="tabular-nums" x-text="'إجمالي القيمة: ' + formatCurrencyBreakdown((printDocument.data.inventory_reconciliation && printDocument.data.inventory_reconciliation.remaining_stock_value_by_currency) || printDocument.data.remaining_stock_value_by_currency || vanStockTotalsByCurrency(printDocument.data.van_stocks))"></span>
                         </div>
                         <table class="w-full text-right text-xs border border-[#CBD5E1] tabular-nums">
                             <thead>
@@ -2326,7 +2328,7 @@
                                     <th class="py-2 px-3 border-l border-[#CBD5E1]">الصنف</th>
                                     <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">الوحدة الكبرى</th>
                                     <th class="py-2 px-2.5 border-l border-[#CBD5E1] text-center">الوحدات الصغرى</th>
-                                    <th class="py-2 px-3 text-left">القيمة التقديرية (ر.ي)</th>
+                                    <th class="py-2 px-3 text-left">القيمة التقديرية</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-[#CBD5E1]">
@@ -2335,10 +2337,16 @@
                                         <td class="py-2 px-3 border-l border-[#CBD5E1] font-bold" x-text="vs.product_name"></td>
                                         <td class="py-2 px-2.5 border-l border-[#CBD5E1] text-center font-bold" x-text="vs.cartons_qty + ' ' + (vs.major_unit_name || vs.large_unit_name || 'كرتون')"></td>
                                         <td class="py-2 px-2.5 border-l border-[#CBD5E1] text-center" x-text="formatSmallUnitsCell(vs)"></td>
-                                        <td class="py-2 px-3 text-left font-extrabold" x-text="formatMoney(vs.estimated_value_yer || 0)"></td>
+                                        <td class="py-2 px-3 text-left font-extrabold" x-text="formatMoney(vs.estimated_value != null ? vs.estimated_value : (vs.estimated_value_yer || 0)) + ' ' + currencySymbol(vs.currency_code || 'SAR')"></td>
                                     </tr>
                                 </template>
                             </tbody>
+                            <tfoot>
+                                <tr class="bg-[#F1F5F9] border-t border-[#CBD5E1] font-extrabold">
+                                    <td colspan="3" class="py-2 px-3 border-l border-[#CBD5E1]">إجمالي القيمة التقديرية حسب العملة</td>
+                                    <td class="py-2 px-3 text-left" x-text="formatCurrencyBreakdown(vanStockTotalsByCurrency(printDocument.data.van_stocks))"></td>
+                                </tr>
+                            </tfoot>
                         </table>
                     </div>
                 </div>
@@ -3366,6 +3374,183 @@
                     return c;
                 },
 
+                sortCurrencyCodes: function (codes) {
+                    var priority = { SAR: 0, YER: 1, USD: 2 };
+                    return (codes || []).slice().sort(function (a, b) {
+                        var ca = String(a || '').toUpperCase();
+                        var cb = String(b || '').toUpperCase();
+                        var pa = Object.prototype.hasOwnProperty.call(priority, ca) ? priority[ca] : 99;
+                        var pb = Object.prototype.hasOwnProperty.call(priority, cb) ? priority[cb] : 99;
+                        if (pa !== pb) {
+                            return pa - pb;
+                        }
+                        return ca < cb ? -1 : (ca > cb ? 1 : 0);
+                    });
+                },
+
+                currencyBreakdownEntries: function (mapObj) {
+                    var self = this;
+                    if (!mapObj) {
+                        return [];
+                    }
+                    var totals = {};
+                    if (Array.isArray(mapObj)) {
+                        mapObj.forEach(function (item) {
+                            if (!item || !item.currency_code) {
+                                return;
+                            }
+                            var code = String(item.currency_code).trim().toUpperCase();
+                            var rawVal = item.amount !== undefined ? item.amount : (item.total_original !== undefined ? item.total_original : item.expected_amount);
+                            var val = Math.round((Number(rawVal) || 0) * 100) / 100;
+                            if (val > 0.009) {
+                                totals[code] = Math.round(((totals[code] || 0) + val) * 100) / 100;
+                            }
+                        });
+                    } else if (typeof mapObj === 'object') {
+                        Object.keys(mapObj).forEach(function (k) {
+                            var code = String(k || '').trim().toUpperCase();
+                            if (!code) {
+                                return;
+                            }
+                            var val = Math.round((Number(mapObj[k]) || 0) * 100) / 100;
+                            if (val > 0.009) {
+                                totals[code] = val;
+                            }
+                        });
+                    }
+
+                    return self.sortCurrencyCodes(Object.keys(totals)).map(function (code) {
+                        var amt = totals[code];
+                        var sym = self.currencySymbol(code);
+                        return {
+                            currency_code: code,
+                            symbol: sym,
+                            amount: amt,
+                            text: self.formatMoney(amt) + ' ' + sym
+                        };
+                    });
+                },
+
+                formatCurrencyBreakdown: function (mapObj, emptyText) {
+                    var entries = this.currencyBreakdownEntries(mapObj);
+                    if (entries.length === 0) {
+                        return emptyText !== undefined ? emptyText : '0';
+                    }
+                    return entries.map(function (e) { return e.text; }).join(' + ');
+                },
+
+                formatCurrencyBreakdownHtml: function (mapObj, emptyText) {
+                    var entries = this.currencyBreakdownEntries(mapObj);
+                    if (entries.length === 0) {
+                        return emptyText !== undefined ? emptyText : '0';
+                    }
+                    return entries.map(function (e) {
+                        return '<div class="leading-snug">' + e.text + '</div>';
+                    }).join('');
+                },
+
+                nonZeroCashBoxes: function (boxes, isClosed) {
+                    var self = this;
+                    if (!Array.isArray(boxes) || boxes.length === 0) {
+                        return [];
+                    }
+                    var filtered = boxes.filter(function (b) {
+                        if (!b) {
+                            return false;
+                        }
+                        var exp = Math.abs(Number(b.expected_amount) || 0);
+                        var del = Math.abs(Number(b.delivered_amount) || 0);
+                        var v = Math.abs(Number(b.variance) || 0);
+                        if (exp > 0.009) {
+                            return true;
+                        }
+                        return Boolean(isClosed) && (del > 0.009 || v > 0.009);
+                    });
+                    return filtered.sort(function (a, b) {
+                        var sorted = self.sortCurrencyCodes([a.currency_code, b.currency_code]);
+                        return sorted[0] === String(a.currency_code || '').toUpperCase() ? -1 : 1;
+                    });
+                },
+
+                formatSingleVariance: function (varianceVal, currencyCode) {
+                    if (varianceVal === null || varianceVal === undefined || varianceVal === '') {
+                        return '—';
+                    }
+                    var num = Math.round((Number(varianceVal) || 0) * 100) / 100;
+                    var sym = this.currencySymbol(currencyCode || 'SAR');
+                    if (Math.abs(num) <= 0.009) {
+                        return 'مطابق 0 ' + sym;
+                    }
+                    if (num < 0) {
+                        return 'عجز ' + this.formatMoney(Math.abs(num)) + ' ' + sym;
+                    }
+                    return 'زيادة ' + this.formatMoney(num) + ' ' + sym;
+                },
+
+                varianceBreakdownEntries: function (mapOrBoxes) {
+                    var self = this;
+                    var map = {};
+                    if (Array.isArray(mapOrBoxes)) {
+                        mapOrBoxes.forEach(function (b) {
+                            if (!b || b.variance === null || b.variance === undefined) {
+                                return;
+                            }
+                            var exp = Math.abs(Number(b.expected_amount) || 0);
+                            var del = Math.abs(Number(b.delivered_amount) || 0);
+                            var v = Math.round((Number(b.variance) || 0) * 100) / 100;
+                            if (exp > 0.009 || del > 0.009 || Math.abs(v) > 0.009) {
+                                map[String(b.currency_code || 'SAR').toUpperCase()] = v;
+                            }
+                        });
+                    } else if (mapOrBoxes && typeof mapOrBoxes === 'object') {
+                        Object.keys(mapOrBoxes).forEach(function (k) {
+                            if (mapOrBoxes[k] !== null && mapOrBoxes[k] !== undefined) {
+                                map[String(k).toUpperCase()] = Math.round((Number(mapOrBoxes[k]) || 0) * 100) / 100;
+                            }
+                        });
+                    }
+                    return self.sortCurrencyCodes(Object.keys(map)).map(function (code) {
+                        var v = map[code];
+                        return {
+                            currency_code: code,
+                            variance: v,
+                            text: self.formatSingleVariance(v, code)
+                        };
+                    });
+                },
+
+                formatVarianceBreakdownHtml: function (mapOrBoxes) {
+                    var entries = this.varianceBreakdownEntries(mapOrBoxes);
+                    if (entries.length === 0) {
+                        return 'مطابق 0';
+                    }
+                    return entries.map(function (e) {
+                        var cls = e.variance < -0.009 ? 'text-[#E11D48]' : (e.variance > 0.009 ? 'text-[#2563EB]' : 'text-[#059669]');
+                        return '<div class="leading-snug ' + cls + '">' + e.text + '</div>';
+                    }).join('');
+                },
+
+                vanStockTotalsByCurrency: function (stocks) {
+                    var map = {};
+                    if (!Array.isArray(stocks)) {
+                        return map;
+                    }
+                    stocks.forEach(function (st) {
+                        if (!st) {
+                            return;
+                        }
+                        var code = String(st.currency_code || 'SAR').trim().toUpperCase();
+                        var val = st.estimated_value !== undefined && st.estimated_value !== null
+                            ? Number(st.estimated_value)
+                            : Number(st.estimated_value_yer || 0);
+                        val = Math.round((val || 0) * 100) / 100;
+                        if (val > 0.009) {
+                            map[code] = Math.round(((map[code] || 0) + val) * 100) / 100;
+                        }
+                    });
+                    return map;
+                },
+
                 roundYerCashHalfDown: function (exactYer) {
                     var val = Number(exactYer) || 0;
                     if (val <= 0) {
@@ -3429,6 +3614,7 @@
                     var accounts = Array.isArray(cust.accounts) ? cust.accounts : [];
                     var badges = [];
                     if (accounts.length > 0) {
+                        var byCode = {};
                         accounts.forEach(function (acc) {
                             var bal = Math.round((Number(acc.current_balance) || 0) * 100) / 100;
                             if (Math.abs(bal) <= 0.009) {
@@ -3437,7 +3623,7 @@
                             var code = String(acc.currency_code || 'SAR').toUpperCase();
                             var sym = self.currencySymbol(code);
                             var status = bal > 0.009 ? 'debt' : 'credit';
-                            badges.push({
+                            byCode[code] = {
                                 id: acc.id || code,
                                 currency_code: code,
                                 symbol: sym,
@@ -3445,7 +3631,10 @@
                                 abs_balance: Math.abs(bal),
                                 status: status,
                                 text: (status === 'debt' ? 'عليه ' : 'له ') + self.formatMoney(Math.abs(bal)) + ' ' + sym
-                            });
+                            };
+                        });
+                        self.sortCurrencyCodes(Object.keys(byCode)).forEach(function (c) {
+                            badges.push(byCode[c]);
                         });
                         return badges;
                     }
@@ -4072,6 +4261,28 @@
                     };
                     this.closeCycleError = '';
                     this.cycleDetailOfflineMode = false;
+                    var offlineSalesByCurrency = Object.assign({}, cycle.sales_by_currency || {});
+                    if (Object.keys(offlineSalesByCurrency).length === 0) {
+                        offlineInvoices.forEach(function (inv) {
+                            var c = String(inv.currency_code || 'SAR').toUpperCase();
+                            var amt = inv.grand_total_original !== undefined && inv.grand_total_original !== null
+                                ? Number(inv.grand_total_original)
+                                : Number(inv.total_amount || 0);
+                            if (amt > 0.009) {
+                                offlineSalesByCurrency[c] = Math.round(((offlineSalesByCurrency[c] || 0) + amt) * 100) / 100;
+                            }
+                        });
+                    }
+                    var offlineExpByCurrency = Object.assign({}, cycle.expected_cash_by_currency || {});
+                    if (Object.keys(offlineExpByCurrency).length === 0 && Array.isArray(cycle.cash_boxes)) {
+                        cycle.cash_boxes.forEach(function (b) {
+                            var amt = Number(b.expected_amount || 0);
+                            if (amt > 0.009) {
+                                offlineExpByCurrency[String(b.currency_code || 'SAR').toUpperCase()] = Math.round(amt * 100) / 100;
+                            }
+                        });
+                    }
+                    var offlineRemByCurrency = Object.assign({}, cycle.remaining_stock_value_by_currency || this.vanStockTotalsByCurrency(fallbackStocks));
                     this.selectedCycleDetail = {
                         cycle: cycle,
                         cash_boxes: Array.isArray(cycle.cash_boxes) ? cycle.cash_boxes : [],
@@ -4083,6 +4294,7 @@
                         carried_over_from_cycle: null,
                         remaining_stock_action: cycle.remaining_stock_action || 'none',
                         remaining_stock_value_yer: Number(cycle.remaining_stock_value_yer || 0),
+                        remaining_stock_value_by_currency: offlineRemByCurrency,
                         remaining_stock_snapshot: Array.isArray(cycle.remaining_stock_snapshot) ? cycle.remaining_stock_snapshot : [],
                         carried_over_to_cycle_id: cycle.carried_over_to_cycle_id || null,
                         inventory_reconciliation: {
@@ -4090,7 +4302,12 @@
                             carried_over_in_value_yer: 0,
                             total_stock_charged_yer: Number(cycle.total_custodies_value_yer || 0),
                             total_sales_yer: Number(cycle.total_sales_yer || 0),
-                            remaining_van_stock_value_yer: Number(cycle.remaining_stock_value_yer || 0)
+                            remaining_van_stock_value_yer: Number(cycle.remaining_stock_value_yer || 0),
+                            custodies_by_currency: cycle.custodies_by_currency || {},
+                            carried_over_by_currency: cycle.carried_over_by_currency || {},
+                            stock_charged_by_currency: cycle.stock_charged_by_currency || cycle.custodies_by_currency || {},
+                            sales_by_currency: offlineSalesByCurrency,
+                            remaining_stock_value_by_currency: offlineRemByCurrency
                         },
                         financial_summary: {
                             total_custodies_value_yer: Number(cycle.total_custodies_value_yer || 0),
@@ -4099,6 +4316,14 @@
                             credit_sales_yer: 0,
                             payments_collected_yer: Number(cycle.total_collections_yer || 0),
                             expected_cash_yer: Number(cycle.expected_cash_yer || 0),
+                            custodies_by_currency: cycle.custodies_by_currency || {},
+                            sales_by_currency: offlineSalesByCurrency,
+                            cash_sales_by_currency: cycle.cash_sales_by_currency || {},
+                            credit_sales_by_currency: cycle.credit_sales_by_currency || {},
+                            collections_by_currency: cycle.collections_by_currency || {},
+                            expected_cash_by_currency: offlineExpByCurrency,
+                            actual_cash_by_currency: cycle.actual_cash_by_currency || {},
+                            cash_variance_by_currency: cycle.cash_variance_by_currency || {},
                             cash_boxes: Array.isArray(cycle.cash_boxes) ? cycle.cash_boxes : [],
                             currency_breakdown: []
                         },
@@ -4844,10 +5069,18 @@
                     var offsetAccum = 0;
                     var result = [];
 
+                    var topDebtAccum = {};
                     for (var i = 0; i < topItems.length; i++) {
                         var item = topItems[i];
                         var pct = Math.max(0, Number(item.percentage) || 0);
                         var segLen = (pct / 100) * circumference;
+                        var itemDebtMap = (item.debt_by_currency && typeof item.debt_by_currency === 'object')
+                            ? item.debt_by_currency
+                            : {};
+                        Object.keys(itemDebtMap).forEach(function (dk) {
+                            var dc = String(dk || '').toUpperCase();
+                            topDebtAccum[dc] = Math.round(((topDebtAccum[dc] || 0) + (Number(itemDebtMap[dk]) || 0)) * 100) / 100;
+                        });
                         result.push({
                             key: 'customer-' + item.customer_id,
                             is_other: false,
@@ -4855,6 +5088,7 @@
                             customer_name: item.customer_name,
                             region_name: item.region_name || '',
                             current_balance: Number(item.current_balance) || 0,
+                            debt_by_currency: itemDebtMap,
                             percentage: pct,
                             color: palette[i % palette.length],
                             dashArray: segLen.toFixed(2) + ' ' + circumference.toFixed(2),
@@ -4869,6 +5103,21 @@
                         var otherPct = Math.max(0, Number(otherSummary.percentage) || 0);
                         var remainingLen = Math.max(0, circumference - offsetAccum);
                         var otherLen = remainingLen > 0 ? remainingLen : (otherPct / 100) * circumference;
+                        var marketDebtMap = (this.kpis && this.kpis.market_debt_by_currency && typeof this.kpis.market_debt_by_currency === 'object')
+                            ? this.kpis.market_debt_by_currency
+                            : {};
+                        var otherDebtMap = (otherSummary.debt_by_currency && typeof otherSummary.debt_by_currency === 'object')
+                            ? otherSummary.debt_by_currency
+                            : {};
+                        if (Object.keys(otherDebtMap).length === 0) {
+                            Object.keys(marketDebtMap).forEach(function (mk) {
+                                var mc = String(mk || '').toUpperCase();
+                                var diff = Math.round(((Number(marketDebtMap[mk]) || 0) - (topDebtAccum[mc] || 0)) * 100) / 100;
+                                if (diff > 0.009) {
+                                    otherDebtMap[mc] = diff;
+                                }
+                            });
+                        }
                         result.push({
                             key: 'other-customers',
                             is_other: true,
@@ -4877,6 +5126,7 @@
                             region_name: '',
                             customers_count: otherCount,
                             current_balance: otherDebt,
+                            debt_by_currency: otherDebtMap,
                             percentage: otherPct,
                             color: '#64748B',
                             dashArray: otherLen.toFixed(2) + ' ' + circumference.toFixed(2),
@@ -4999,21 +5249,53 @@
                     var totalDebt = 0;
                     var indebtedCount = 0;
                     var totalCredit = 0;
+                    var debtByCurr = {};
+                    var creditByCurr = {};
 
                     for (var i = 0; i < list.length; i++) {
-                        var bal = Number(list[i].current_balance) || 0;
-                        if (bal > 0.009) {
-                            totalDebt += bal;
-                            indebtedCount++;
-                        } else if (bal < -0.009) {
-                            totalCredit += Math.abs(bal);
+                        var cust = list[i];
+                        var accounts = Array.isArray(cust.accounts) ? cust.accounts : [];
+                        if (accounts.length > 0) {
+                            var custHasDebt = false;
+                            for (var j = 0; j < accounts.length; j++) {
+                                var acc = accounts[j];
+                                var code = String((acc && acc.currency_code) || 'SAR').toUpperCase();
+                                var abal = Math.round((Number(acc && acc.current_balance) || 0) * 100) / 100;
+                                if (abal > 0.009) {
+                                    debtByCurr[code] = Math.round(((debtByCurr[code] || 0) + abal) * 100) / 100;
+                                    custHasDebt = true;
+                                } else if (abal < -0.009) {
+                                    creditByCurr[code] = Math.round(((creditByCurr[code] || 0) + Math.abs(abal)) * 100) / 100;
+                                }
+                            }
+                            if (custHasDebt) {
+                                indebtedCount++;
+                            }
+                            var legBal = Number(cust.current_balance) || 0;
+                            if (legBal > 0.009) {
+                                totalDebt += legBal;
+                            } else if (legBal < -0.009) {
+                                totalCredit += Math.abs(legBal);
+                            }
+                        } else {
+                            var bal = Number(cust.current_balance) || 0;
+                            if (bal > 0.009) {
+                                totalDebt += bal;
+                                indebtedCount++;
+                                debtByCurr.YER = Math.round(((debtByCurr.YER || 0) + bal) * 100) / 100;
+                            } else if (bal < -0.009) {
+                                totalCredit += Math.abs(bal);
+                                creditByCurr.YER = Math.round(((creditByCurr.YER || 0) + Math.abs(bal)) * 100) / 100;
+                            }
                         }
                     }
 
                     return {
                         total_debt_yer: Math.round(totalDebt * 100) / 100,
                         indebted_customers_count: indebtedCount,
-                        total_credit_yer: Math.round(totalCredit * 100) / 100
+                        total_credit_yer: Math.round(totalCredit * 100) / 100,
+                        debt_by_currency: debtByCurr,
+                        credit_by_currency: creditByCurr
                     };
                 },
 
@@ -6007,16 +6289,42 @@
                     var sales = 0;
                     var paid = 0;
                     var credit = 0;
+                    var salesByCurr = {};
+                    var paidByCurr = {};
+                    var creditByCurr = {};
                     for (var i = 0; i < list.length; i++) {
-                        sales += Number(list[i].total_amount) || 0;
-                        paid += Number(list[i].paid_amount) || 0;
-                        credit += Number(list[i].remaining_amount) || 0;
+                        var inv = list[i];
+                        var code = String(inv.currency_code || 'SAR').toUpperCase();
+                        var origTotal = inv.grand_total_original !== undefined && inv.grand_total_original !== null
+                            ? Number(inv.grand_total_original)
+                            : Number(inv.total_amount || 0);
+                        var origPaid = inv.paid_amount_original !== undefined && inv.paid_amount_original !== null
+                            ? Number(inv.paid_amount_original)
+                            : Number(inv.paid_amount || 0);
+                        var origRem = inv.remaining_amount_original !== undefined && inv.remaining_amount_original !== null
+                            ? Number(inv.remaining_amount_original)
+                            : Number(inv.remaining_amount || 0);
+                        sales += Number(inv.total_amount) || 0;
+                        paid += Number(inv.paid_amount) || 0;
+                        credit += Number(inv.remaining_amount) || 0;
+                        if (origTotal > 0.009) {
+                            salesByCurr[code] = Math.round(((salesByCurr[code] || 0) + origTotal) * 100) / 100;
+                        }
+                        if (origPaid > 0.009) {
+                            paidByCurr[code] = Math.round(((paidByCurr[code] || 0) + origPaid) * 100) / 100;
+                        }
+                        if (origRem > 0.009) {
+                            creditByCurr[code] = Math.round(((creditByCurr[code] || 0) + origRem) * 100) / 100;
+                        }
                     }
                     return {
                         count: list.length,
                         total_sales_yer: Math.round(sales * 100) / 100,
                         total_paid_yer: Math.round(paid * 100) / 100,
-                        total_credit_yer: Math.round(credit * 100) / 100
+                        total_credit_yer: Math.round(credit * 100) / 100,
+                        sales_by_currency: salesByCurr,
+                        paid_by_currency: paidByCurr,
+                        credit_by_currency: creditByCurr
                     };
                 },
 
@@ -6036,19 +6344,24 @@
                     var currMap = {};
                     for (var i = 0; i < list.length; i++) {
                         var amtYer = Number(list[i].amount_yer) || 0;
-                        var code = String(list[i].currency_code || 'YER');
+                        var code = String(list[i].paid_currency_code || list[i].currency_code || 'SAR').toUpperCase();
+                        var orig = list[i].paid_amount !== undefined && list[i].paid_amount !== null
+                            ? Number(list[i].paid_amount)
+                            : (list[i].amount_original !== undefined && list[i].amount_original !== null
+                                ? Number(list[i].amount_original)
+                                : Number(list[i].amount || 0));
                         totalYer += amtYer;
                         if (!currMap[code]) {
                             currMap[code] = { currency_code: code, total_original: 0, total_yer: 0, count: 0 };
                         }
-                        currMap[code].total_original += Number(list[i].amount) || 0;
-                        currMap[code].total_yer += amtYer;
+                        currMap[code].total_original = Math.round((currMap[code].total_original + orig) * 100) / 100;
+                        currMap[code].total_yer = Math.round((currMap[code].total_yer + amtYer) * 100) / 100;
                         currMap[code].count++;
                     }
                     return {
                         count: list.length,
                         total_amount_yer: Math.round(totalYer * 100) / 100,
-                        by_currency: Object.keys(currMap).map(function (k) { return currMap[k]; })
+                        by_currency: Object.keys(currMap).filter(function (k) { return currMap[k].total_original > 0.009; }).map(function (k) { return currMap[k]; })
                     };
                 },
 
@@ -6472,12 +6785,56 @@
                     var routeCustomers = (this.customers || []).filter(function (c) {
                         return regIds.indexOf(Number(c.region_id)) !== -1;
                     });
+                    var routeDebtByCurr = {};
+                    routeCustomers.forEach(function (rc) {
+                        if (Array.isArray(rc.accounts) && rc.accounts.length > 0) {
+                            rc.accounts.forEach(function (acc) {
+                                var b = Math.round((Number(acc.current_balance) || 0) * 100) / 100;
+                                if (b > 0.009) {
+                                    var c = String(acc.currency_code || 'SAR').toUpperCase();
+                                    routeDebtByCurr[c] = Math.round(((routeDebtByCurr[c] || 0) + b) * 100) / 100;
+                                }
+                            });
+                        } else {
+                            var lb = Number(rc.current_balance) || 0;
+                            if (lb > 0.009) {
+                                routeDebtByCurr.YER = Math.round(((routeDebtByCurr.YER || 0) + lb) * 100) / 100;
+                            }
+                        }
+                    });
+                    var lifeSalesByCurr = {};
+                    recentInvoices.forEach(function (inv) {
+                        var c = String(inv.currency_code || 'SAR').toUpperCase();
+                        var amt = inv.grand_total_original !== undefined && inv.grand_total_original !== null
+                            ? Number(inv.grand_total_original)
+                            : Number(inv.total_amount || 0);
+                        if (amt > 0.009) {
+                            lifeSalesByCurr[c] = Math.round(((lifeSalesByCurr[c] || 0) + amt) * 100) / 100;
+                        }
+                    });
+                    var lifeCollByCurr = {};
+                    recentPayments.forEach(function (pay) {
+                        var c = String(pay.paid_currency_code || pay.currency_code || 'SAR').toUpperCase();
+                        var amt = pay.paid_amount !== undefined && pay.paid_amount !== null
+                            ? Number(pay.paid_amount)
+                            : Number(pay.amount_original || pay.amount || 0);
+                        if (amt > 0.009) {
+                            lifeCollByCurr[c] = Math.round(((lifeCollByCurr[c] || 0) + amt) * 100) / 100;
+                        }
+                    });
+                    var cycleSalesByCurr = activeCycle && activeCycle.sales_by_currency ? activeCycle.sales_by_currency : {};
+                    var cycleExpByCurr = activeCycle && activeCycle.expected_cash_by_currency ? activeCycle.expected_cash_by_currency : {};
                     return {
                         distributor: dist,
                         active_cycle: activeCycle,
                         pending_carryover: null,
                         van_stocks: [],
                         total_van_stock_value_yer: 0,
+                        remaining_stock_value_by_currency: {},
+                        market_debt_by_currency: routeDebtByCurr,
+                        expected_cash_by_currency: cycleExpByCurr,
+                        sales_by_currency: cycleSalesByCurr,
+                        collections_by_currency: activeCycle && activeCycle.collections_by_currency ? activeCycle.collections_by_currency : {},
                         stats: {
                             current_cycle: {
                                 total_custodies_yer: activeCycle ? Number(activeCycle.total_custodies_value_yer || 0) : 0,
@@ -6489,11 +6846,17 @@
                                 expected_cash_yer: activeCycle ? Number(activeCycle.expected_cash_yer || 0) : 0,
                                 invoices_count: activeCycle ? Number(activeCycle.invoices_count || 0) : 0,
                                 payments_count: activeCycle ? Number(activeCycle.payments_count || 0) : 0,
+                                custodies_by_currency: activeCycle && activeCycle.custodies_by_currency ? activeCycle.custodies_by_currency : {},
+                                sales_by_currency: cycleSalesByCurr,
+                                collections_by_currency: activeCycle && activeCycle.collections_by_currency ? activeCycle.collections_by_currency : {},
+                                expected_cash_by_currency: cycleExpByCurr,
                                 currency_breakdown: []
                             },
                             lifetime: {
                                 total_sales_yer: recentInvoices.reduce(function (s, i) { return s + (Number(i.total_amount) || 0); }, 0),
                                 total_collections_yer: recentPayments.reduce(function (s, p) { return s + (Number(p.amount_yer) || 0); }, 0),
+                                sales_by_currency: lifeSalesByCurr,
+                                collections_by_currency: lifeCollByCurr,
                                 total_invoices_count: recentInvoices.length,
                                 total_payments_count: recentPayments.length,
                                 total_cycles_count: cycles.length,
@@ -6559,6 +6922,7 @@
                         return Number(p.id) === Number(stock.product_id);
                     });
                     var majorUnit = stock.major_unit_name || stock.large_unit_name || (prod && (prod.major_unit_name || prod.large_unit_name)) || 'كرتون';
+                    var currCode = String(stock.currency_code || (prod && prod.currency_code) || 'SAR').trim().toUpperCase();
                     var standardCartonPrice = Number(stock.carton_price || (prod && prod.carton_price) || 0);
                     var existing = stock.active_clearance || null;
 
@@ -6566,6 +6930,7 @@
                     this.distributorClearanceTargetStock = {
                         product_id: Number(stock.product_id),
                         product_name: stock.product_name || (prod && prod.name) || '',
+                        currency_code: currCode,
                         major_unit_name: majorUnit,
                         whole_cartons: wholeCartons,
                         standard_carton_price: standardCartonPrice,
@@ -6598,7 +6963,7 @@
                         return;
                     }
                     if (target.standard_carton_price > 0 && price >= target.standard_carton_price) {
-                        this.distributorClearanceError = 'سعر التصفية يجب أن يكون أقل من السعر الأساسي (' + this.formatMoney(target.standard_carton_price) + ' ر.ي).';
+                        this.distributorClearanceError = 'سعر التصفية يجب أن يكون أقل من السعر الأساسي (' + this.formatMoney(target.standard_carton_price) + ' ' + this.currencySymbol(target.currency_code || 'SAR') + ').';
                         return;
                     }
                     if (maxCartons < 1 || maxCartons > Number(target.whole_cartons || 0)) {
@@ -6686,7 +7051,7 @@
                         title: 'إلغاء سعر التصفية للموزع',
                         message: 'سيعود بيع الصنف بالسعر الرسمي المعتاد عند إتمام الإلغاء.',
                         targetLabel: stock.product_name || 'الصنف المحدد',
-                        targetMeta: 'السعر المخصوم الحالي: ' + this.formatMoney(clearance.clearance_price || 0) + ' ر.ي',
+                        targetMeta: 'السعر المخصوم الحالي: ' + this.formatMoney(clearance.clearance_price || 0) + ' ' + this.currencySymbol(stock.currency_code || 'SAR'),
                         confirmText: 'إلغاء التصفية',
                         variant: 'danger',
                         onConfirm: function () {

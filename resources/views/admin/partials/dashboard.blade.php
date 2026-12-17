@@ -1,7 +1,7 @@
 <section x-show="activeTab === 'dashboard'" class="space-y-5">
-    {{-- Slim Sync Breadcrumb Line --}}
-    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
-        <div class="flex items-center gap-2">
+    {{-- Slim Header Bar: Sync Breadcrumb + Global Multi-Currency Switcher --}}
+    <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-[#64748B] dark:text-[#94A3B8]">
+        <div class="flex flex-wrap items-center gap-2">
             <span class="font-bold text-[#1C2434] dark:text-[#F1F5F9]">ملخص الأداء الميداني</span>
             <span>•</span>
             <span class="tabular-nums">
@@ -10,25 +10,56 @@
             </span>
         </div>
 
-        <span
-            x-show="outboxItems.length > 0"
-            class="px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-[#D97706] dark:text-amber-300 text-[11px] font-bold tabular-nums"
-        >
-            عمليات معلقة أوفلاين: <span x-text="outboxItems.length">0</span>
-        </span>
+        <div class="flex flex-wrap items-center gap-2">
+            <span
+                x-show="outboxItems.length > 0"
+                class="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-[#D97706] dark:text-amber-300 text-[11px] font-bold tabular-nums"
+            >
+                عمليات معلقة أوفلاين: <span x-text="outboxItems.length">0</span>
+            </span>
+
+            {{-- Global Multi-Currency Segmented Switcher --}}
+            <div
+                class="inline-flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+                role="group"
+                aria-label="فلتر العملة للوحة المؤشرات"
+            >
+                <button
+                    type="button"
+                    @click="setDashboardCurrencyFilter('ALL')"
+                    class="admin-tap px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition"
+                    :class="dashboardCurrencyFilter === 'ALL'
+                        ? currencyActivePillClasses('ALL')
+                        : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#1C2434] dark:hover:text-white hover:bg-[#F8FAFC] dark:hover:bg-[#1A222C]'"
+                >
+                    الكل
+                </button>
+                <template x-for="currCode in dashboardActiveCurrencies" :key="'global-curr-' + currCode">
+                    <button
+                        type="button"
+                        @click="setDashboardCurrencyFilter(currCode)"
+                        class="admin-tap px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition"
+                        :class="dashboardCurrencyFilter === currCode
+                            ? currencyActivePillClasses(currCode)
+                            : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#1C2434] dark:hover:text-white hover:bg-[#F8FAFC] dark:hover:bg-[#1A222C]'"
+                        x-text="currencySymbol(currCode)"
+                    ></button>
+                </template>
+            </div>
+        </div>
     </div>
 
     {{-- Skeleton Loaders (4 cards while first snapshot loads) --}}
     <div x-show="loadingBootstrap && !hasSnapshot" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <template x-for="i in 4" :key="i">
-            <div class="h-28 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] admin-skeleton"></div>
+            <div class="h-36 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] admin-skeleton"></div>
         </template>
     </div>
 
-    {{-- Row 1: Compact 4-Column Executive KPI Grid --}}
-    <div x-show="hasSnapshot || !loadingBootstrap" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    {{-- Row 1: Compact 4-Column Equal-Height Executive KPI Grid --}}
+    <div x-show="hasSnapshot || !loadingBootstrap" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 items-stretch">
         {{-- Card 1: Today Sales --}}
-        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow flex flex-col justify-between">
+        <div class="h-full min-h-[146px] rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow flex flex-col justify-between">
             <div class="flex items-center justify-between gap-2">
                 <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981] flex items-center justify-center shrink-0">
                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
@@ -41,24 +72,43 @@
                 </span>
             </div>
 
-            <div class="mt-3.5">
-                <div class="space-y-1 tabular-nums" x-show="currencyBreakdownEntries(kpis.today_sales_by_currency).length > 0">
-                    <template x-for="entry in currencyBreakdownEntries(kpis.today_sales_by_currency)" :key="'ts-' + entry.currency_code">
-                        <div class="flex items-baseline gap-1.5">
-                            <span class="text-lg sm:text-xl font-extrabold text-[#1C2434] dark:text-white leading-tight" x-text="formatMoney(entry.amount)"></span>
-                            <span class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="entry.symbol"></span>
-                        </div>
-                    </template>
-                </div>
-                <div class="flex items-baseline gap-1.5 tabular-nums" x-show="currencyBreakdownEntries(kpis.today_sales_by_currency).length === 0">
+            <div class="mt-3.5 flex-1 flex flex-col justify-end">
+                <template x-if="dashboardKpiEntries(kpis.today_sales_by_currency).length === 1">
+                    <div class="flex items-baseline gap-2 tabular-nums">
+                        <span
+                            class="text-xl sm:text-2xl font-extrabold text-[#1C2434] dark:text-white leading-none"
+                            x-text="formatMoney(dashboardKpiEntries(kpis.today_sales_by_currency)[0].amount)"
+                        ></span>
+                        <span
+                            class="px-2 py-0.5 rounded-md text-[11px] font-extrabold leading-tight shrink-0"
+                            :class="currencyBadgeClasses(dashboardKpiEntries(kpis.today_sales_by_currency)[0].currency_code)"
+                            x-text="dashboardKpiEntries(kpis.today_sales_by_currency)[0].symbol"
+                        ></span>
+                    </div>
+                </template>
+                <template x-if="dashboardKpiEntries(kpis.today_sales_by_currency).length > 1">
+                    <div class="space-y-1.5 tabular-nums">
+                        <template x-for="entry in dashboardKpiEntries(kpis.today_sales_by_currency)" :key="'ts-' + entry.currency_code">
+                            <div class="flex items-center justify-between gap-2 rounded-lg bg-[#F8FAFC] dark:bg-[#1A222C]/80 px-2.5 py-1 border border-[#E2E8F0]/70 dark:border-[#2E3A47]">
+                                <span class="text-sm sm:text-base font-extrabold text-[#1C2434] dark:text-white leading-tight truncate" x-text="formatMoney(entry.amount)"></span>
+                                <span
+                                    class="px-2 py-0.5 rounded-md text-[10.5px] font-extrabold shrink-0"
+                                    :class="currencyBadgeClasses(entry.currency_code)"
+                                    x-text="entry.symbol"
+                                ></span>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+                <div class="flex items-baseline gap-1.5 tabular-nums" x-show="dashboardKpiEntries(kpis.today_sales_by_currency).length === 0">
                     <span class="text-xl sm:text-2xl font-extrabold text-[#1C2434] dark:text-white leading-none">0</span>
                 </div>
-                <div class="mt-1.5 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">إجمالي مبيعات اليوم</div>
+                <div class="mt-2 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">إجمالي مبيعات اليوم</div>
             </div>
         </div>
 
         {{-- Card 2: Today Collections --}}
-        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow flex flex-col justify-between">
+        <div class="h-full min-h-[146px] rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow flex flex-col justify-between">
             <div class="flex items-center justify-between gap-2">
                 <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-[#3C50E0]/15 text-[#3C50E0] dark:text-indigo-400 flex items-center justify-center shrink-0">
                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
@@ -72,24 +122,43 @@
                 </span>
             </div>
 
-            <div class="mt-3.5">
-                <div class="space-y-1 tabular-nums" x-show="currencyBreakdownEntries(kpis.today_collections_by_currency).length > 0">
-                    <template x-for="entry in currencyBreakdownEntries(kpis.today_collections_by_currency)" :key="'tc-' + entry.currency_code">
-                        <div class="flex items-baseline gap-1.5">
-                            <span class="text-lg sm:text-xl font-extrabold text-[#1C2434] dark:text-white leading-tight" x-text="formatMoney(entry.amount)"></span>
-                            <span class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="entry.symbol"></span>
-                        </div>
-                    </template>
-                </div>
-                <div class="flex items-baseline gap-1.5 tabular-nums" x-show="currencyBreakdownEntries(kpis.today_collections_by_currency).length === 0">
+            <div class="mt-3.5 flex-1 flex flex-col justify-end">
+                <template x-if="dashboardKpiEntries(kpis.today_collections_by_currency).length === 1">
+                    <div class="flex items-baseline gap-2 tabular-nums">
+                        <span
+                            class="text-xl sm:text-2xl font-extrabold text-[#1C2434] dark:text-white leading-none"
+                            x-text="formatMoney(dashboardKpiEntries(kpis.today_collections_by_currency)[0].amount)"
+                        ></span>
+                        <span
+                            class="px-2 py-0.5 rounded-md text-[11px] font-extrabold leading-tight shrink-0"
+                            :class="currencyBadgeClasses(dashboardKpiEntries(kpis.today_collections_by_currency)[0].currency_code)"
+                            x-text="dashboardKpiEntries(kpis.today_collections_by_currency)[0].symbol"
+                        ></span>
+                    </div>
+                </template>
+                <template x-if="dashboardKpiEntries(kpis.today_collections_by_currency).length > 1">
+                    <div class="space-y-1.5 tabular-nums">
+                        <template x-for="entry in dashboardKpiEntries(kpis.today_collections_by_currency)" :key="'tc-' + entry.currency_code">
+                            <div class="flex items-center justify-between gap-2 rounded-lg bg-[#F8FAFC] dark:bg-[#1A222C]/80 px-2.5 py-1 border border-[#E2E8F0]/70 dark:border-[#2E3A47]">
+                                <span class="text-sm sm:text-base font-extrabold text-[#1C2434] dark:text-white leading-tight truncate" x-text="formatMoney(entry.amount)"></span>
+                                <span
+                                    class="px-2 py-0.5 rounded-md text-[10.5px] font-extrabold shrink-0"
+                                    :class="currencyBadgeClasses(entry.currency_code)"
+                                    x-text="entry.symbol"
+                                ></span>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+                <div class="flex items-baseline gap-1.5 tabular-nums" x-show="dashboardKpiEntries(kpis.today_collections_by_currency).length === 0">
                     <span class="text-xl sm:text-2xl font-extrabold text-[#1C2434] dark:text-white leading-none">0</span>
                 </div>
-                <div class="mt-1.5 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">تحصيلات اليوم النقدية</div>
+                <div class="mt-2 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">تحصيلات اليوم النقدية</div>
             </div>
         </div>
 
         {{-- Card 3: Customer Debts (عليه) --}}
-        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow flex flex-col justify-between">
+        <div class="h-full min-h-[146px] rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow flex flex-col justify-between">
             <div class="flex items-center justify-between gap-2">
                 <div class="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-400 flex items-center justify-center shrink-0">
                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
@@ -101,24 +170,43 @@
                 </span>
             </div>
 
-            <div class="mt-3.5">
-                <div class="space-y-1 tabular-nums" x-show="currencyBreakdownEntries(kpis.market_debt_by_currency).length > 0">
-                    <template x-for="entry in currencyBreakdownEntries(kpis.market_debt_by_currency)" :key="'md-' + entry.currency_code">
-                        <div class="flex items-baseline gap-1.5">
-                            <span class="text-lg sm:text-xl font-extrabold text-[#E11D48] dark:text-rose-400 leading-tight" x-text="formatMoney(entry.amount)"></span>
-                            <span class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="entry.symbol"></span>
-                        </div>
-                    </template>
-                </div>
-                <div class="flex items-baseline gap-1.5 tabular-nums" x-show="currencyBreakdownEntries(kpis.market_debt_by_currency).length === 0">
+            <div class="mt-3.5 flex-1 flex flex-col justify-end">
+                <template x-if="dashboardKpiEntries(kpis.market_debt_by_currency).length === 1">
+                    <div class="flex items-baseline gap-2 tabular-nums">
+                        <span
+                            class="text-xl sm:text-2xl font-extrabold text-[#E11D48] dark:text-rose-400 leading-none"
+                            x-text="formatMoney(dashboardKpiEntries(kpis.market_debt_by_currency)[0].amount)"
+                        ></span>
+                        <span
+                            class="px-2 py-0.5 rounded-md text-[11px] font-extrabold leading-tight shrink-0"
+                            :class="currencyBadgeClasses(dashboardKpiEntries(kpis.market_debt_by_currency)[0].currency_code)"
+                            x-text="dashboardKpiEntries(kpis.market_debt_by_currency)[0].symbol"
+                        ></span>
+                    </div>
+                </template>
+                <template x-if="dashboardKpiEntries(kpis.market_debt_by_currency).length > 1">
+                    <div class="space-y-1.5 tabular-nums">
+                        <template x-for="entry in dashboardKpiEntries(kpis.market_debt_by_currency)" :key="'md-' + entry.currency_code">
+                            <div class="flex items-center justify-between gap-2 rounded-lg bg-[#F8FAFC] dark:bg-[#1A222C]/80 px-2.5 py-1 border border-[#E2E8F0]/70 dark:border-[#2E3A47]">
+                                <span class="text-sm sm:text-base font-extrabold text-[#E11D48] dark:text-rose-400 leading-tight truncate" x-text="formatMoney(entry.amount)"></span>
+                                <span
+                                    class="px-2 py-0.5 rounded-md text-[10.5px] font-extrabold shrink-0"
+                                    :class="currencyBadgeClasses(entry.currency_code)"
+                                    x-text="entry.symbol"
+                                ></span>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+                <div class="flex items-baseline gap-1.5 tabular-nums" x-show="dashboardKpiEntries(kpis.market_debt_by_currency).length === 0">
                     <span class="text-xl sm:text-2xl font-extrabold text-[#E11D48] dark:text-rose-400 leading-none">0</span>
                 </div>
-                <div class="mt-1.5 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">إجمالي مديونيات البقالات</div>
+                <div class="mt-2 text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">إجمالي مديونيات البقالات</div>
             </div>
         </div>
 
         {{-- Card 4: Open Settlement Cycles + Consolidated Micro-Meta --}}
-        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow flex flex-col justify-between">
+        <div class="h-full min-h-[146px] rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 sm:p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-md transition-shadow flex flex-col justify-between">
             <div class="flex items-center justify-between gap-2">
                 <div class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-400 flex items-center justify-center shrink-0">
                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
@@ -130,7 +218,7 @@
                 </span>
             </div>
 
-            <div class="mt-3.5">
+            <div class="mt-3.5 flex-1 flex flex-col justify-end">
                 <div class="flex items-baseline justify-between gap-2">
                     <span class="text-xl sm:text-2xl font-extrabold text-[#1C2434] dark:text-white leading-none tabular-nums" x-text="kpis.open_cycles_count || 0">0</span>
                     <span class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">دورات التصفية المفتوحة</span>
@@ -144,7 +232,7 @@
         </div>
     </div>
 
-    {{-- Row 1.5: Active Operations Cash & Van Stock Strip (Per-Currency Exact Totals) --}}
+    {{-- Row 1.5: Active Operations Cash & Van Stock Strip (Per-Currency Exact Totals with Color Badges) --}}
     <div x-show="hasSnapshot || !loadingBootstrap" class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] px-4 py-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
@@ -159,10 +247,14 @@
                 </div>
             </div>
             <div class="flex flex-wrap items-center justify-end gap-1.5 tabular-nums shrink-0">
-                <template x-for="entry in currencyBreakdownEntries(kpis.expected_cash_by_currency)" :key="'exp-' + entry.currency_code">
-                    <span class="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 text-xs font-extrabold text-[#059669] dark:text-[#10B981]" x-text="entry.text"></span>
+                <template x-for="entry in dashboardKpiEntries(kpis.expected_cash_by_currency)" :key="'exp-' + entry.currency_code">
+                    <span
+                        class="px-2.5 py-1 rounded-lg text-xs font-extrabold"
+                        :class="currencyBadgeClasses(entry.currency_code)"
+                        x-text="entry.text"
+                    ></span>
                 </template>
-                <span x-show="currencyBreakdownEntries(kpis.expected_cash_by_currency).length === 0" class="text-sm font-extrabold text-[#64748B] dark:text-[#94A3B8]">0</span>
+                <span x-show="dashboardKpiEntries(kpis.expected_cash_by_currency).length === 0" class="text-sm font-extrabold text-[#64748B] dark:text-[#94A3B8]">0</span>
             </div>
         </div>
 
@@ -179,33 +271,58 @@
                 </div>
             </div>
             <div class="flex flex-wrap items-center justify-end gap-1.5 tabular-nums shrink-0">
-                <template x-for="entry in currencyBreakdownEntries(kpis.remaining_stock_value_by_currency)" :key="'stk-' + entry.currency_code">
-                    <span class="px-2.5 py-1 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] border border-[#E2E8F0] dark:border-[#2E3A47] text-xs font-extrabold text-[#1C2434] dark:text-white" x-text="entry.text"></span>
+                <template x-for="entry in dashboardKpiEntries(kpis.remaining_stock_value_by_currency)" :key="'stk-' + entry.currency_code">
+                    <span
+                        class="px-2.5 py-1 rounded-lg text-xs font-extrabold"
+                        :class="currencyBadgeClasses(entry.currency_code)"
+                        x-text="entry.text"
+                    ></span>
                 </template>
-                <span x-show="currencyBreakdownEntries(kpis.remaining_stock_value_by_currency).length === 0" class="text-sm font-extrabold text-[#64748B] dark:text-[#94A3B8]">0</span>
+                <span x-show="dashboardKpiEntries(kpis.remaining_stock_value_by_currency).length === 0" class="text-sm font-extrabold text-[#64748B] dark:text-[#94A3B8]">0</span>
             </div>
         </div>
     </div>
 
-    {{-- Row 2: 2 Offline-Ready TailAdmin Charts (Pure SVG + Alpine Interactive Hover/Tap) --}}
+    {{-- Row 2: 2 Offline-Ready TailAdmin Charts (Pure SVG + Per-Currency Mini Switchers) --}}
     <div x-show="hasSnapshot || !loadingBootstrap" class="grid grid-cols-1 xl:grid-cols-12 gap-5">
         {{-- Right Chart (8 cols): 7-Day Sales vs. Collections Grouped Bar Chart --}}
         <div class="xl:col-span-8 rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between space-y-4">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h3 class="text-sm font-extrabold text-[#1C2434] dark:text-white">حركة المبيعات مقابل التحصيلات (آخر 7 أيام)</h3>
-                    <p class="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8] mt-0.5">مقارنة فواتير المبيعات اليومية مع إجمالي النقد المحصل (تعمل أوفلاين)</p>
+                    <p class="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8] mt-0.5">مقارنة فواتير المبيعات اليومية مع إجمالي النقد المحصل بعملة مستقلة</p>
                 </div>
 
-                <div class="flex items-center gap-3 text-[11px] font-bold">
-                    <span class="inline-flex items-center gap-1.5 text-[#1C2434] dark:text-slate-200">
-                        <span class="w-2.5 h-2.5 rounded-full bg-[#10B981] inline-block"></span>
-                        المبيعات
-                    </span>
-                    <span class="inline-flex items-center gap-1.5 text-[#1C2434] dark:text-slate-200">
-                        <span class="w-2.5 h-2.5 rounded-full bg-[#3C50E0] inline-block"></span>
-                        التحصيلات
-                    </span>
+                <div class="flex flex-wrap items-center gap-2.5 text-[11px] font-bold">
+                    <div class="flex items-center gap-3">
+                        <span class="inline-flex items-center gap-1.5 text-[#1C2434] dark:text-slate-200">
+                            <span class="w-2.5 h-2.5 rounded-full bg-[#10B981] inline-block"></span>
+                            المبيعات
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 text-[#1C2434] dark:text-slate-200">
+                            <span class="w-2.5 h-2.5 rounded-full bg-[#3C50E0] inline-block"></span>
+                            التحصيلات
+                        </span>
+                    </div>
+
+                    {{-- Mini Currency Switcher for 7-Day Bar Chart --}}
+                    <div
+                        class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#F1F5F9] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47]"
+                        role="group"
+                        aria-label="عملة مخطط المبيعات والتحصيلات"
+                    >
+                        <template x-for="bCode in barChartCurrencies" :key="'bar-curr-' + bCode">
+                            <button
+                                type="button"
+                                @click="setDashboardBarCurrency(bCode)"
+                                class="admin-tap px-2 py-0.5 rounded-md text-[11px] font-extrabold transition"
+                                :class="activeBarCurrency === bCode
+                                    ? currencyActivePillClasses(bCode)
+                                    : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#1C2434] dark:hover:text-white'"
+                                x-text="currencySymbol(bCode)"
+                            ></button>
+                        </template>
+                    </div>
                 </div>
             </div>
 
@@ -216,24 +333,28 @@
                         <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="hoveredDayItem.day_label"></span>
                         <div class="flex flex-wrap items-center gap-4">
                             <span class="text-[#059669] dark:text-[#10B981] font-bold">
-                                المبيعات: <span x-text="formatCurrencyBreakdown(hoveredDayItem.sales_by_currency)"></span>
+                                المبيعات: <span x-text="formatMoney(daySalesForBarCurrency(hoveredDayItem)) + ' ' + currencySymbol(activeBarCurrency)"></span>
                             </span>
                             <span class="text-[#3C50E0] dark:text-indigo-400 font-bold">
-                                التحصيلات: <span x-text="formatCurrencyBreakdown(hoveredDayItem.collections_by_currency)"></span>
+                                التحصيلات: <span x-text="formatMoney(dayCollectionsForBarCurrency(hoveredDayItem)) + ' ' + currencySymbol(activeBarCurrency)"></span>
                             </span>
                         </div>
                     </div>
                 </template>
                 <template x-if="hoveredDayItem === null">
-                    <div class="w-full flex items-center justify-between text-[#64748B] dark:text-[#94A3B8]">
+                    <div class="w-full flex items-center justify-between gap-2 text-[#64748B] dark:text-[#94A3B8]">
                         <span>مرر أو المس أي عمود يومي لعرض تفاصيل المبيعات والتحصيل</span>
-                        <span x-show="!salesChartHasData" class="font-bold text-amber-600 dark:text-amber-400">خط أساس صفري</span>
+                        <span
+                            class="px-2 py-0.5 rounded-md text-[10.5px] font-extrabold shrink-0"
+                            :class="currencyBadgeClasses(activeBarCurrency)"
+                            x-text="'المحور: ' + currencySymbol(activeBarCurrency)"
+                        ></span>
                     </div>
                 </template>
             </div>
 
-            {{-- Pure SVG Dual Bar Chart --}}
-            <div class="w-full overflow-x-auto">
+            {{-- Pure SVG Dual Bar Chart + Empty-State Overlay --}}
+            <div class="relative w-full overflow-x-auto">
                 <svg
                     viewBox="0 0 640 232"
                     class="w-full min-w-[460px] h-56 sm:h-64 select-none"
@@ -246,7 +367,7 @@
                         @php($yPos = 196 - ($tick * 174))
                         <g>
                             <line
-                                x1="60"
+                                x1="74"
                                 x2="626"
                                 y1="{{ $yPos }}"
                                 y2="{{ $yPos }}"
@@ -255,26 +376,26 @@
                                 stroke-dasharray="{{ $tick === 0 ? 'none' : '4 4' }}"
                             />
                             <text
-                                x="52"
+                                x="68"
                                 y="{{ $yPos + 4 }}"
                                 text-anchor="end"
-                                font-size="10.5"
+                                font-size="10"
                                 font-weight="600"
                                 class="ta-chart-axis-text tabular-nums"
-                                x-text="formatCompactAmount(salesChartMaxY * {{ $tick }})"
+                                x-text="formatBarAxisTick(salesChartMaxY * {{ $tick }})"
                             ></text>
                         </g>
                     @endforeach
 
                     {{-- 7 Daily Grouped Bar Slots (Static SVG <g> nodes avoiding HTML5 <template> inside <svg>) --}}
                     @for ($idx = 0; $idx < 7; $idx++)
-                        @php($slotCenter = round(62 + (($idx + 0.5) * (562 / 7)), 2))
+                        @php($slotCenter = round(76 + (($idx + 0.5) * (548 / 7)), 2))
                         <g x-show="salesChartDays.length > {{ $idx }}">
                             <rect
                                 x-show="hoveredDayIndex === {{ $idx }}"
-                                x="{{ round($slotCenter - 34, 2) }}"
+                                x="{{ round($slotCenter - 33, 2) }}"
                                 y="14"
-                                width="68"
+                                width="66"
                                 height="182"
                                 rx="6"
                                 class="ta-chart-slot-highlight"
@@ -283,9 +404,9 @@
                             {{-- Sales Bar (#10B981) --}}
                             <rect
                                 x="{{ round($slotCenter - 19, 2) }}"
-                                :y="salesChartDays[{{ $idx }}] ? salesBarY(salesChartDays[{{ $idx }}].sales_yer) : 196"
+                                :y="salesChartDays[{{ $idx }}] ? salesBarY(daySalesForBarCurrency(salesChartDays[{{ $idx }}])) : 196"
                                 width="17"
-                                :height="salesChartDays[{{ $idx }}] ? salesBarHeight(salesChartDays[{{ $idx }}].sales_yer) : 0"
+                                :height="salesChartDays[{{ $idx }}] ? salesBarHeight(daySalesForBarCurrency(salesChartDays[{{ $idx }}])) : 0"
                                 rx="4"
                                 fill="#10B981"
                                 class="ta-svg-bar"
@@ -295,9 +416,9 @@
                             {{-- Collections Bar (#3C50E0) --}}
                             <rect
                                 x="{{ round($slotCenter + 2, 2) }}"
-                                :y="salesChartDays[{{ $idx }}] ? salesBarY(salesChartDays[{{ $idx }}].collections_yer) : 196"
+                                :y="salesChartDays[{{ $idx }}] ? salesBarY(dayCollectionsForBarCurrency(salesChartDays[{{ $idx }}])) : 196"
                                 width="17"
-                                :height="salesChartDays[{{ $idx }}] ? salesBarHeight(salesChartDays[{{ $idx }}].collections_yer) : 0"
+                                :height="salesChartDays[{{ $idx }}] ? salesBarHeight(dayCollectionsForBarCurrency(salesChartDays[{{ $idx }}])) : 0"
                                 rx="4"
                                 fill="#3C50E0"
                                 class="ta-svg-bar"
@@ -326,9 +447,9 @@
 
                             {{-- Interactive Hitbox for Hover & Mobile Tap --}}
                             <rect
-                                x="{{ round($slotCenter - 38, 2) }}"
+                                x="{{ round($slotCenter - 37, 2) }}"
                                 y="14"
-                                width="76"
+                                width="74"
                                 height="214"
                                 fill="transparent"
                                 class="cursor-pointer"
@@ -339,22 +460,49 @@
                         </g>
                     @endfor
                 </svg>
+
+                {{-- Clean Empty-State Notice inside Chart Area when Selected Currency has Zero 7-Day Movement --}}
+                <div
+                    x-cloak
+                    x-show="!salesChartHasData"
+                    class="absolute inset-0 flex items-center justify-center pointer-events-none pb-6"
+                >
+                    <div class="px-3.5 py-2 rounded-xl bg-white/95 dark:bg-[#24303F]/95 border border-[#E2E8F0] dark:border-[#2E3A47] shadow-sm text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">
+                        لا توجد حركة مبيعات أو تحصيلات بعملة <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="currencySymbol(activeBarCurrency)"></span> خلال آخر 7 أيام
+                    </div>
+                </div>
             </div>
         </div>
 
         {{-- Left Chart (4 cols): Top Indebted Stores Donut Chart --}}
         <div class="xl:col-span-4 rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between space-y-4">
-            <div class="flex items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0] dark:border-[#2E3A47]">
+            <div class="flex flex-wrap items-start justify-between gap-2 pb-2.5 border-b border-[#E2E8F0] dark:border-[#2E3A47]">
                 <div>
                     <h3 class="text-sm font-extrabold text-[#1C2434] dark:text-white">أكثر البقالات مديونية</h3>
                     <p class="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8] mt-0.5">أعلى البقالات رصيداً قائماً (عليه)</p>
                 </div>
-                <span class="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300 text-[10px] font-bold shrink-0">
-                    عليه
-                </span>
+
+                {{-- Mini Currency Switcher for Top Debtors Donut --}}
+                <div
+                    class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[#F1F5F9] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47]"
+                    role="group"
+                    aria-label="عملة مخطط مديونيات البقالات"
+                >
+                    <template x-for="dCode in donutChartCurrencies" :key="'donut-curr-' + dCode">
+                        <button
+                            type="button"
+                            @click="setDashboardDonutCurrency(dCode)"
+                            class="admin-tap px-2 py-0.5 rounded-md text-[11px] font-extrabold transition"
+                            :class="activeDonutCurrency === dCode
+                                ? currencyActivePillClasses(dCode)
+                                : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#1C2434] dark:hover:text-white'"
+                            x-text="currencySymbol(dCode)"
+                        ></button>
+                    </template>
+                </div>
             </div>
 
-            {{-- Pure SVG Donut Ring + Centered Total / Hovered Store --}}
+            {{-- Pure SVG Donut Ring + Centered Per-Currency Total / Hovered Store --}}
             <div class="flex flex-col items-center justify-center py-1">
                 <div class="relative w-40 h-40 flex items-center justify-center">
                     <svg viewBox="0 0 120 120" class="w-40 h-40 select-none" role="img" aria-label="أكثر البقالات مديونية">
@@ -389,27 +537,27 @@
                         </g>
                     </svg>
 
-                    <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-5 pointer-events-none">
+                    <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-4 pointer-events-none">
                         <template x-if="hoveredDebtSegment !== null">
                             <div class="space-y-0.5 max-w-[104px]">
                                 <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8] truncate" x-text="hoveredDebtSegment.customer_name"></div>
-                                <div class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums leading-tight space-y-0.5" x-html="formatCurrencyBreakdownHtml(hoveredDebtSegment.debt_by_currency)"></div>
-                                <div class="text-[10px] font-bold tabular-nums" :style="'color:' + hoveredDebtSegment.color" x-text="hoveredDebtSegment.percentage + '%'"></div>
+                                <div class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums leading-tight" x-text="formatMoney(hoveredDebtSegment.balance) + ' ' + currencySymbol(activeDonutCurrency)"></div>
+                                <div class="text-[10px] font-bold tabular-nums" :style="'color:' + hoveredDebtSegment.color" x-text="hoveredDebtSegment.share_percent + '%'"></div>
                             </div>
                         </template>
                         <template x-if="hoveredDebtSegment === null">
                             <div class="space-y-0.5 max-w-[104px]">
-                                <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]">إجمالي الديون</div>
-                                <div class="text-xs font-extrabold text-[#1C2434] dark:text-white tabular-nums leading-tight space-y-0.5" x-html="formatCurrencyBreakdownHtml(kpis.market_debt_by_currency)">0</div>
+                                <div class="text-[10px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="currencyDebtTitle(activeDonutCurrency)">ديون السعودي</div>
+                                <div class="text-xs sm:text-sm font-extrabold text-[#1C2434] dark:text-white tabular-nums leading-tight" x-text="formatMoney(activeDonutTotalDebt) + ' ' + currencySymbol(activeDonutCurrency)">0</div>
                             </div>
                         </template>
                     </div>
                 </div>
             </div>
 
-            {{-- Ranked Top Indebted Stores Legend --}}
-            <div x-show="donutSegments.length === 0" class="py-3 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
-                لا توجد مديونيات قائمة على البقالات حالياً
+            {{-- Ranked Top Indebted Stores Legend (Strictly Within-Currency) --}}
+            <div x-show="donutSegments.length === 0" class="py-3 text-center text-xs font-semibold text-[#64748B] dark:text-[#94A3B8]">
+                لا توجد مديونيات قائمة بهذه العملة
             </div>
 
             <div x-show="donutSegments.length > 0" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
@@ -438,11 +586,11 @@
                             ></span>
                         </div>
                         <div class="flex items-center gap-2 shrink-0 tabular-nums">
-                            <span class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="seg.percentage + '%'"></span>
+                            <span class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="seg.share_percent + '%'"></span>
                             <span
                                 class="font-extrabold text-left"
                                 :class="seg.is_other ? 'text-[#64748B] dark:text-slate-300' : 'text-[#1C2434] dark:text-slate-100'"
-                                x-text="formatCurrencyBreakdown(seg.debt_by_currency)"
+                                x-text="formatMoney(seg.balance) + ' ' + currencySymbol(seg.currency_code)"
                             ></span>
                         </div>
                     </div>

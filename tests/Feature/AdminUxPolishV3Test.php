@@ -220,9 +220,9 @@ class AdminUxPolishV3Test extends TestCase
 
         $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=20', false);
+            ->assertSee('assets/css/admin-overrides.css?v=21', false);
         $this->assertStringContainsString(
-            'jawas-admin-pwa-v20',
+            'jawas-admin-pwa-v21',
             (string) $this->get('/admin/sw.js')->assertOk()->getContent()
         );
 

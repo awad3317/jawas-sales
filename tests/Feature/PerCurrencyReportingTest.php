@@ -203,6 +203,146 @@ class PerCurrencyReportingTest extends TestCase
         $this->assertEquals(['SAR' => 50, 'YER' => 1000], $distBoot->json('data.settlement_cycle.expected_cash_by_currency'));
     }
 
+    public function test_top_debtors_by_currency_and_7d_series_preserve_independent_currency_shares(): void
+    {
+        $ctx = $this->setupPerCurrencyFixture();
+        $admin = $ctx['admin'];
+        $distributor = $ctx['distributor'];
+        $region = $ctx['region'];
+        $sarCustomer = $ctx['customer'];
+        $sarProduct = $ctx['sarProduct'];
+        $yerProduct = $ctx['yerProduct'];
+
+        $yerCustomerA = Customer::query()->create([
+            'client_uuid' => (string) Str::uuid(),
+            'name' => 'بقالة النهضة الكبرى',
+            'phone' => '967779990022',
+            'region_id' => $region->id,
+            'address' => 'المكلا',
+            'created_by' => $distributor->id,
+            'credit_limit' => '1000000.00',
+            'current_balance' => '0.00',
+            'is_active' => true,
+            'device_created_at' => now('Asia/Aden'),
+        ]);
+
+        $yerCustomerB = Customer::query()->create([
+            'client_uuid' => (string) Str::uuid(),
+            'name' => 'بقالة الخليج',
+            'phone' => '967779990033',
+            'region_id' => $region->id,
+            'address' => 'المكلا',
+            'created_by' => $distributor->id,
+            'credit_limit' => '1000000.00',
+            'current_balance' => '0.00',
+            'is_active' => true,
+            'device_created_at' => now('Asia/Aden'),
+        ]);
+
+        $adminToken = $admin->createToken('admin-hybrid-curr')->plainTextToken;
+        $distToken = $distributor->createToken('dist-hybrid-curr')->plainTextToken;
+
+        $this->withToken($adminToken)
+            ->postJson('/api/v1/admin/cycles/open', ['distributor_id' => $distributor->id])
+            ->assertStatus(201);
+
+        VanStock::query()->updateOrCreate(
+            ['distributor_id' => $distributor->id, 'product_id' => $sarProduct->id],
+            ['quantity_base_units' => 50]
+        );
+        VanStock::query()->updateOrCreate(
+            ['distributor_id' => $distributor->id, 'product_id' => $yerProduct->id],
+            ['quantity_base_units' => 1000]
+        );
+
+        Auth::forgetGuards();
+
+        // 1. SAR debtor owes 70 SAR (120 SAR invoice, 50 SAR paid)
+        $this->withToken($distToken)
+            ->postJson('/api/v1/distributor/invoices', [
+                'client_uuid' => (string) Str::uuid(),
+                'customer_id' => $sarCustomer->id,
+                'items' => [
+                    ['product_id' => $sarProduct->id, 'cartons_qty' => 1, 'small_units_qty' => 2],
+                ],
+                'payments_by_currency' => [
+                    'SAR' => ['paid_amount' => 50, 'paid_currency_code' => 'SAR'],
+                ],
+                'device_created_at' => now('Asia/Aden')->toIso8601String(),
+            ])
+            ->assertStatus(201);
+
+        // 2. Large YER debtor A owes 8,000 YER (8 cartons * 1,000 YER on credit)
+        $this->withToken($distToken)
+            ->postJson('/api/v1/distributor/invoices', [
+                'client_uuid' => (string) Str::uuid(),
+                'customer_id' => $yerCustomerA->id,
+                'items' => [
+                    ['product_id' => $yerProduct->id, 'cartons_qty' => 8, 'small_units_qty' => 0],
+                ],
+                'payments_by_currency' => [
+                    'YER' => ['paid_amount' => 0, 'paid_currency_code' => 'YER'],
+                ],
+                'device_created_at' => now('Asia/Aden')->toIso8601String(),
+            ])
+            ->assertStatus(201);
+
+        // 3. Smaller YER debtor B owes 2,000 YER (2 cartons * 1,000 YER on credit)
+        $this->withToken($distToken)
+            ->postJson('/api/v1/distributor/invoices', [
+                'client_uuid' => (string) Str::uuid(),
+                'customer_id' => $yerCustomerB->id,
+                'items' => [
+                    ['product_id' => $yerProduct->id, 'cartons_qty' => 2, 'small_units_qty' => 0],
+                ],
+                'payments_by_currency' => [
+                    'YER' => ['paid_amount' => 0, 'paid_currency_code' => 'YER'],
+                ],
+                'device_created_at' => now('Asia/Aden')->toIso8601String(),
+            ])
+            ->assertStatus(201);
+
+        Auth::forgetGuards();
+
+        foreach (['/api/v1/admin/dashboard', '/api/v1/admin/bootstrap'] as $endpoint) {
+            $res = $this->withToken($adminToken)
+                ->getJson($endpoint)
+                ->assertOk()
+                ->assertJsonPath('success', true);
+
+            $topByCurrency = $res->json('data.top_debtors_by_currency');
+            $this->assertIsArray($topByCurrency);
+            $this->assertSame($topByCurrency, $res->json('data.charts.top_debtors_by_currency'));
+            $this->assertArrayHasKey('SAR', $topByCurrency);
+            $this->assertArrayHasKey('YER', $topByCurrency);
+            $this->assertArrayNotHasKey('USD', $topByCurrency);
+
+            // SAR debtor has 100% within-currency share despite large YER debtors existing
+            $this->assertCount(1, $topByCurrency['SAR']);
+            $this->assertSame($sarCustomer->id, $topByCurrency['SAR'][0]['id']);
+            $this->assertSame('بقالة السلام', $topByCurrency['SAR'][0]['name']);
+            $this->assertSame('حي الديس', $topByCurrency['SAR'][0]['region_name']);
+            $this->assertEquals(70.0, $topByCurrency['SAR'][0]['balance']);
+            $this->assertEquals(100.0, $topByCurrency['SAR'][0]['share_percent']);
+
+            // YER debtors rank 8,000 (80%) then 2,000 (20%), summing to 100%
+            $this->assertCount(2, $topByCurrency['YER']);
+            $this->assertSame($yerCustomerA->id, $topByCurrency['YER'][0]['id']);
+            $this->assertEquals(8000.0, $topByCurrency['YER'][0]['balance']);
+            $this->assertEquals(80.0, $topByCurrency['YER'][0]['share_percent']);
+            $this->assertSame($yerCustomerB->id, $topByCurrency['YER'][1]['id']);
+            $this->assertEquals(2000.0, $topByCurrency['YER'][1]['balance']);
+            $this->assertEquals(20.0, $topByCurrency['YER'][1]['share_percent']);
+
+            // 7-day chart today bucket holds exact native currencies without conversion
+            $series = $res->json('data.charts.sales_vs_collections_7d');
+            $this->assertCount(7, $series);
+            $todayBucket = $series[6];
+            $this->assertEquals(['SAR' => 120, 'YER' => 10000], $todayBucket['sales_by_currency']);
+            $this->assertEquals(['SAR' => 50], $todayBucket['collections_by_currency']);
+        }
+    }
+
     public function test_pwa_views_include_per_currency_rendering_helpers_and_updated_cache_versions(): void
     {
         $this->get('/app')
@@ -217,7 +357,24 @@ class PerCurrencyReportingTest extends TestCase
             ->assertSee('currencyBreakdownEntries', false)
             ->assertSee('formatCurrencyBreakdownHtml', false)
             ->assertSee('nonZeroCashBoxes', false)
-            ->assertSee('assets/css/admin-overrides.css?v=20', false)
+            ->assertSee('dashboardCurrencyFilter', false)
+            ->assertSee('setDashboardCurrencyFilter', false)
+            ->assertSee('dashboardBarCurrency', false)
+            ->assertSee('setDashboardBarCurrency', false)
+            ->assertSee('dashboardDonutCurrency', false)
+            ->assertSee('setDashboardDonutCurrency', false)
+            ->assertSee('currencyBadgeClasses', false)
+            ->assertSee('currencyAccentHex', false)
+            ->assertSee('currencyDebtTitle', false)
+            ->assertSee('لا توجد مديونيات قائمة بهذه العملة', false)
+            ->assertSee('assets/css/admin-overrides.css?v=21', false)
             ->assertDontSee('PWA', false);
+
+        $dashboardPartial = (string) file_get_contents(resource_path('views/admin/partials/dashboard.blade.php'));
+        $this->assertStringNotContainsString('today_sales_yer', $dashboardPartial);
+        $this->assertStringNotContainsString('today_collections_yer', $dashboardPartial);
+        $this->assertStringNotContainsString('total_customer_debt_yer', $dashboardPartial);
+        $this->assertStringNotContainsString('.sales_yer', $dashboardPartial);
+        $this->assertStringNotContainsString('.collections_yer', $dashboardPartial);
     }
 }

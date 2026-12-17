@@ -34,10 +34,21 @@ class AdminDashboardService
         $regions = $this->regionService->listRegions();
         $distributors = $this->distributorService->listDistributors();
         $kpis = $this->buildKpis($now, $regions, $distributors);
+        $topDebtPerCurrency = $this->buildTopDebtorsByCurrency();
+        $salesVsCollections7d = $this->buildSevenDaySalesVsCollections($now);
 
         return array_merge($kpis, [
             'synced_at' => $now->copy()->setTimezone('Asia/Aden')->toIso8601String(),
             'kpis' => $kpis,
+            'total_debt_by_currency' => $topDebtPerCurrency['total_debt_by_currency'],
+            'top_debtors_by_currency' => $topDebtPerCurrency['top_debtors_by_currency'],
+            'other_debtors_by_currency' => $topDebtPerCurrency['other_debtors_by_currency'],
+            'charts' => [
+                'sales_vs_collections_7d' => $salesVsCollections7d,
+                'top_debtors_by_currency' => $topDebtPerCurrency['top_debtors_by_currency'],
+                'other_debtors_by_currency' => $topDebtPerCurrency['other_debtors_by_currency'],
+                'total_debt_by_currency' => $topDebtPerCurrency['total_debt_by_currency'],
+            ],
         ]);
     }
 
@@ -211,5 +222,204 @@ class AdminDashboardService
             'unreviewed_alerts_count' => $redFlagAlertsCount,
             'recent_audit_logs_count' => $recentAuditLogsCount,
         ];
+    }
+
+    /**
+     * Build per-currency top 5 debtors with exact native balances and within-currency share percentages.
+     *
+     * @return array{
+     *     top_debtors_by_currency: array<string, list<array<string, mixed>>>,
+     *     other_debtors_by_currency: array<string, array{customers_count: int, balance: float, total_debt: float, share_percent: float}>,
+     *     total_debt_by_currency: array<string, float>
+     * }
+     */
+    public function buildTopDebtorsByCurrency(): array
+    {
+        $rows = CustomerAccount::query()
+            ->join('customers', 'customers.id', '=', 'customer_accounts.customer_id')
+            ->leftJoin('regions', 'regions.id', '=', 'customers.region_id')
+            ->where('customers.is_active', true)
+            ->where('customer_accounts.is_active', true)
+            ->where('customer_accounts.current_balance', '>', 0)
+            ->orderByDesc('customer_accounts.current_balance')
+            ->orderBy('customers.id')
+            ->get([
+                'customer_accounts.customer_id',
+                'customer_accounts.currency_code',
+                'customer_accounts.current_balance',
+                'customers.name as customer_name',
+                'customers.phone as customer_phone',
+                'customers.region_id',
+                'regions.name as region_name',
+            ]);
+
+        $groupedRows = [];
+        $rawTotals = [];
+
+        foreach ($rows as $row) {
+            $code = strtoupper(trim((string) $row->currency_code));
+            $bal = round((float) $row->current_balance, 2);
+            if ($code === '' || $bal < 0.01) {
+                continue;
+            }
+            $groupedRows[$code][] = $row;
+            $rawTotals[$code] = round(($rawTotals[$code] ?? 0.0) + $bal, 2);
+        }
+
+        $totalDebtByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($rawTotals);
+        $topDebtorsByCurrency = [];
+        $otherDebtorsByCurrency = [];
+
+        foreach ($totalDebtByCurrency as $code => $totalDebt) {
+            $currencyRows = $groupedRows[$code] ?? [];
+            if ($currencyRows === [] || $totalDebt < 0.01) {
+                continue;
+            }
+
+            $topSlice = array_slice($currencyRows, 0, 5);
+            $otherSlice = array_slice($currencyRows, 5);
+            $items = [];
+
+            foreach ($topSlice as $row) {
+                $balance = round((float) $row->current_balance, 2);
+                $regionName = $row->region_name !== null && trim((string) $row->region_name) !== ''
+                    ? (string) $row->region_name
+                    : 'غير محددة';
+
+                $items[] = [
+                    'id' => (int) $row->customer_id,
+                    'customer_id' => (int) $row->customer_id,
+                    'name' => (string) $row->customer_name,
+                    'customer_name' => (string) $row->customer_name,
+                    'phone' => Customer::formatLocalPhone($row->customer_phone),
+                    'region_id' => $row->region_id !== null ? (int) $row->region_id : null,
+                    'region_name' => $regionName,
+                    'currency_code' => $code,
+                    'balance' => $balance,
+                    'total_debt' => $totalDebt,
+                    'share_percent' => round(($balance / $totalDebt) * 100, 1),
+                ];
+            }
+
+            if ($otherSlice === [] && $items !== []) {
+                $lastIdx = count($items) - 1;
+                $sumPrev = 0.0;
+                for ($i = 0; $i < $lastIdx; $i++) {
+                    $sumPrev += (float) $items[$i]['share_percent'];
+                }
+                $items[$lastIdx]['share_percent'] = round(max(0.0, 100.0 - $sumPrev), 1);
+            } elseif ($otherSlice !== []) {
+                $otherBalance = 0.0;
+                foreach ($otherSlice as $otherRow) {
+                    $otherBalance = round($otherBalance + round((float) $otherRow->current_balance, 2), 2);
+                }
+                $sumTop = array_sum(array_column($items, 'share_percent'));
+                $otherDebtorsByCurrency[$code] = [
+                    'customers_count' => count($otherSlice),
+                    'balance' => $otherBalance,
+                    'total_debt' => $totalDebt,
+                    'share_percent' => round(max(0.0, 100.0 - $sumTop), 1),
+                ];
+            }
+
+            $topDebtorsByCurrency[$code] = $items;
+        }
+
+        return [
+            'top_debtors_by_currency' => $topDebtorsByCurrency,
+            'other_debtors_by_currency' => $otherDebtorsByCurrency,
+            'total_debt_by_currency' => $totalDebtByCurrency,
+        ];
+    }
+
+    /**
+     * Build a chronological 7-day Sales vs. Collections series in Asia/Aden calendar days
+     * with exact per-currency maps (zero conversion).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function buildSevenDaySalesVsCollections(CarbonInterface $now): array
+    {
+        $sevenDaysStart = $now->copy()->subDays(6)->startOfDay();
+        $todayEnd = $now->copy()->endOfDay();
+        $appTimezone = (string) config('app.timezone', 'Asia/Aden');
+        $queryStart = $sevenDaysStart->copy()->setTimezone($appTimezone);
+        $queryEnd = $todayEnd->copy()->setTimezone($appTimezone);
+
+        $invoicesWindow = Invoice::query()
+            ->select(['created_at', 'currency_code', 'grand_total_original', 'grand_total_base'])
+            ->whereBetween('created_at', [$queryStart, $queryEnd])
+            ->get();
+
+        $paymentsWindow = Payment::query()
+            ->select(['created_at', 'paid_currency_code', 'currency_code', 'paid_amount', 'amount_original', 'amount_base'])
+            ->whereBetween('created_at', [$queryStart, $queryEnd])
+            ->get();
+
+        $salesByDate = [];
+        $salesByDateCurrency = [];
+        foreach ($invoicesWindow as $invoice) {
+            if ($invoice->created_at === null) {
+                continue;
+            }
+            $dateKey = $invoice->created_at->copy()->setTimezone('Asia/Aden')->format('Y-m-d');
+            $salesByDate[$dateKey] = ($salesByDate[$dateKey] ?? 0.0) + (float) $invoice->grand_total_base;
+            $invCurr = strtoupper(trim((string) ($invoice->currency_code ?: 'SAR')));
+            $salesByDateCurrency[$dateKey][$invCurr] = round(
+                ($salesByDateCurrency[$dateKey][$invCurr] ?? 0.0) + (float) $invoice->grand_total_original,
+                2
+            );
+        }
+
+        $collectionsByDate = [];
+        $collectionsByDateCurrency = [];
+        foreach ($paymentsWindow as $payment) {
+            if ($payment->created_at === null) {
+                continue;
+            }
+            $dateKey = $payment->created_at->copy()->setTimezone('Asia/Aden')->format('Y-m-d');
+            $collectionsByDate[$dateKey] = ($collectionsByDate[$dateKey] ?? 0.0) + (float) $payment->amount_base;
+            $payCurr = strtoupper(trim((string) (
+                $payment->paid_amount !== null && $payment->paid_currency_code
+                    ? $payment->paid_currency_code
+                    : ($payment->currency_code ?: 'YER')
+            )));
+            $payAmt = (float) ($payment->paid_amount ?? $payment->amount_original ?? 0.0);
+            $collectionsByDateCurrency[$dateKey][$payCurr] = round(
+                ($collectionsByDateCurrency[$dateKey][$payCurr] ?? 0.0) + $payAmt,
+                2
+            );
+        }
+
+        $arabicWeekdays = [
+            0 => 'الأحد',
+            1 => 'الإثنين',
+            2 => 'الثلاثاء',
+            3 => 'الأربعاء',
+            4 => 'الخميس',
+            5 => 'الجمعة',
+            6 => 'السبت',
+        ];
+
+        $series = [];
+        for ($offset = 6; $offset >= 0; $offset--) {
+            $day = $now->copy()->subDays($offset);
+            $dateStr = $day->format('Y-m-d');
+            $weekday = $arabicWeekdays[$day->dayOfWeek] ?? $day->format('D');
+            $shortDate = $day->format('d/m');
+
+            $series[] = [
+                'date' => $dateStr,
+                'day_label' => $weekday.' '.$shortDate,
+                'weekday_short' => $weekday,
+                'short_date' => $shortDate,
+                'sales_yer' => round($salesByDate[$dateStr] ?? 0.0, 2),
+                'collections_yer' => round($collectionsByDate[$dateStr] ?? 0.0, 2),
+                'sales_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($salesByDateCurrency[$dateStr] ?? []),
+                'collections_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($collectionsByDateCurrency[$dateStr] ?? []),
+            ];
+        }
+
+        return $series;
     }
 }

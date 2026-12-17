@@ -91,8 +91,26 @@
         }
         var charts = snapshot.charts && typeof snapshot.charts === 'object' ? snapshot.charts : {};
         var otherSummary = charts.other_debt_summary && typeof charts.other_debt_summary === 'object' ? charts.other_debt_summary : {};
+        var topDebtorsByCurr = (charts.top_debtors_by_currency && typeof charts.top_debtors_by_currency === 'object' && !Array.isArray(charts.top_debtors_by_currency))
+            ? charts.top_debtors_by_currency
+            : ((snapshot.top_debtors_by_currency && typeof snapshot.top_debtors_by_currency === 'object' && !Array.isArray(snapshot.top_debtors_by_currency))
+                ? snapshot.top_debtors_by_currency
+                : {});
+        var otherDebtorsByCurr = (charts.other_debtors_by_currency && typeof charts.other_debtors_by_currency === 'object' && !Array.isArray(charts.other_debtors_by_currency))
+            ? charts.other_debtors_by_currency
+            : ((snapshot.other_debtors_by_currency && typeof snapshot.other_debtors_by_currency === 'object' && !Array.isArray(snapshot.other_debtors_by_currency))
+                ? snapshot.other_debtors_by_currency
+                : {});
+        var totalDebtByCurr = (charts.total_debt_by_currency && typeof charts.total_debt_by_currency === 'object' && !Array.isArray(charts.total_debt_by_currency))
+            ? charts.total_debt_by_currency
+            : ((snapshot.total_debt_by_currency && typeof snapshot.total_debt_by_currency === 'object' && !Array.isArray(snapshot.total_debt_by_currency))
+                ? snapshot.total_debt_by_currency
+                : {});
         return Object.assign({}, snapshot, {
             kpis: snapshot.kpis || {},
+            top_debtors_by_currency: topDebtorsByCurr,
+            other_debtors_by_currency: otherDebtorsByCurr,
+            total_debt_by_currency: totalDebtByCurr,
             charts: {
                 sales_vs_collections_7d: Array.isArray(charts.sales_vs_collections_7d) ? charts.sales_vs_collections_7d : [],
                 debt_by_region: Array.isArray(charts.debt_by_region) ? charts.debt_by_region : [],
@@ -101,7 +119,10 @@
                     customers_count: Number(otherSummary.customers_count) || 0,
                     total_debt_yer: Number(otherSummary.total_debt_yer) || 0,
                     percentage: Number(otherSummary.percentage) || 0
-                }
+                },
+                top_debtors_by_currency: topDebtorsByCurr,
+                other_debtors_by_currency: otherDebtorsByCurr,
+                total_debt_by_currency: totalDebtByCurr
             },
             longest_open_cycles: Array.isArray(snapshot.longest_open_cycles) ? snapshot.longest_open_cycles : [],
             recent_invoices: Array.isArray(snapshot.recent_invoices) ? snapshot.recent_invoices : [],

@@ -41,7 +41,7 @@
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=20">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=21">
     <script src="{{ asset('js/jawas-image.js') }}?v={{ $jawasImageVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
@@ -2411,11 +2411,20 @@
                 loadingBootstrap: false,
                 syncedAt: '',
                 kpis: {},
+                dashboardCurrencyFilter: 'ALL',
+                dashboardBarCurrency: '',
+                dashboardDonutCurrency: '',
+                topDebtorsByCurrency: {},
+                otherDebtorsByCurrency: {},
+                totalDebtByCurrency: {},
                 charts: {
                     sales_vs_collections_7d: [],
                     debt_by_region: [],
                     top_debt_customers: [],
-                    other_debt_summary: { customers_count: 0, total_debt_yer: 0, percentage: 0 }
+                    other_debt_summary: { customers_count: 0, total_debt_yer: 0, percentage: 0 },
+                    top_debtors_by_currency: {},
+                    other_debtors_by_currency: {},
+                    total_debt_by_currency: {}
                 },
                 longestOpenCycles: [],
                 recentInvoices: [],
@@ -2980,6 +2989,24 @@
                     var otherSummaryObj = chartsObj.other_debt_summary && typeof chartsObj.other_debt_summary === 'object'
                         ? chartsObj.other_debt_summary
                         : {};
+                    var topDebtByCurrObj = (chartsObj.top_debtors_by_currency && typeof chartsObj.top_debtors_by_currency === 'object' && !Array.isArray(chartsObj.top_debtors_by_currency))
+                        ? chartsObj.top_debtors_by_currency
+                        : ((snap.top_debtors_by_currency && typeof snap.top_debtors_by_currency === 'object' && !Array.isArray(snap.top_debtors_by_currency))
+                            ? snap.top_debtors_by_currency
+                            : {});
+                    var otherDebtByCurrObj = (chartsObj.other_debtors_by_currency && typeof chartsObj.other_debtors_by_currency === 'object' && !Array.isArray(chartsObj.other_debtors_by_currency))
+                        ? chartsObj.other_debtors_by_currency
+                        : ((snap.other_debtors_by_currency && typeof snap.other_debtors_by_currency === 'object' && !Array.isArray(snap.other_debtors_by_currency))
+                            ? snap.other_debtors_by_currency
+                            : {});
+                    var totalDebtByCurrObj = (chartsObj.total_debt_by_currency && typeof chartsObj.total_debt_by_currency === 'object' && !Array.isArray(chartsObj.total_debt_by_currency))
+                        ? chartsObj.total_debt_by_currency
+                        : ((snap.total_debt_by_currency && typeof snap.total_debt_by_currency === 'object' && !Array.isArray(snap.total_debt_by_currency))
+                            ? snap.total_debt_by_currency
+                            : ((this.kpis && this.kpis.market_debt_by_currency && typeof this.kpis.market_debt_by_currency === 'object') ? this.kpis.market_debt_by_currency : {}));
+                    this.topDebtorsByCurrency = topDebtByCurrObj;
+                    this.otherDebtorsByCurrency = otherDebtByCurrObj;
+                    this.totalDebtByCurrency = totalDebtByCurrObj;
                     this.charts = {
                         sales_vs_collections_7d: Array.isArray(chartsObj.sales_vs_collections_7d) ? chartsObj.sales_vs_collections_7d : [],
                         debt_by_region: Array.isArray(chartsObj.debt_by_region) ? chartsObj.debt_by_region : [],
@@ -2988,7 +3015,10 @@
                             customers_count: Number(otherSummaryObj.customers_count) || 0,
                             total_debt_yer: Number(otherSummaryObj.total_debt_yer) || 0,
                             percentage: Number(otherSummaryObj.percentage) || 0
-                        }
+                        },
+                        top_debtors_by_currency: topDebtByCurrObj,
+                        other_debtors_by_currency: otherDebtByCurrObj,
+                        total_debt_by_currency: totalDebtByCurrObj
                     };
                     var mergePendingOfflineItems = function (serverList, currentList) {
                         var serverRows = Array.isArray(serverList) ? serverList : [];
@@ -3017,6 +3047,7 @@
                     this.distributors = mergePendingOfflineItems(snap.distributors, this.distributors);
                     this.recentActivity = Array.isArray(snap.recent_activity) ? snap.recent_activity : [];
                     this.auditLogs = Array.isArray(snap.audit_logs) ? snap.audit_logs : [];
+                    this.syncDashboardCurrencyDefaults();
                 },
 
                 persistLocalSnapshot: function () {
@@ -3024,6 +3055,9 @@
                         admin: this.adminProfile,
                         synced_at: this.syncedAt,
                         kpis: this.kpis,
+                        top_debtors_by_currency: this.topDebtorsByCurrency,
+                        other_debtors_by_currency: this.otherDebtorsByCurrency,
+                        total_debt_by_currency: this.totalDebtByCurrency,
                         charts: this.charts,
                         longest_open_cycles: this.longestOpenCycles,
                         recent_invoices: this.recentInvoices,
@@ -3549,6 +3583,420 @@
                         }
                     });
                     return map;
+                },
+
+                currencyBadgeClasses: function (code) {
+                    var c = String(code || '').trim().toUpperCase();
+                    if (c === 'SAR') {
+                        return 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-500/30';
+                    }
+                    if (c === 'YER') {
+                        return 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-500/30';
+                    }
+                    if (c === 'USD') {
+                        return 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-500/30';
+                    }
+                    return 'bg-slate-100 dark:bg-slate-500/15 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-500/30';
+                },
+
+                currencyActivePillClasses: function (code) {
+                    var c = String(code || '').trim().toUpperCase();
+                    if (c === 'ALL') {
+                        return 'bg-[#1C2434] text-white dark:bg-[#333A48] shadow-xs';
+                    }
+                    if (c === 'SAR') {
+                        return 'bg-[#059669] text-white shadow-xs';
+                    }
+                    if (c === 'YER') {
+                        return 'bg-[#0284c7] text-white shadow-xs';
+                    }
+                    if (c === 'USD') {
+                        return 'bg-[#d97706] text-white shadow-xs';
+                    }
+                    return 'bg-slate-700 text-white shadow-xs';
+                },
+
+                currencyTextClasses: function (code) {
+                    var c = String(code || '').trim().toUpperCase();
+                    if (c === 'SAR') {
+                        return 'text-emerald-700 dark:text-emerald-400';
+                    }
+                    if (c === 'YER') {
+                        return 'text-sky-700 dark:text-sky-400';
+                    }
+                    if (c === 'USD') {
+                        return 'text-amber-700 dark:text-amber-400';
+                    }
+                    return 'text-[#1C2434] dark:text-white';
+                },
+
+                currencyAccentHex: function (code) {
+                    var c = String(code || '').trim().toUpperCase();
+                    if (c === 'SAR') {
+                        return '#059669';
+                    }
+                    if (c === 'YER') {
+                        return '#0284c7';
+                    }
+                    if (c === 'USD') {
+                        return '#d97706';
+                    }
+                    return '#64748b';
+                },
+
+                currencyDebtTitle: function (code) {
+                    var c = String(code || 'SAR').trim().toUpperCase();
+                    if (c === 'SAR') {
+                        return 'ديون السعودي';
+                    }
+                    if (c === 'YER') {
+                        return 'ديون اليمني';
+                    }
+                    if (c === 'USD') {
+                        return 'ديون الدولار';
+                    }
+                    return 'ديون ' + c;
+                },
+
+                get dashboardActiveCurrencies() {
+                    var seen = {};
+                    var collectMap = function (mapObj) {
+                        if (!mapObj || typeof mapObj !== 'object' || Array.isArray(mapObj)) {
+                            return;
+                        }
+                        Object.keys(mapObj).forEach(function (k) {
+                            var code = String(k || '').trim().toUpperCase();
+                            if (code && (Number(mapObj[k]) || 0) > 0.009) {
+                                seen[code] = true;
+                            }
+                        });
+                    };
+
+                    var kpis = this.kpis || {};
+                    collectMap(kpis.today_sales_by_currency);
+                    collectMap(kpis.today_collections_by_currency);
+                    collectMap(kpis.market_debt_by_currency);
+                    collectMap(kpis.expected_cash_by_currency);
+                    collectMap(kpis.remaining_stock_value_by_currency);
+
+                    var days = this.salesChartDays;
+                    for (var i = 0; i < days.length; i++) {
+                        collectMap(days[i] && days[i].sales_by_currency);
+                        collectMap(days[i] && days[i].collections_by_currency);
+                    }
+
+                    var topDebtMap = this.resolvedTopDebtorsMap;
+                    Object.keys(topDebtMap).forEach(function (k) {
+                        var code = String(k || '').trim().toUpperCase();
+                        if (code && Array.isArray(topDebtMap[k]) && topDebtMap[k].length > 0) {
+                            seen[code] = true;
+                        }
+                    });
+
+                    return this.sortCurrencyCodes(Object.keys(seen));
+                },
+
+                dashboardKpiEntries: function (mapObj) {
+                    var entries = this.currencyBreakdownEntries(mapObj);
+                    var filter = String(this.dashboardCurrencyFilter || 'ALL').trim().toUpperCase();
+                    if (filter === 'ALL') {
+                        return entries;
+                    }
+                    return entries.filter(function (e) {
+                        return e.currency_code === filter;
+                    });
+                },
+
+                sevenDayTotalsByCurrency: function () {
+                    var totals = {};
+                    var days = this.salesChartDays;
+                    for (var i = 0; i < days.length; i++) {
+                        var day = days[i] || {};
+                        var sMap = day.sales_by_currency && typeof day.sales_by_currency === 'object' ? day.sales_by_currency : {};
+                        var cMap = day.collections_by_currency && typeof day.collections_by_currency === 'object' ? day.collections_by_currency : {};
+                        Object.keys(sMap).forEach(function (k) {
+                            var code = String(k || '').trim().toUpperCase();
+                            var val = Number(sMap[k]) || 0;
+                            if (code && val > 0.009) {
+                                totals[code] = (totals[code] || 0) + val;
+                            }
+                        });
+                        Object.keys(cMap).forEach(function (k) {
+                            var code = String(k || '').trim().toUpperCase();
+                            var val = Number(cMap[k]) || 0;
+                            if (code && val > 0.009) {
+                                totals[code] = (totals[code] || 0) + val;
+                            }
+                        });
+                    }
+                    return totals;
+                },
+
+                hasSevenDayDataForCurrency: function (code) {
+                    var target = String(code || '').trim().toUpperCase();
+                    if (!target) {
+                        return false;
+                    }
+                    var totals = this.sevenDayTotalsByCurrency();
+                    return (Number(totals[target]) || 0) > 0.009;
+                },
+
+                pickPrimaryBarCurrency: function () {
+                    var self = this;
+                    var totals = this.sevenDayTotalsByCurrency();
+                    var active7d = this.sortCurrencyCodes(Object.keys(totals));
+                    if (active7d.length > 0) {
+                        var bestCode = active7d[0];
+                        var bestScore = -1;
+                        active7d.forEach(function (code) {
+                            var score = (Number(totals[code]) || 0) * self.getBaseRate(code);
+                            if (score > bestScore) {
+                                bestScore = score;
+                                bestCode = code;
+                            }
+                        });
+                        return bestCode;
+                    }
+                    var dashActive = this.dashboardActiveCurrencies;
+                    if (dashActive.length > 0) {
+                        return dashActive[0];
+                    }
+                    return 'SAR';
+                },
+
+                get barChartCurrencies() {
+                    var seen = {};
+                    var totals = this.sevenDayTotalsByCurrency();
+                    Object.keys(totals).forEach(function (k) {
+                        if ((Number(totals[k]) || 0) > 0.009) {
+                            seen[k] = true;
+                        }
+                    });
+                    this.dashboardActiveCurrencies.forEach(function (c) {
+                        seen[c] = true;
+                    });
+                    var list = this.sortCurrencyCodes(Object.keys(seen));
+                    return list.length > 0 ? list : ['SAR', 'YER'];
+                },
+
+                get activeBarCurrency() {
+                    var chosen = String(this.dashboardBarCurrency || '').trim().toUpperCase();
+                    var options = this.barChartCurrencies;
+                    if (chosen && options.indexOf(chosen) !== -1) {
+                        return chosen;
+                    }
+                    return this.pickPrimaryBarCurrency();
+                },
+
+                get resolvedTopDebtorsMap() {
+                    var explicit = (this.charts && this.charts.top_debtors_by_currency && typeof this.charts.top_debtors_by_currency === 'object' && !Array.isArray(this.charts.top_debtors_by_currency))
+                        ? this.charts.top_debtors_by_currency
+                        : ((this.topDebtorsByCurrency && typeof this.topDebtorsByCurrency === 'object') ? this.topDebtorsByCurrency : null);
+                    if (explicit && Object.keys(explicit).length > 0) {
+                        return explicit;
+                    }
+                    // Offline fallback from cached customers.accounts when upgrading an older local snapshot
+                    var grouped = {};
+                    var totals = {};
+                    (this.customers || []).forEach(function (cust) {
+                        if (!cust || cust.is_active === false || !Array.isArray(cust.accounts)) {
+                            return;
+                        }
+                        cust.accounts.forEach(function (acc) {
+                            var bal = Math.round((Number(acc && acc.current_balance) || 0) * 100) / 100;
+                            if (!acc || acc.is_active === false || bal <= 0.009) {
+                                return;
+                            }
+                            var code = String(acc.currency_code || 'SAR').trim().toUpperCase();
+                            if (!grouped[code]) {
+                                grouped[code] = [];
+                            }
+                            grouped[code].push({
+                                id: cust.id,
+                                customer_id: cust.id,
+                                name: cust.name,
+                                customer_name: cust.name,
+                                region_name: cust.region_name || 'غير محددة',
+                                currency_code: code,
+                                balance: bal
+                            });
+                            totals[code] = Math.round(((totals[code] || 0) + bal) * 100) / 100;
+                        });
+                    });
+                    var built = {};
+                    this.sortCurrencyCodes(Object.keys(grouped)).forEach(function (code) {
+                        var total = totals[code] || 0;
+                        if (total <= 0.009) {
+                            return;
+                        }
+                        var sorted = grouped[code].sort(function (a, b) {
+                            if (b.balance !== a.balance) {
+                                return b.balance - a.balance;
+                            }
+                            return Number(a.id) - Number(b.id);
+                        });
+                        var top5 = sorted.slice(0, 5).map(function (row) {
+                            return Object.assign({}, row, {
+                                total_debt: total,
+                                share_percent: Math.round((row.balance / total) * 1000) / 10
+                            });
+                        });
+                        if (sorted.length <= 5 && top5.length > 0) {
+                            var prev = 0;
+                            for (var idx = 0; idx < top5.length - 1; idx++) {
+                                prev += top5[idx].share_percent;
+                            }
+                            top5[top5.length - 1].share_percent = Math.round(Math.max(0, 100 - prev) * 10) / 10;
+                        }
+                        built[code] = top5;
+                    });
+                    return built;
+                },
+
+                get resolvedTotalDebtByCurrency() {
+                    var marketMap = (this.kpis && this.kpis.market_debt_by_currency && typeof this.kpis.market_debt_by_currency === 'object')
+                        ? this.kpis.market_debt_by_currency
+                        : {};
+                    if (Object.keys(marketMap).length > 0) {
+                        return marketMap;
+                    }
+                    var chartTotals = (this.charts && this.charts.total_debt_by_currency && typeof this.charts.total_debt_by_currency === 'object')
+                        ? this.charts.total_debt_by_currency
+                        : {};
+                    return chartTotals;
+                },
+
+                hasMarketDebtForCurrency: function (code) {
+                    var target = String(code || '').trim().toUpperCase();
+                    if (!target) {
+                        return false;
+                    }
+                    var debtTotals = this.resolvedTotalDebtByCurrency;
+                    if ((Number(debtTotals[target]) || 0) > 0.009) {
+                        return true;
+                    }
+                    var topMap = this.resolvedTopDebtorsMap;
+                    return Array.isArray(topMap[target]) && topMap[target].length > 0;
+                },
+
+                pickPrimaryDonutCurrency: function () {
+                    var self = this;
+                    var debtTotals = this.resolvedTotalDebtByCurrency;
+                    var debtCodes = this.sortCurrencyCodes(Object.keys(debtTotals).filter(function (k) {
+                        return (Number(debtTotals[k]) || 0) > 0.009;
+                    }));
+                    if (debtCodes.length > 0) {
+                        var bestCode = debtCodes[0];
+                        var bestScore = -1;
+                        debtCodes.forEach(function (code) {
+                            var score = (Number(debtTotals[code]) || 0) * self.getBaseRate(code);
+                            if (score > bestScore) {
+                                bestScore = score;
+                                bestCode = code;
+                            }
+                        });
+                        return bestCode;
+                    }
+                    var dashActive = this.dashboardActiveCurrencies;
+                    if (dashActive.length > 0) {
+                        return dashActive[0];
+                    }
+                    return 'SAR';
+                },
+
+                get donutChartCurrencies() {
+                    var seen = {};
+                    var debtTotals = this.resolvedTotalDebtByCurrency;
+                    Object.keys(debtTotals).forEach(function (k) {
+                        if ((Number(debtTotals[k]) || 0) > 0.009) {
+                            seen[String(k).toUpperCase()] = true;
+                        }
+                    });
+                    this.dashboardActiveCurrencies.forEach(function (c) {
+                        seen[c] = true;
+                    });
+                    var list = this.sortCurrencyCodes(Object.keys(seen));
+                    return list.length > 0 ? list : ['SAR', 'YER'];
+                },
+
+                get activeDonutCurrency() {
+                    var chosen = String(this.dashboardDonutCurrency || '').trim().toUpperCase();
+                    var options = this.donutChartCurrencies;
+                    if (chosen && options.indexOf(chosen) !== -1) {
+                        return chosen;
+                    }
+                    return this.pickPrimaryDonutCurrency();
+                },
+
+                get activeDonutTotalDebt() {
+                    var code = this.activeDonutCurrency;
+                    var totals = this.resolvedTotalDebtByCurrency;
+                    if ((Number(totals[code]) || 0) > 0.009) {
+                        return Math.round((Number(totals[code]) || 0) * 100) / 100;
+                    }
+                    var list = this.resolvedTopDebtorsMap[code];
+                    if (Array.isArray(list) && list.length > 0 && Number(list[0].total_debt) > 0) {
+                        return Math.round(Number(list[0].total_debt) * 100) / 100;
+                    }
+                    return 0;
+                },
+
+                syncDashboardCurrencyDefaults: function () {
+                    var activeList = this.dashboardActiveCurrencies;
+                    if (this.dashboardCurrencyFilter !== 'ALL' && activeList.indexOf(this.dashboardCurrencyFilter) === -1) {
+                        this.dashboardCurrencyFilter = 'ALL';
+                    }
+                    var barOpts = this.barChartCurrencies;
+                    if (!this.dashboardBarCurrency || barOpts.indexOf(this.dashboardBarCurrency) === -1) {
+                        this.dashboardBarCurrency = this.pickPrimaryBarCurrency();
+                    }
+                    var donutOpts = this.donutChartCurrencies;
+                    if (!this.dashboardDonutCurrency || donutOpts.indexOf(this.dashboardDonutCurrency) === -1) {
+                        this.dashboardDonutCurrency = this.pickPrimaryDonutCurrency();
+                    }
+                },
+
+                setDashboardCurrencyFilter: function (code) {
+                    var next = String(code || 'ALL').trim().toUpperCase();
+                    this.dashboardCurrencyFilter = next;
+                    this.hoveredDayIndex = null;
+                    this.hoveredDebtIndex = null;
+
+                    if (next === 'ALL') {
+                        this.dashboardBarCurrency = this.pickPrimaryBarCurrency();
+                        this.dashboardDonutCurrency = this.pickPrimaryDonutCurrency();
+                        return;
+                    }
+
+                    var any7d = Object.keys(this.sevenDayTotalsByCurrency()).length > 0;
+                    this.dashboardBarCurrency = (this.hasSevenDayDataForCurrency(next) || !any7d)
+                        ? next
+                        : this.pickPrimaryBarCurrency();
+
+                    var anyDebt = Object.keys(this.resolvedTotalDebtByCurrency).some(function (k) {
+                        return (Number(this.resolvedTotalDebtByCurrency[k]) || 0) > 0.009;
+                    }, this);
+                    this.dashboardDonutCurrency = (this.hasMarketDebtForCurrency(next) || !anyDebt)
+                        ? next
+                        : this.pickPrimaryDonutCurrency();
+                },
+
+                setDashboardBarCurrency: function (code) {
+                    var next = String(code || '').trim().toUpperCase();
+                    if (!next) {
+                        return;
+                    }
+                    this.hoveredDayIndex = null;
+                    this.dashboardBarCurrency = next;
+                },
+
+                setDashboardDonutCurrency: function (code) {
+                    var next = String(code || '').trim().toUpperCase();
+                    if (!next) {
+                        return;
+                    }
+                    this.hoveredDebtIndex = null;
+                    this.dashboardDonutCurrency = next;
                 },
 
                 roundYerCashHalfDown: function (exactYer) {
@@ -4986,12 +5434,26 @@
                         : [];
                 },
 
+                daySalesForBarCurrency: function (day) {
+                    if (!day || !day.sales_by_currency || typeof day.sales_by_currency !== 'object') {
+                        return 0;
+                    }
+                    return Number(day.sales_by_currency[this.activeBarCurrency]) || 0;
+                },
+
+                dayCollectionsForBarCurrency: function (day) {
+                    if (!day || !day.collections_by_currency || typeof day.collections_by_currency !== 'object') {
+                        return 0;
+                    }
+                    return Number(day.collections_by_currency[this.activeBarCurrency]) || 0;
+                },
+
                 get salesChartMaxY() {
                     var maxVal = 0;
                     var list = this.salesChartDays;
                     for (var i = 0; i < list.length; i++) {
-                        var s = Number(list[i].sales_yer) || 0;
-                        var c = Number(list[i].collections_yer) || 0;
+                        var s = this.daySalesForBarCurrency(list[i]);
+                        var c = this.dayCollectionsForBarCurrency(list[i]);
                         if (s > maxVal) {
                             maxVal = s;
                         }
@@ -5000,7 +5462,17 @@
                         }
                     }
                     if (maxVal <= 0) {
-                        return 100000;
+                        var curr = this.activeBarCurrency;
+                        if (curr === 'YER') {
+                            return 10000;
+                        }
+                        if (curr === 'USD') {
+                            return 200;
+                        }
+                        return 500;
+                    }
+                    if (maxVal <= 10) {
+                        return 20;
                     }
                     var magnitude = Math.pow(10, Math.floor(Math.log10(maxVal)));
                     var normalized = maxVal / magnitude;
@@ -5024,11 +5496,19 @@
                 get salesChartHasData() {
                     var list = this.salesChartDays;
                     for (var i = 0; i < list.length; i++) {
-                        if ((Number(list[i].sales_yer) || 0) > 0 || (Number(list[i].collections_yer) || 0) > 0) {
+                        if (this.daySalesForBarCurrency(list[i]) > 0.009 || this.dayCollectionsForBarCurrency(list[i]) > 0.009) {
                             return true;
                         }
                     }
                     return false;
+                },
+
+                formatBarAxisTick: function (val) {
+                    var n = Number(val) || 0;
+                    if (n <= 0) {
+                        return '0';
+                    }
+                    return this.formatCompactAmount(n) + ' ' + this.currencySymbol(this.activeBarCurrency);
                 },
 
                 salesSlotCenterX: function (idx) {
@@ -5057,38 +5537,53 @@
                 },
 
                 get donutSegments() {
-                    var topItems = (this.charts && Array.isArray(this.charts.top_debt_customers))
-                        ? this.charts.top_debt_customers.slice(0, 5)
-                        : [];
-                    var otherSummary = (this.charts && this.charts.other_debt_summary && typeof this.charts.other_debt_summary === 'object')
-                        ? this.charts.other_debt_summary
-                        : { customers_count: 0, total_debt_yer: 0, percentage: 0 };
+                    var code = this.activeDonutCurrency;
+                    var topMap = this.resolvedTopDebtorsMap;
+                    var topItems = Array.isArray(topMap[code]) ? topMap[code].slice(0, 5) : [];
+                    var otherMap = (this.charts && this.charts.other_debtors_by_currency && typeof this.charts.other_debtors_by_currency === 'object')
+                        ? this.charts.other_debtors_by_currency
+                        : (this.otherDebtorsByCurrency || {});
+                    var otherSummary = (otherMap && otherMap[code] && typeof otherMap[code] === 'object')
+                        ? otherMap[code]
+                        : null;
 
-                    var palette = ['#F43F5E', '#3C50E0', '#10B981', '#F59E0B', '#8B5CF6'];
+                    var accent = this.currencyAccentHex(code);
+                    var basePalette = [accent, '#F43F5E', '#3C50E0', '#10B981', '#F59E0B', '#8B5CF6'];
+                    var palette = [];
+                    basePalette.forEach(function (hex) {
+                        if (palette.indexOf(hex) === -1) {
+                            palette.push(hex);
+                        }
+                    });
+
                     var circumference = 2 * Math.PI * 42;
                     var offsetAccum = 0;
                     var result = [];
+                    var topBalanceAccum = 0;
+                    var topPctAccum = 0;
 
-                    var topDebtAccum = {};
                     for (var i = 0; i < topItems.length; i++) {
                         var item = topItems[i];
-                        var pct = Math.max(0, Number(item.percentage) || 0);
+                        var bal = Math.round((Number(item.balance) || 0) * 100) / 100;
+                        if (bal <= 0.009) {
+                            continue;
+                        }
+                        var pct = Math.max(0, Number(item.share_percent !== undefined ? item.share_percent : item.percentage) || 0);
                         var segLen = (pct / 100) * circumference;
-                        var itemDebtMap = (item.debt_by_currency && typeof item.debt_by_currency === 'object')
-                            ? item.debt_by_currency
-                            : {};
-                        Object.keys(itemDebtMap).forEach(function (dk) {
-                            var dc = String(dk || '').toUpperCase();
-                            topDebtAccum[dc] = Math.round(((topDebtAccum[dc] || 0) + (Number(itemDebtMap[dk]) || 0)) * 100) / 100;
-                        });
+                        topBalanceAccum = Math.round((topBalanceAccum + bal) * 100) / 100;
+                        topPctAccum = Math.round((topPctAccum + pct) * 10) / 10;
+                        var cid = item.id !== undefined ? item.id : item.customer_id;
+                        var cname = item.name || item.customer_name || '';
+
                         result.push({
-                            key: 'customer-' + item.customer_id,
+                            key: 'customer-' + code + '-' + cid,
                             is_other: false,
-                            customer_id: item.customer_id,
-                            customer_name: item.customer_name,
+                            customer_id: cid,
+                            customer_name: cname,
                             region_name: item.region_name || '',
-                            current_balance: Number(item.current_balance) || 0,
-                            debt_by_currency: itemDebtMap,
+                            currency_code: code,
+                            balance: bal,
+                            share_percent: pct,
                             percentage: pct,
                             color: palette[i % palette.length],
                             dashArray: segLen.toFixed(2) + ' ' + circumference.toFixed(2),
@@ -5097,36 +5592,26 @@
                         offsetAccum += segLen;
                     }
 
-                    var otherDebt = Number(otherSummary.total_debt_yer) || 0;
-                    var otherCount = Number(otherSummary.customers_count) || 0;
-                    if (otherDebt > 0 && otherCount > 0) {
-                        var otherPct = Math.max(0, Number(otherSummary.percentage) || 0);
+                    var totalDebtInCurr = this.activeDonutTotalDebt;
+                    var otherDebt = otherSummary ? (Number(otherSummary.balance) || 0) : Math.max(0, Math.round((totalDebtInCurr - topBalanceAccum) * 100) / 100);
+                    var otherCount = otherSummary ? (Number(otherSummary.customers_count) || 0) : 0;
+
+                    if (otherDebt > 0.009 && (otherCount > 0 || topItems.length === 5)) {
+                        var otherPct = otherSummary && otherSummary.share_percent !== undefined
+                            ? Math.max(0, Number(otherSummary.share_percent) || 0)
+                            : Math.round(Math.max(0, 100 - topPctAccum) * 10) / 10;
                         var remainingLen = Math.max(0, circumference - offsetAccum);
                         var otherLen = remainingLen > 0 ? remainingLen : (otherPct / 100) * circumference;
-                        var marketDebtMap = (this.kpis && this.kpis.market_debt_by_currency && typeof this.kpis.market_debt_by_currency === 'object')
-                            ? this.kpis.market_debt_by_currency
-                            : {};
-                        var otherDebtMap = (otherSummary.debt_by_currency && typeof otherSummary.debt_by_currency === 'object')
-                            ? otherSummary.debt_by_currency
-                            : {};
-                        if (Object.keys(otherDebtMap).length === 0) {
-                            Object.keys(marketDebtMap).forEach(function (mk) {
-                                var mc = String(mk || '').toUpperCase();
-                                var diff = Math.round(((Number(marketDebtMap[mk]) || 0) - (topDebtAccum[mc] || 0)) * 100) / 100;
-                                if (diff > 0.009) {
-                                    otherDebtMap[mc] = diff;
-                                }
-                            });
-                        }
                         result.push({
-                            key: 'other-customers',
+                            key: 'other-customers-' + code,
                             is_other: true,
                             customer_id: null,
-                            customer_name: 'بقالات أخرى (' + otherCount + ')',
+                            customer_name: otherCount > 0 ? ('أخرى (' + otherCount + ')') : 'أخرى',
                             region_name: '',
                             customers_count: otherCount,
-                            current_balance: otherDebt,
-                            debt_by_currency: otherDebtMap,
+                            currency_code: code,
+                            balance: otherDebt,
+                            share_percent: otherPct,
                             percentage: otherPct,
                             color: '#64748B',
                             dashArray: otherLen.toFixed(2) + ' ' + circumference.toFixed(2),
@@ -5155,7 +5640,10 @@
                     if (n >= 1000) {
                         return (n / 1000).toFixed(n >= 10000 || n % 1000 === 0 ? 0 : 1) + 'K';
                     }
-                    return String(Math.round(n));
+                    if (Number.isInteger(n)) {
+                        return String(n);
+                    }
+                    return n.toFixed(1).replace(/\.0$/, '');
                 },
 
                 formatCycleDuration: function (cycle) {

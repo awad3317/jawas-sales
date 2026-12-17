@@ -557,7 +557,7 @@ class AdminOperationalPolishV2Test extends TestCase
     public function test_two_decimal_exchange_rates_and_ui_contracts(): void
     {
         $adminHtml = (string) $this->get('/admin')->assertOk()->getContent();
-        $this->assertStringContainsString('assets/css/admin-overrides.css?v=20', $adminHtml);
+        $this->assertStringContainsString('assets/css/admin-overrides.css?v=21', $adminHtml);
         $this->assertStringContainsString('formatExchangeRate', $adminHtml);
         $this->assertStringContainsString('sm:grid-cols-12', $adminHtml);
         $this->assertStringContainsString('sm:col-span-7', $adminHtml);
@@ -578,7 +578,7 @@ class AdminOperationalPolishV2Test extends TestCase
         $this->assertStringContainsString('createDistributorClearance', $adminApiJs);
         $this->assertStringContainsString('deleteDistributorClearance', $adminApiJs);
 
-        $this->assertStringContainsString('jawas-admin-pwa-v20', (string) $this->get('/admin/sw.js')->assertOk()->getContent());
+        $this->assertStringContainsString('jawas-admin-pwa-v21', (string) $this->get('/admin/sw.js')->assertOk()->getContent());
         $this->assertStringContainsString('jawas-distributor-pwa-v25', (string) file_get_contents(public_path('sw.js')));
     }
 }

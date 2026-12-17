@@ -73,6 +73,7 @@ class AdminBootstrapService
         $salesVsCollections7d = $this->buildSevenDaySalesVsCollections($now);
         $debtByRegion = $this->buildDebtByRegion($regions);
         $topDebtBreakdown = $this->buildTopDebtCustomers($totalCustomerDebt);
+        $topDebtPerCurrency = $this->dashboardService->buildTopDebtorsByCurrency();
         $longestOpenCycles = $this->buildLongestOpenCycles($now, $regions);
         $recentInvoices = $this->transactionService->getBootstrapInvoices(40);
         $recentPayments = $this->transactionService->getBootstrapPayments(40);
@@ -92,11 +93,17 @@ class AdminBootstrapService
             'admin' => (new AdminProfileResource($admin))->resolve(),
             'synced_at' => $now->copy()->setTimezone('Asia/Aden')->toIso8601String(),
             'kpis' => $kpis,
+            'total_debt_by_currency' => $topDebtPerCurrency['total_debt_by_currency'],
+            'top_debtors_by_currency' => $topDebtPerCurrency['top_debtors_by_currency'],
+            'other_debtors_by_currency' => $topDebtPerCurrency['other_debtors_by_currency'],
             'charts' => [
                 'sales_vs_collections_7d' => $salesVsCollections7d,
                 'debt_by_region' => $debtByRegion,
                 'top_debt_customers' => $topDebtBreakdown['top_debt_customers'],
                 'other_debt_summary' => $topDebtBreakdown['other_debt_summary'],
+                'top_debtors_by_currency' => $topDebtPerCurrency['top_debtors_by_currency'],
+                'other_debtors_by_currency' => $topDebtPerCurrency['other_debtors_by_currency'],
+                'total_debt_by_currency' => $topDebtPerCurrency['total_debt_by_currency'],
             ],
             'longest_open_cycles' => $longestOpenCycles,
             'recent_invoices' => $recentInvoices,
@@ -123,87 +130,7 @@ class AdminBootstrapService
      */
     protected function buildSevenDaySalesVsCollections(CarbonInterface $now): array
     {
-        $sevenDaysStart = $now->copy()->subDays(6)->startOfDay();
-        $todayEnd = $now->copy()->endOfDay();
-        $appTimezone = (string) config('app.timezone', 'Asia/Aden');
-        $queryStart = $sevenDaysStart->copy()->setTimezone($appTimezone);
-        $queryEnd = $todayEnd->copy()->setTimezone($appTimezone);
-
-        $invoicesWindow = Invoice::query()
-            ->select(['created_at', 'currency_code', 'grand_total_original', 'grand_total_base'])
-            ->whereBetween('created_at', [$queryStart, $queryEnd])
-            ->get();
-
-        $paymentsWindow = Payment::query()
-            ->select(['created_at', 'paid_currency_code', 'currency_code', 'paid_amount', 'amount_original', 'amount_base'])
-            ->whereBetween('created_at', [$queryStart, $queryEnd])
-            ->get();
-
-        $salesByDate = [];
-        $salesByDateCurrency = [];
-        foreach ($invoicesWindow as $invoice) {
-            if ($invoice->created_at === null) {
-                continue;
-            }
-            $dateKey = $invoice->created_at->copy()->setTimezone('Asia/Aden')->format('Y-m-d');
-            $salesByDate[$dateKey] = ($salesByDate[$dateKey] ?? 0.0) + (float) $invoice->grand_total_base;
-            $invCurr = strtoupper(trim((string) ($invoice->currency_code ?: 'SAR')));
-            $salesByDateCurrency[$dateKey][$invCurr] = round(
-                ($salesByDateCurrency[$dateKey][$invCurr] ?? 0.0) + (float) $invoice->grand_total_original,
-                2
-            );
-        }
-
-        $collectionsByDate = [];
-        $collectionsByDateCurrency = [];
-        foreach ($paymentsWindow as $payment) {
-            if ($payment->created_at === null) {
-                continue;
-            }
-            $dateKey = $payment->created_at->copy()->setTimezone('Asia/Aden')->format('Y-m-d');
-            $collectionsByDate[$dateKey] = ($collectionsByDate[$dateKey] ?? 0.0) + (float) $payment->amount_base;
-            $payCurr = strtoupper(trim((string) (
-                $payment->paid_amount !== null && $payment->paid_currency_code
-                    ? $payment->paid_currency_code
-                    : ($payment->currency_code ?: 'YER')
-            )));
-            $payAmt = (float) ($payment->paid_amount ?? $payment->amount_original ?? 0.0);
-            $collectionsByDateCurrency[$dateKey][$payCurr] = round(
-                ($collectionsByDateCurrency[$dateKey][$payCurr] ?? 0.0) + $payAmt,
-                2
-            );
-        }
-
-        $arabicWeekdays = [
-            0 => 'الأحد',
-            1 => 'الإثنين',
-            2 => 'الثلاثاء',
-            3 => 'الأربعاء',
-            4 => 'الخميس',
-            5 => 'الجمعة',
-            6 => 'السبت',
-        ];
-
-        $series = [];
-        for ($offset = 6; $offset >= 0; $offset--) {
-            $day = $now->copy()->subDays($offset);
-            $dateStr = $day->format('Y-m-d');
-            $weekday = $arabicWeekdays[$day->dayOfWeek] ?? $day->format('D');
-            $shortDate = $day->format('d/m');
-
-            $series[] = [
-                'date' => $dateStr,
-                'day_label' => $weekday.' '.$shortDate,
-                'weekday_short' => $weekday,
-                'short_date' => $shortDate,
-                'sales_yer' => round($salesByDate[$dateStr] ?? 0.0, 2),
-                'collections_yer' => round($collectionsByDate[$dateStr] ?? 0.0, 2),
-                'sales_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($salesByDateCurrency[$dateStr] ?? []),
-                'collections_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($collectionsByDateCurrency[$dateStr] ?? []),
-            ];
-        }
-
-        return $series;
+        return $this->dashboardService->buildSevenDaySalesVsCollections($now);
     }
 
     /**

@@ -13,11 +13,13 @@ use App\Models\DistributorProductClearance;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\SalesReturn;
 use App\Models\SettlementCycle;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Models\VanStock;
 use App\Services\CurrencyExchangeService;
+use App\Services\SalesReturnService;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -210,6 +212,25 @@ class AdminCycleService
             return $base;
         })->values()->all();
 
+        $salesReturns = SalesReturn::query()
+            ->with([
+                'invoice:id,invoice_number',
+                'customer:id,name',
+                'distributor:id,name',
+                'items.product:id,name,major_unit_name,large_unit_name,small_unit_name,units_per_carton,is_carton_only,currency_code',
+            ])
+            ->where('cycle_id', $cycle->id)
+            ->orderByDesc('returned_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $formattedReturns = $salesReturns
+            ->map(static fn (SalesReturn $ret): array => SalesReturnService::formatReturnSummary($ret))
+            ->values()
+            ->all();
+
+        $returnsSummary = $summary['returns_summary'];
+
         $currencyBuckets = $this->buildCurrencyBreakdown($invoices, $payments);
 
         $cashSalesYer = round((float) $invoices->sum('paid_amount_base'), 2);
@@ -267,6 +288,12 @@ class AdminCycleService
             'remaining_stock' => $vanStocks,
             'invoices' => $formattedInvoices,
             'payments' => $formattedPayments,
+            'sales_returns' => $formattedReturns,
+            'returns_count' => $returnsSummary['returns_count'],
+            'credit_returns_by_currency' => $returnsSummary['credit_returns_by_currency'],
+            'cash_returns_by_currency' => $returnsSummary['cash_returns_by_currency'],
+            'total_returns_by_currency' => $returnsSummary['total_returns_by_currency'],
+            'returns_summary' => $returnsSummary,
             'carried_over_from_cycle' => $carriedOverFromInfo,
             'remaining_stock_action' => (string) ($cycle->remaining_stock_action ?? 'none'),
             'remaining_stock_value_yer' => round((float) ($cycle->remaining_stock_value_yer ?? 0), 2),
@@ -315,6 +342,13 @@ class AdminCycleService
                 'actual_cash_by_currency' => $summary['actual_cash_by_currency'],
                 'cash_variance_yer' => $summary['cash_variance_yer'],
                 'cash_variance_by_currency' => $summary['cash_variance_by_currency'],
+                'returns_count' => $returnsSummary['returns_count'],
+                'credit_returns_yer' => $returnsSummary['credit_returns_base'],
+                'cash_returns_yer' => $returnsSummary['cash_returns_base'],
+                'total_returns_yer' => $returnsSummary['total_returns_base'],
+                'credit_returns_by_currency' => $returnsSummary['credit_returns_by_currency'],
+                'cash_returns_by_currency' => $returnsSummary['cash_returns_by_currency'],
+                'total_returns_by_currency' => $returnsSummary['total_returns_by_currency'],
                 'cash_boxes' => $summary['cash_boxes'],
                 'currency_breakdown' => $currencyBuckets,
             ],
@@ -582,8 +616,12 @@ class AdminCycleService
                 ->where('settlement_cycle_id', $lockedCycle->id)
                 ->whereNull('invoice_id')
                 ->sum('amount_base');
+            $cashReturnsBaseSum = (float) SalesReturn::query()
+                ->where('cycle_id', $lockedCycle->id)
+                ->where('settlement_type', 'cash')
+                ->sum('total_amount_base');
 
-            $expectedCashYer = round(max($invoicePaidSum, $linkedPaymentsSum) + $standalonePaymentsSum, 2);
+            $expectedCashYer = round(max($invoicePaidSum, $linkedPaymentsSum) + $standalonePaymentsSum - $cashReturnsBaseSum, 2);
 
             /** @var CurrencyExchangeService $exchangeService */
             $exchangeService = app(CurrencyExchangeService::class);
@@ -596,6 +634,17 @@ class AdminCycleService
                 $boxCode = strtoupper(trim((string) ($cyclePay->paid_currency_code ?: $cyclePay->currency_code ?: 'YER')));
                 $boxAmt = round((float) ($cyclePay->paid_amount ?? $cyclePay->amount_original ?? 0.0), 2);
                 $expectedByCurrency[$boxCode] = round(($expectedByCurrency[$boxCode] ?? 0.0) + $boxAmt, 2);
+            }
+
+            $cycleCashReturns = SalesReturn::query()
+                ->where('cycle_id', $lockedCycle->id)
+                ->where('settlement_type', 'cash')
+                ->get(['currency_code', 'total_amount']);
+
+            foreach ($cycleCashReturns as $cashRet) {
+                $retCode = strtoupper(trim((string) ($cashRet->currency_code ?: 'SAR')));
+                $retAmt = round((float) $cashRet->total_amount, 2);
+                $expectedByCurrency[$retCode] = round(($expectedByCurrency[$retCode] ?? 0.0) - $retAmt, 2);
             }
 
             $existingBoxes = CycleCashBox::query()
@@ -894,6 +943,8 @@ class AdminCycleService
             ->get()
             ->groupBy('settlement_cycle_id');
 
+        $returnsByCycle = SalesReturnService::summarizeReturnsByCycle($cycleIds);
+
         $openDistributorIds = $cycles->where('status', 'open')->pluck('distributor_id')->unique()->values()->all();
         $openVanStocksByDist = $openDistributorIds !== []
             ? VanStock::query()
@@ -927,6 +978,7 @@ class AdminCycleService
             $custodyCurrAggs,
             $invoiceCurrAggs,
             $paymentCurrAggs,
+            $returnsByCycle,
             $openVanStocksByDist,
             $closedProductCurrencyLookup,
         ): array {
@@ -965,9 +1017,19 @@ class AdminCycleService
             $standalonePayments = (float) ($payStats?->standalone_payments ?? 0.0);
             $totalCollections = round(max($paidSales, $linkedPayments) + $standalonePayments, 2);
 
+            $cycleReturnsSummary = $returnsByCycle[(int) $cycle->id] ?? [
+                'credit_returns_by_currency' => [],
+                'cash_returns_by_currency' => [],
+                'total_returns_by_currency' => [],
+                'credit_returns_base' => 0.0,
+                'cash_returns_base' => 0.0,
+                'total_returns_base' => 0.0,
+                'returns_count' => 0,
+            ];
+
             $expectedCash = $cycle->status === 'closed'
                 ? round((float) $cycle->expected_cash, 2)
-                : $totalCollections;
+                : round($totalCollections - (float) $cycleReturnsSummary['cash_returns_base'], 2);
 
             $isClosed = $cycle->status === 'closed';
             $rawBoxes = $cashBoxesByCycle->get($cycle->id) ?? collect();
@@ -1022,9 +1084,14 @@ class AdminCycleService
                 }
             }
 
+            $fallbackExpectedMap = $collectionsCurrMap;
+            foreach ($cycleReturnsSummary['cash_returns_by_currency'] as $retCurr => $retAmt) {
+                $fallbackExpectedMap[$retCurr] = round(($fallbackExpectedMap[$retCurr] ?? 0.0) - (float) $retAmt, 2);
+            }
+
             $expectedCashByCurrency = $rawBoxes->isNotEmpty()
-                ? CurrencyExchangeService::normalizeCurrencyTotals($expectedBoxMap)
-                : $collectionsByCurrency;
+                ? CurrencyExchangeService::normalizeCurrencyTotals($expectedBoxMap, true)
+                : CurrencyExchangeService::normalizeCurrencyTotals($fallbackExpectedMap, true);
             $actualCashByCurrency = $isClosed
                 ? CurrencyExchangeService::normalizeCurrencyTotals($deliveredBoxMap)
                 : [];
@@ -1080,6 +1147,11 @@ class AdminCycleService
                 'custodies_by_currency' => $custodiesByCurrency,
                 'invoices_count' => (int) ($invStats?->cnt ?? 0),
                 'payments_count' => (int) ($payStats?->cnt ?? 0),
+                'returns_count' => (int) $cycleReturnsSummary['returns_count'],
+                'credit_returns_by_currency' => $cycleReturnsSummary['credit_returns_by_currency'],
+                'cash_returns_by_currency' => $cycleReturnsSummary['cash_returns_by_currency'],
+                'total_returns_by_currency' => $cycleReturnsSummary['total_returns_by_currency'],
+                'returns_summary' => $cycleReturnsSummary,
                 'total_sales_yer' => $totalSales,
                 'sales_by_currency' => $salesByCurrency,
                 'cash_sales_by_currency' => $cashSalesByCurrency,

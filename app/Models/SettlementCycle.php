@@ -106,4 +106,9 @@ class SettlementCycle extends Model
     {
         return $this->hasMany(CycleCashBox::class);
     }
+
+    public function salesReturns(): HasMany
+    {
+        return $this->hasMany(SalesReturn::class, 'cycle_id');
+    }
 }

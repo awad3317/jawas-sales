@@ -14,8 +14,10 @@ use App\Models\CustomerLedgerEntry;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Region;
+use App\Models\SalesReturn;
 use App\Models\User;
 use App\Services\CurrencyExchangeService;
+use App\Services\SalesReturnService;
 use App\Services\StatementService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
@@ -518,7 +520,7 @@ class AdminCustomerService
         $filteredQuery = clone $baseQuery;
         if (! empty($filters['type']) && is_string($filters['type'])) {
             $type = strtolower(trim($filters['type']));
-            if (in_array($type, ['invoice', 'payment', 'adjustment', 'opening_balance'], true)) {
+            if (in_array($type, ['invoice', 'payment', 'return', 'adjustment', 'opening_balance'], true)) {
                 $filteredQuery->where('entry_type', $type);
             } elseif ($type === 'debit') {
                 $filteredQuery->where('debit', '>', 0);
@@ -570,6 +572,7 @@ class AdminCustomerService
             $typeLabel = match ($entryType) {
                 'invoice' => 'فاتورة مبيعات',
                 'payment' => 'سند قبض',
+                'return' => 'مرتجع مبيعات',
                 'opening_balance' => 'رصيد افتتاحي',
                 default => 'تسوية رصيد',
             };
@@ -581,6 +584,8 @@ class AdminCustomerService
                 $actorName = ($entry->payment !== null && $entry->payment->distributor_id === null)
                     ? 'الإدارة (تسديد مباشر)'
                     : ($entry->payment?->distributor?->name ?? ($actorsById[$entry->distributor_id] ?? 'الإدارة'));
+            } elseif ($entryType === 'return') {
+                $actorName = $entry->salesReturn?->distributor?->name ?? ($actorsById[$entry->distributor_id] ?? 'الموزع');
             } elseif ($entry->distributor_id !== null) {
                 $actorName = $actorsById[$entry->distributor_id] ?? null;
             }
@@ -663,6 +668,45 @@ class AdminCustomerService
             return $item;
         })->values()->all();
 
+        $customerReturnsQuery = SalesReturn::query()
+            ->with([
+                'invoice:id,invoice_number',
+                'customer:id,name',
+                'distributor:id,name',
+                'items.product:id,name,major_unit_name,large_unit_name,small_unit_name,units_per_carton,is_carton_only,currency_code',
+            ])
+            ->where('customer_id', $customer->id);
+
+        if ($selectedAccount !== null) {
+            $customerReturnsQuery->where('currency_code', $selectedAccount->currency_code);
+        }
+
+        $customerReturns = $customerReturnsQuery
+            ->orderByDesc('returned_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $creditReturnsMap = [];
+        $cashReturnsMap = [];
+        $totalReturnsMap = [];
+        foreach ($customerReturns as $ret) {
+            $retCurr = strtoupper(trim((string) ($ret->currency_code ?: 'SAR')));
+            $retAmt = round((float) $ret->total_amount, 2);
+            $totalReturnsMap[$retCurr] = round(($totalReturnsMap[$retCurr] ?? 0.0) + $retAmt, 2);
+            if ($ret->settlement_type === 'cash') {
+                $cashReturnsMap[$retCurr] = round(($cashReturnsMap[$retCurr] ?? 0.0) + $retAmt, 2);
+            } else {
+                $creditReturnsMap[$retCurr] = round(($creditReturnsMap[$retCurr] ?? 0.0) + $retAmt, 2);
+            }
+        }
+        $creditReturnsByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($creditReturnsMap);
+        $cashReturnsByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($cashReturnsMap);
+        $totalReturnsByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($totalReturnsMap);
+        $formattedReturns = $customerReturns
+            ->map(static fn (SalesReturn $ret): array => SalesReturnService::formatReturnSummary($ret))
+            ->values()
+            ->all();
+
         $lifetimeBounds = CustomerLedgerEntry::query()
             ->where('customer_id', $customer->id)
             ->selectRaw('MIN(COALESCE(device_created_at, created_at)) as first_tx_at, MAX(COALESCE(device_created_at, created_at)) as last_tx_at')
@@ -725,6 +769,10 @@ class AdminCustomerService
                 'entries_count' => $paginationMeta['total'],
                 'invoices_count' => count($formattedInvoices),
                 'payments_count' => count($formattedPayments),
+                'returns_count' => count($formattedReturns),
+                'credit_returns_by_currency' => $creditReturnsByCurrency,
+                'cash_returns_by_currency' => $cashReturnsByCurrency,
+                'total_returns_by_currency' => $totalReturnsByCurrency,
                 'first_transaction_at' => $firstTxAt,
                 'last_transaction_at' => $lastTxAt,
             ],
@@ -732,6 +780,10 @@ class AdminCustomerService
             'entries' => $resolvedEntries,
             'invoices' => $formattedInvoices,
             'payments' => $formattedPayments,
+            'sales_returns' => $formattedReturns,
+            'credit_returns_by_currency' => $creditReturnsByCurrency,
+            'cash_returns_by_currency' => $cashReturnsByCurrency,
+            'total_returns_by_currency' => $totalReturnsByCurrency,
             'pagination' => $paginationMeta,
         ];
     }

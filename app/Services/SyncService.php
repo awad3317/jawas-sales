@@ -7,6 +7,7 @@ use App\Http\Requests\Distributor\StoreCustodyRequest;
 use App\Http\Requests\Distributor\StoreCustomerRequest;
 use App\Http\Requests\Distributor\StoreInvoiceRequest;
 use App\Http\Requests\Distributor\StorePaymentRequest;
+use App\Http\Requests\Distributor\StoreSalesReturnRequest;
 use App\Http\Requests\Distributor\UpdateCustomerRequest;
 use App\Models\Custody;
 use App\Models\Customer;
@@ -29,6 +30,7 @@ class SyncService
         public CustodyService $custodyService,
         public InvoiceService $invoiceService,
         public PaymentService $paymentService,
+        public SalesReturnService $salesReturnService,
         public BootstrapService $bootstrapService,
     ) {}
 
@@ -43,6 +45,7 @@ class SyncService
      *     custodies?: list<mixed>,
      *     invoices?: list<mixed>,
      *     payments?: list<mixed>,
+     *     returns?: list<mixed>,
      *     prints?: list<mixed>
      * }  $payload
      * @return array<string, mixed>
@@ -75,6 +78,7 @@ class SyncService
             'custodies' => [],
             'invoices' => [],
             'payments' => [],
+            'returns' => [],
             'prints' => [],
         ];
 
@@ -162,6 +166,18 @@ class SyncService
 
             if ($itemResult['status'] === 'failed') {
                 $errorLog[] = ['entity_type' => 'payment', 'client_uuid' => $itemResult['client_uuid'], 'message' => $itemResult['message']];
+            }
+        }
+
+        // 4b. Process Invoice-Linked Sales Returns Fifth
+        foreach ($payload['returns'] ?? [] as $rawItem) {
+            $summary['total']++;
+            $itemResult = $this->processReturnItem($distributor, $rawItem, $invoiceUuidToId);
+            $results['returns'][] = $itemResult;
+            $summary[$itemResult['status']]++;
+
+            if ($itemResult['status'] === 'failed') {
+                $errorLog[] = ['entity_type' => 'return', 'client_uuid' => $itemResult['client_uuid'], 'message' => $itemResult['message']];
             }
         }
 
@@ -821,6 +837,102 @@ class SyncService
             'amount_original' => $payment->amount_original,
             'amount_base' => $payment->amount_base,
             'account_amount' => $payment->account_amount ?? $payment->amount_base,
+        ];
+    }
+
+    /**
+     * @param  array<string, int>  $invoiceUuidToId
+     * @return array<string, mixed>
+     */
+    private function processReturnItem(
+        User $distributor,
+        mixed $rawItem,
+        array &$invoiceUuidToId,
+    ): array {
+        if (! is_array($rawItem)) {
+            return $this->failedItem(null, 'صيغة بيانات مرتجع المبيعات غير صالحة.', ['return' => ['صيغة بيانات مرتجع المبيعات غير صالحة.']]);
+        }
+
+        $clientUuid = $this->extractUuid($rawItem['client_uuid'] ?? null);
+        $normalized = $rawItem;
+
+        if ($clientUuid !== null) {
+            $normalized['client_uuid'] = $clientUuid;
+        }
+
+        $resolvedInvoiceId = $this->resolveInvoiceId($normalized, $invoiceUuidToId);
+        if ($resolvedInvoiceId === false) {
+            return $this->failedItem(
+                $clientUuid,
+                'تعذر العثور على الفاتورة المرتبطة بهذا المرتجع.',
+                ['invoice_client_uuid' => ['تعذر العثور على الفاتورة المرتبطة بهذا المرتجع.']]
+            );
+        }
+        if (is_int($resolvedInvoiceId)) {
+            $normalized['invoice_id'] = $resolvedInvoiceId;
+        }
+
+        if (isset($normalized['settlement_type']) && is_string($normalized['settlement_type'])) {
+            $normalized['settlement_type'] = strtolower(trim($normalized['settlement_type']));
+        }
+
+        if (! isset($normalized['notes']) && isset($normalized['note']) && is_string($normalized['note'])) {
+            $trimmedNote = trim($normalized['note']);
+            $normalized['notes'] = $trimmedNote !== '' ? $trimmedNote : null;
+        }
+
+        if (isset($normalized['items']) && is_array($normalized['items'])) {
+            foreach ($normalized['items'] as $idx => $line) {
+                if (! is_array($line)) {
+                    continue;
+                }
+                $normalized['items'][$idx]['cartons_qty'] = isset($line['cartons_qty']) && $line['cartons_qty'] !== ''
+                    ? $line['cartons_qty']
+                    : 0;
+                $normalized['items'][$idx]['small_units_qty'] = isset($line['small_units_qty']) && $line['small_units_qty'] !== ''
+                    ? $line['small_units_qty']
+                    : 0;
+            }
+        }
+
+        $formRequest = new StoreSalesReturnRequest;
+        $formRequest->replace($normalized);
+
+        $validator = Validator::make($normalized, $formRequest->rules(), $formRequest->messages());
+        $formRequest->withValidator($validator);
+
+        if ($validator->fails()) {
+            $errors = $validator->errors()->toArray();
+            $message = $validator->errors()->first() ?: 'بيانات مرتجع المبيعات غير صالحة.';
+
+            return $this->failedItem($clientUuid, $message, $errors);
+        }
+
+        try {
+            $result = $this->salesReturnService->createOrGet($distributor, $validator->validated());
+        } catch (DomainValidationException $e) {
+            return $this->failedItem($clientUuid, $e->domainMessage, $e->errors());
+        } catch (HttpExceptionInterface $e) {
+            return $this->failedItem($clientUuid, $e->getMessage() ?: 'غير مصرح بتنفيذ العملية.', ['return' => [$e->getMessage()]]);
+        } catch (Throwable) {
+            return $this->failedItem($clientUuid, 'حدث خطأ أثناء مزامنة مرتجع المبيعات.', ['return' => ['حدث خطأ أثناء مزامنة مرتجع المبيعات.']]);
+        }
+
+        $salesReturn = $result['return'];
+        $status = $result['created'] ? 'synced' : 'duplicate';
+
+        return [
+            'client_uuid' => (string) $salesReturn->client_uuid,
+            'status' => $status,
+            'id' => (int) $salesReturn->id,
+            'server_id' => (int) $salesReturn->id,
+            'return_number' => (string) $salesReturn->return_number,
+            'invoice_id' => (int) $salesReturn->invoice_id,
+            'cycle_id' => (int) $salesReturn->cycle_id,
+            'settlement_type' => (string) $salesReturn->settlement_type,
+            'currency_code' => strtoupper(trim((string) ($salesReturn->currency_code ?: 'SAR'))),
+            'total_amount' => number_format((float) $salesReturn->total_amount, 2, '.', ''),
+            'total_amount_base' => number_format((float) $salesReturn->total_amount_base, 2, '.', ''),
         ];
     }
 

@@ -1,0 +1,764 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Category;
+use App\Models\Customer;
+use App\Models\CustomerLedgerEntry;
+use App\Models\CycleCashBox;
+use App\Models\Product;
+use App\Models\SalesReturn;
+use App\Models\SettlementCycle;
+use App\Models\StockMovement;
+use App\Models\User;
+use App\Models\VanStock;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class SalesReturnTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /**
+     * @return array{admin: User, distributor: User, otherDistributor: User, customer: Customer, category: Category, cycle: SettlementCycle}
+     */
+    private function seedActors(): array
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        /** @var User $admin */
+        $admin = User::query()->where('role', 'admin')->firstOrFail();
+
+        $distributors = User::query()->where('role', 'distributor')->orderBy('id')->get();
+        /** @var User $distributor */
+        $distributor = $distributors->firstOrFail();
+        /** @var User $otherDistributor */
+        $otherDistributor = $distributors->count() > 1 ? $distributors->get(1) : $distributor;
+
+        /** @var SettlementCycle|null $cycle */
+        $cycle = SettlementCycle::query()
+            ->where('distributor_id', $distributor->id)
+            ->where('status', 'open')
+            ->first();
+
+        if ($cycle === null) {
+            $cycle = SettlementCycle::query()->create([
+                'distributor_id' => $distributor->id,
+                'opened_by' => $admin->id,
+                'status' => 'open',
+                'opened_at' => now('Asia/Aden'),
+            ]);
+        }
+
+        /** @var Customer $customer */
+        $customer = Customer::query()->forDistributorRoute($distributor)->firstOrFail();
+
+        /** @var Category $category */
+        $category = Category::query()->firstOrFail();
+
+        return compact('admin', 'distributor', 'otherDistributor', 'customer', 'category', 'cycle');
+    }
+
+    private function actAs(User $user): void
+    {
+        Auth::forgetGuards();
+        Sanctum::actingAs($user);
+    }
+
+    private function createProduct(Category $category, array $overrides = []): Product
+    {
+        return Product::query()->create(array_merge([
+            'category_id' => $category->id,
+            'sku' => 'RET-'.Str::upper(Str::random(6)),
+            'name' => 'صنف اختبار مرتجع',
+            'major_unit_name' => 'كرتون',
+            'large_unit_name' => 'كرتون',
+            'small_unit_name' => 'باكت',
+            'units_per_carton' => 12,
+            'is_carton_only' => false,
+            'carton_price' => '120.00',
+            'small_unit_price' => '10.00',
+            'currency_code' => 'SAR',
+            'is_active' => true,
+        ], $overrides));
+    }
+
+    public function test_full_credit_return_restocks_van_reduces_customer_debt_and_leaves_expected_cash_unchanged(): void
+    {
+        ['distributor' => $distributor, 'customer' => $customer, 'category' => $category, 'cycle' => $cycle] = $this->seedActors();
+
+        $product = $this->createProduct($category, [
+            'carton_price' => '120.00',
+            'small_unit_price' => '10.00',
+            'units_per_carton' => 12,
+            'currency_code' => 'SAR',
+        ]);
+
+        VanStock::query()->updateOrCreate(
+            ['distributor_id' => $distributor->id, 'product_id' => $product->id],
+            ['quantity_base_units' => 60]
+        );
+
+        $sarAccount = $customer->accountFor('SAR') ?? $customer->openCurrencyAccount('SAR', 0.0);
+        $initialDebt = (float) $sarAccount->current_balance;
+        $initialExpectedCash = (float) $cycle->expected_cash;
+
+        $this->actAs($distributor);
+
+        // Issue a credit invoice for 2 cartons = 240.00 SAR (24 base units)
+        $invoiceRes = $this->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'currency_code' => 'SAR',
+            'paid_amount' => 0,
+            'device_created_at' => now('Asia/Aden')->toIso8601String(),
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'cartons_qty' => 2,
+                    'small_units_qty' => 0,
+                ],
+            ],
+        ])->assertCreated();
+
+        $invoiceId = (int) $invoiceRes->json('data.id');
+        $invoiceItemId = (int) $invoiceRes->json('data.items.0.id');
+
+        $this->assertSame(36, (int) VanStock::query()->where('distributor_id', $distributor->id)->where('product_id', $product->id)->value('quantity_base_units'));
+        $this->assertEqualsWithDelta($initialDebt + 240.0, (float) $sarAccount->fresh()->current_balance, 0.01);
+
+        // Full credit return
+        $returnUuid = (string) Str::uuid();
+        $returnRes = $this->postJson('/api/v1/distributor/returns', [
+            'client_uuid' => $returnUuid,
+            'invoice_id' => $invoiceId,
+            'settlement_type' => 'credit',
+            'notes' => 'إرجاع كامل بسبب انتهاء موسم',
+            'items' => [
+                [
+                    'invoice_item_id' => $invoiceItemId,
+                    'cartons_qty' => 2,
+                    'small_units_qty' => 0,
+                ],
+            ],
+        ])->assertCreated()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.settlement_type', 'credit')
+            ->assertJsonPath('data.currency_code', 'SAR')
+            ->assertJsonPath('data.total_amount', '240.00')
+            ->assertJsonPath('data.invoice_id', $invoiceId)
+            ->assertJsonPath('data.cycle_id', $cycle->id);
+
+        $returnId = (int) $returnRes->json('data.id');
+        $returnNumber = (string) $returnRes->json('data.return_number');
+        $this->assertStringStartsWith('RET-', $returnNumber);
+
+        // Van stock restored to 60 base units + return_in stock movement created
+        $this->assertSame(60, (int) VanStock::query()->where('distributor_id', $distributor->id)->where('product_id', $product->id)->value('quantity_base_units'));
+        $this->assertDatabaseHas('stock_movements', [
+            'distributor_id' => $distributor->id,
+            'product_id' => $product->id,
+            'settlement_cycle_id' => $cycle->id,
+            'movement_type' => 'return_in',
+            'reference_type' => 'sales_return',
+            'reference_id' => $returnId,
+            'quantity_change' => 24,
+            'balance_after' => 60,
+        ]);
+
+        // Customer SAR debt restored to initial; expected_cash unchanged
+        $this->assertEqualsWithDelta($initialDebt, (float) $sarAccount->fresh()->current_balance, 0.01);
+        $this->assertEqualsWithDelta($initialExpectedCash, (float) $cycle->fresh()->expected_cash, 0.01);
+
+        // Ledger entry created with entry_type = 'return'
+        $this->assertDatabaseHas('customer_ledger_entries', [
+            'customer_id' => $customer->id,
+            'customer_account_id' => $sarAccount->id,
+            'entry_type' => 'return',
+            'reference_id' => $returnId,
+            'currency_code' => 'SAR',
+            'debit' => '0.00',
+            'credit' => '240.00',
+        ]);
+
+        // Customer statement filters & hydrates 'return' entry cleanly
+        $stmtRes = $this->getJson("/api/v1/distributor/customers/{$customer->id}/statement?type=return&currency_code=SAR")
+            ->assertOk();
+        $stmtEntry = collect($stmtRes->json('data.entries'))->firstWhere('reference_id', $returnId);
+        $this->assertNotNull($stmtEntry);
+        $this->assertSame('return', $stmtEntry['entry_type']);
+        $this->assertSame('مرتجع مبيعات', $stmtEntry['type_label']);
+        $this->assertSame($returnNumber, $stmtEntry['reference_number']);
+        $this->assertSame($returnNumber, $stmtEntry['sales_return']['return_number']);
+
+        // Bootstrap includes sales_returns and open cycle returns_summary
+        $bootRes = $this->getJson('/api/v1/distributor/bootstrap')->assertOk();
+        $this->assertNotNull(collect($bootRes->json('data.sales_returns'))->firstWhere('id', $returnId));
+        $this->assertEqualsWithDelta(240.0, (float) $bootRes->json('data.settlement_cycle.returns_summary.credit_returns_by_currency.SAR'), 0.01);
+        $this->assertSame(1, (int) $bootRes->json('data.settlement_cycle.returns_summary.returns_count'));
+
+        // GET /returns and GET /returns/{id}
+        $this->getJson('/api/v1/distributor/returns')->assertOk()
+            ->assertJsonFragment(['return_number' => $returnNumber]);
+        $this->getJson("/api/v1/distributor/returns/{$returnId}")->assertOk()
+            ->assertJsonPath('data.return_number', $returnNumber);
+    }
+
+    public function test_partial_cash_return_of_clearance_invoice_uses_locked_prices_ignores_tampering_and_reduces_cash_box(): void
+    {
+        ['admin' => $admin, 'distributor' => $distributor, 'customer' => $customer, 'category' => $category, 'cycle' => $cycle] = $this->seedActors();
+
+        $product = $this->createProduct($category, [
+            'carton_price' => '240.00',
+            'small_unit_price' => '22.00',
+            'units_per_carton' => 12,
+            'currency_code' => 'SAR',
+        ]);
+
+        VanStock::query()->updateOrCreate(
+            ['distributor_id' => $distributor->id, 'product_id' => $product->id],
+            ['quantity_base_units' => 48]
+        );
+
+        // Admin grants clearance: 180 SAR/carton, 15 SAR/packet (max 30 base units = 2 cartons + 6 packets)
+        $this->actAs($admin);
+        $this->postJson("/api/v1/admin/distributors/{$distributor->id}/clearances", [
+            'product_id' => $product->id,
+            'clearance_price' => 180.00,
+            'clearance_unit_price' => 15.00,
+            'max_base_units' => 30,
+            'reason' => 'تصفية قرب انتهاء',
+        ])->assertCreated();
+
+        $sarAccount = $customer->accountFor('SAR') ?? $customer->openCurrencyAccount('SAR', 0.0);
+        $debtBefore = (float) $sarAccount->current_balance;
+
+        $this->actAs($distributor);
+
+        // Sell 2 cartons + 4 packets on clearance, paid in cash: (2 * 180) + (4 * 15) = 420.00 SAR
+        $invoiceRes = $this->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'currency_code' => 'SAR',
+            'paid_amount' => 420.00,
+            'device_created_at' => now('Asia/Aden')->toIso8601String(),
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'cartons_qty' => 2,
+                    'small_units_qty' => 4,
+                    'apply_clearance' => true,
+                ],
+            ],
+        ])->assertCreated()
+            ->assertJsonPath('data.grand_total_original', '420.00');
+
+        $invoiceId = (int) $invoiceRes->json('data.id');
+        $invoiceItemId = (int) $invoiceRes->json('data.items.0.id');
+
+        $cashBoxBefore = (float) CycleCashBox::query()
+            ->where('settlement_cycle_id', $cycle->id)
+            ->where('currency_code', 'SAR')
+            ->value('expected_amount');
+        $expectedCashBefore = (float) $cycle->fresh()->expected_cash;
+
+        // Return 1 carton + 2 packets in CASH, trying to tamper with regular/inflated prices
+        $returnRes = $this->postJson('/api/v1/distributor/returns', [
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_id' => $invoiceId,
+            'settlement_type' => 'cash',
+            'items' => [
+                [
+                    'invoice_item_id' => $invoiceItemId,
+                    'cartons_qty' => 1,
+                    'small_units_qty' => 2,
+                    'effective_carton_price' => 9999.00,
+                    'effective_small_unit_price' => 999.00,
+                    'line_total' => 99999.00,
+                ],
+            ],
+        ])->assertCreated()
+            ->assertJsonPath('data.settlement_type', 'cash')
+            ->assertJsonPath('data.total_amount', '210.00')
+            ->assertJsonPath('data.items.0.effective_carton_price', '180.00')
+            ->assertJsonPath('data.items.0.effective_small_unit_price', '15.00')
+            ->assertJsonPath('data.items.0.line_total', '210.00');
+
+        // Van stock: 48 - 28 + 14 = 34 base units
+        $this->assertSame(34, (int) VanStock::query()->where('distributor_id', $distributor->id)->where('product_id', $product->id)->value('quantity_base_units'));
+
+        // Customer SAR debt untouched
+        $this->assertEqualsWithDelta($debtBefore, (float) $sarAccount->fresh()->current_balance, 0.01);
+
+        // Cash box reduced by 210 SAR; cycle expected_cash reduced by total_amount_base
+        $cashBoxAfter = (float) CycleCashBox::query()
+            ->where('settlement_cycle_id', $cycle->id)
+            ->where('currency_code', 'SAR')
+            ->value('expected_amount');
+        $this->assertEqualsWithDelta($cashBoxBefore - 210.0, $cashBoxAfter, 0.01);
+
+        $expectedCashDelta = (float) $returnRes->json('data.total_amount_base');
+        $this->assertEqualsWithDelta($expectedCashBefore - $expectedCashDelta, (float) $cycle->fresh()->expected_cash, 0.01);
+
+        // Remaining returnable = 14 base units (1 carton + 2 packets)
+        $returnableRes = $this->getJson("/api/v1/distributor/customers/{$customer->id}/returnable-invoices")
+            ->assertOk();
+        $invRow = collect($returnableRes->json('data'))->firstWhere('id', $invoiceId);
+        $this->assertNotNull($invRow);
+        $this->assertTrue((bool) $invRow['has_returnable_items']);
+        $this->assertSame(14, (int) $invRow['items'][0]['returned_base_units']);
+        $this->assertSame(14, (int) $invRow['items'][0]['remaining_returnable_base_units']);
+        $this->assertSame(1, (int) $invRow['items'][0]['remaining_cartons_part']);
+        $this->assertSame(2, (int) $invRow['items'][0]['remaining_units_part']);
+        $this->assertSame('180.00', $invRow['items'][0]['effective_carton_price']);
+        $this->assertSame('15.00', $invRow['items'][0]['effective_small_unit_price']);
+    }
+
+    public function test_over_return_is_rejected_across_consecutive_partial_returns(): void
+    {
+        ['distributor' => $distributor, 'customer' => $customer, 'category' => $category] = $this->seedActors();
+
+        $product = $this->createProduct($category, [
+            'carton_price' => '100.00',
+            'small_unit_price' => '10.00',
+            'units_per_carton' => 10,
+            'currency_code' => 'SAR',
+        ]);
+
+        VanStock::query()->updateOrCreate(
+            ['distributor_id' => $distributor->id, 'product_id' => $product->id],
+            ['quantity_base_units' => 30]
+        );
+
+        $this->actAs($distributor);
+
+        $invoiceRes = $this->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'currency_code' => 'SAR',
+            'paid_amount' => 0,
+            'device_created_at' => now('Asia/Aden')->toIso8601String(),
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'cartons_qty' => 1,
+                    'small_units_qty' => 5,
+                ],
+            ],
+        ])->assertCreated();
+
+        $invoiceId = (int) $invoiceRes->json('data.id');
+        $invoiceItemId = (int) $invoiceRes->json('data.items.0.id');
+
+        // First partial return: 1 carton (10 base units; 5 remain)
+        $this->postJson('/api/v1/distributor/returns', [
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_id' => $invoiceId,
+            'settlement_type' => 'credit',
+            'items' => [
+                [
+                    'invoice_item_id' => $invoiceItemId,
+                    'cartons_qty' => 1,
+                    'small_units_qty' => 0,
+                ],
+            ],
+        ])->assertCreated();
+
+        // Second attempt exceeds remaining 5 packets -> 422
+        $this->postJson('/api/v1/distributor/returns', [
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_id' => $invoiceId,
+            'settlement_type' => 'credit',
+            'items' => [
+                [
+                    'invoice_item_id' => $invoiceItemId,
+                    'cartons_qty' => 0,
+                    'small_units_qty' => 6,
+                ],
+            ],
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        // Exact remaining 5 packets -> succeeds
+        $this->postJson('/api/v1/distributor/returns', [
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_id' => $invoiceId,
+            'settlement_type' => 'credit',
+            'items' => [
+                [
+                    'invoice_item_id' => $invoiceItemId,
+                    'cartons_qty' => 0,
+                    'small_units_qty' => 5,
+                ],
+            ],
+        ])->assertCreated();
+
+        // Any further return -> 422
+        $this->postJson('/api/v1/distributor/returns', [
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_id' => $invoiceId,
+            'settlement_type' => 'credit',
+            'items' => [
+                [
+                    'invoice_item_id' => $invoiceItemId,
+                    'cartons_qty' => 0,
+                    'small_units_qty' => 1,
+                ],
+            ],
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false);
+    }
+
+    public function test_returning_invoice_from_previous_closed_cycle_restocks_current_open_cycle(): void
+    {
+        ['admin' => $admin, 'distributor' => $distributor, 'customer' => $customer, 'category' => $category, 'cycle' => $cycle1] = $this->seedActors();
+
+        $product = $this->createProduct($category, [
+            'carton_price' => '150.00',
+            'small_unit_price' => '15.00',
+            'units_per_carton' => 10,
+            'currency_code' => 'SAR',
+        ]);
+
+        VanStock::query()->updateOrCreate(
+            ['distributor_id' => $distributor->id, 'product_id' => $product->id],
+            ['quantity_base_units' => 10]
+        );
+
+        $this->actAs($distributor);
+        $oldInvoiceRes = $this->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'currency_code' => 'SAR',
+            'paid_amount' => 150.00,
+            'device_created_at' => now('Asia/Aden')->subDays(2)->toIso8601String(),
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'cartons_qty' => 1,
+                    'small_units_qty' => 0,
+                ],
+            ],
+        ])->assertCreated();
+
+        $oldInvoiceId = (int) $oldInvoiceRes->json('data.id');
+        $oldInvoiceItemId = (int) $oldInvoiceRes->json('data.items.0.id');
+
+        // Admin closes cycle 1 and opens cycle 2
+        $this->actAs($admin);
+        $this->postJson("/api/v1/admin/cycles/{$cycle1->id}/close", [
+            'delivered_cash_boxes' => [
+                ['currency_code' => 'SAR', 'delivered_amount' => 150.00],
+            ],
+            'remaining_stock_action' => 'return_to_warehouse',
+        ])->assertOk();
+
+        $cycle2Res = $this->postJson('/api/v1/admin/cycles/open', [
+            'distributor_id' => $distributor->id,
+            'notes' => 'دورة جديدة',
+        ])->assertCreated();
+        $cycle2Id = (int) $cycle2Res->json('data.id');
+
+        $this->assertSame(0, (int) VanStock::query()->where('distributor_id', $distributor->id)->where('product_id', $product->id)->value('quantity_base_units'));
+
+        // Distributor returns item from closed cycle1's invoice while in open cycle2 (cash refund)
+        $this->actAs($distributor);
+        $this->postJson('/api/v1/distributor/returns', [
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_id' => $oldInvoiceId,
+            'settlement_type' => 'cash',
+            'items' => [
+                [
+                    'invoice_item_id' => $oldInvoiceItemId,
+                    'cartons_qty' => 1,
+                    'small_units_qty' => 0,
+                ],
+            ],
+        ])->assertCreated()
+            ->assertJsonPath('data.cycle_id', $cycle2Id)
+            ->assertJsonPath('data.invoice_id', $oldInvoiceId)
+            ->assertJsonPath('data.total_amount', '150.00');
+
+        // Current van stock restored to 10 base units
+        $this->assertSame(10, (int) VanStock::query()->where('distributor_id', $distributor->id)->where('product_id', $product->id)->value('quantity_base_units'));
+
+        // Cycle 2 cash box reflects negative -150.00 SAR (cash paid out from previous cycle before new collections)
+        $box = CycleCashBox::query()->where('settlement_cycle_id', $cycle2Id)->where('currency_code', 'SAR')->first();
+        $this->assertNotNull($box);
+        $this->assertEqualsWithDelta(-150.0, (float) $box->expected_amount, 0.01);
+
+        // Bootstrap preserves negative expected_cash_by_currency
+        $bootRes = $this->getJson('/api/v1/distributor/bootstrap')->assertOk();
+        $this->assertEqualsWithDelta(-150.0, (float) $bootRes->json('data.settlement_cycle.expected_cash_by_currency.SAR'), 0.01);
+    }
+
+    public function test_carton_only_product_rejects_small_units_return(): void
+    {
+        ['distributor' => $distributor, 'customer' => $customer, 'category' => $category] = $this->seedActors();
+
+        $product = $this->createProduct($category, [
+            'name' => 'زيت طبخ جملة',
+            'is_carton_only' => true,
+            'units_per_carton' => 1,
+            'small_unit_name' => 'كرتون',
+            'carton_price' => '95.00',
+            'small_unit_price' => '95.00',
+            'currency_code' => 'SAR',
+        ]);
+
+        VanStock::query()->updateOrCreate(
+            ['distributor_id' => $distributor->id, 'product_id' => $product->id],
+            ['quantity_base_units' => 10]
+        );
+
+        $this->actAs($distributor);
+        $invoiceRes = $this->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'currency_code' => 'SAR',
+            'paid_amount' => 0,
+            'device_created_at' => now('Asia/Aden')->toIso8601String(),
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'cartons_qty' => 3,
+                    'small_units_qty' => 0,
+                ],
+            ],
+        ])->assertCreated();
+
+        $invoiceId = (int) $invoiceRes->json('data.id');
+        $invoiceItemId = (int) $invoiceRes->json('data.items.0.id');
+
+        $this->postJson('/api/v1/distributor/returns', [
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_id' => $invoiceId,
+            'settlement_type' => 'credit',
+            'items' => [
+                [
+                    'invoice_item_id' => $invoiceItemId,
+                    'cartons_qty' => 0,
+                    'small_units_qty' => 1,
+                ],
+            ],
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonStructure(['errors' => ['items.0.small_units_qty']]);
+    }
+
+    public function test_offline_sync_returns_batch_is_strictly_idempotent_on_duplicate_client_uuid(): void
+    {
+        ['distributor' => $distributor, 'customer' => $customer, 'category' => $category] = $this->seedActors();
+
+        $product = $this->createProduct($category, [
+            'carton_price' => '100.00',
+            'small_unit_price' => '10.00',
+            'units_per_carton' => 10,
+            'currency_code' => 'YER',
+        ]);
+
+        VanStock::query()->updateOrCreate(
+            ['distributor_id' => $distributor->id, 'product_id' => $product->id],
+            ['quantity_base_units' => 20]
+        );
+
+        $yerAccount = $customer->accountFor('YER') ?? $customer->openCurrencyAccount('YER', 0.0);
+        $initialYerDebt = (float) $yerAccount->current_balance;
+
+        $this->actAs($distributor);
+        $invoiceUuid = (string) Str::uuid();
+        $invoiceRes = $this->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => $invoiceUuid,
+            'customer_id' => $customer->id,
+            'currency_code' => 'YER',
+            'paid_amount' => 0,
+            'device_created_at' => now('Asia/Aden')->toIso8601String(),
+            'items' => [
+                [
+                    'product_id' => $product->id,
+                    'cartons_qty' => 1,
+                    'small_units_qty' => 2,
+                ],
+            ],
+        ])->assertCreated();
+
+        $invoiceItemId = (int) $invoiceRes->json('data.items.0.id');
+        $returnUuid = (string) Str::uuid();
+
+        $syncPayload = [
+            'batch_uuid' => (string) Str::uuid(),
+            'include_bootstrap' => false,
+            'returns' => [
+                [
+                    'client_uuid' => $returnUuid,
+                    'invoice_client_uuid' => $invoiceUuid,
+                    'settlement_type' => 'credit',
+                    'notes' => 'مرتجع أوفلاين',
+                    'items' => [
+                        [
+                            'invoice_item_id' => $invoiceItemId,
+                            'cartons_qty' => 1,
+                            'small_units_qty' => 2,
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        // First sync creates return
+        $firstSync = $this->postJson('/api/v1/distributor/sync', $syncPayload)
+            ->assertOk()
+            ->assertJsonPath('data.summary.synced', 1)
+            ->assertJsonPath('data.summary.duplicate', 0)
+            ->assertJsonPath('data.summary.failed', 0)
+            ->assertJsonPath('data.results.returns.0.status', 'synced')
+            ->assertJsonPath('data.results.returns.0.currency_code', 'YER')
+            ->assertJsonPath('data.results.returns.0.total_amount', '120.00');
+
+        $serverId = (int) $firstSync->json('data.results.returns.0.server_id');
+
+        // Re-sending same batch/client_uuid is marked duplicate and does NOT double restock or double credit
+        $syncPayload['batch_uuid'] = (string) Str::uuid();
+        $this->postJson('/api/v1/distributor/sync', $syncPayload)
+            ->assertOk()
+            ->assertJsonPath('data.summary.synced', 0)
+            ->assertJsonPath('data.summary.duplicate', 1)
+            ->assertJsonPath('data.summary.failed', 0)
+            ->assertJsonPath('data.results.returns.0.status', 'duplicate')
+            ->assertJsonPath('data.results.returns.0.server_id', $serverId);
+
+        $this->assertSame(1, SalesReturn::query()->where('client_uuid', $returnUuid)->count());
+        $this->assertSame(20, (int) VanStock::query()->where('distributor_id', $distributor->id)->where('product_id', $product->id)->value('quantity_base_units'));
+        $this->assertEqualsWithDelta($initialYerDebt, (float) $yerAccount->fresh()->current_balance, 0.01);
+        $this->assertSame(1, StockMovement::query()->where('reference_type', 'sales_return')->where('reference_id', $serverId)->count());
+        $this->assertSame(1, CustomerLedgerEntry::query()->where('entry_type', 'return')->where('reference_id', $serverId)->count());
+    }
+
+    public function test_admin_cycle_details_close_cycle_statement_profile_and_dashboard_reflect_per_currency_returns(): void
+    {
+        ['admin' => $admin, 'distributor' => $distributor, 'otherDistributor' => $otherDistributor, 'customer' => $customer, 'category' => $category, 'cycle' => $cycle] = $this->seedActors();
+
+        $sarProduct = $this->createProduct($category, [
+            'carton_price' => '100.00',
+            'small_unit_price' => '10.00',
+            'units_per_carton' => 10,
+            'currency_code' => 'SAR',
+        ]);
+        $yerProduct = $this->createProduct($category, [
+            'carton_price' => '5000.00',
+            'small_unit_price' => '500.00',
+            'units_per_carton' => 10,
+            'currency_code' => 'YER',
+        ]);
+
+        VanStock::query()->updateOrCreate(
+            ['distributor_id' => $distributor->id, 'product_id' => $sarProduct->id],
+            ['quantity_base_units' => 20]
+        );
+        VanStock::query()->updateOrCreate(
+            ['distributor_id' => $distributor->id, 'product_id' => $yerProduct->id],
+            ['quantity_base_units' => 20]
+        );
+
+        $this->actAs($distributor);
+
+        // SAR cash invoice: 200 SAR paid cash
+        $sarInv = $this->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'currency_code' => 'SAR',
+            'paid_amount' => 200.00,
+            'device_created_at' => now('Asia/Aden')->toIso8601String(),
+            'items' => [['product_id' => $sarProduct->id, 'cartons_qty' => 2, 'small_units_qty' => 0]],
+        ])->assertCreated();
+
+        // YER credit invoice: 5000 YER credit
+        $yerInv = $this->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'currency_code' => 'YER',
+            'paid_amount' => 0,
+            'device_created_at' => now('Asia/Aden')->toIso8601String(),
+            'items' => [['product_id' => $yerProduct->id, 'cartons_qty' => 1, 'small_units_qty' => 0]],
+        ])->assertCreated();
+
+        // Cash return: 100 SAR
+        $cashRetRes = $this->postJson('/api/v1/distributor/returns', [
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_id' => (int) $sarInv->json('data.id'),
+            'settlement_type' => 'cash',
+            'items' => [['invoice_item_id' => (int) $sarInv->json('data.items.0.id'), 'cartons_qty' => 1, 'small_units_qty' => 0]],
+        ])->assertCreated();
+        $cashRetId = (int) $cashRetRes->json('data.id');
+
+        // Credit return: 5000 YER
+        $this->postJson('/api/v1/distributor/returns', [
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_id' => (int) $yerInv->json('data.id'),
+            'settlement_type' => 'credit',
+            'items' => [['invoice_item_id' => (int) $yerInv->json('data.items.0.id'), 'cartons_qty' => 1, 'small_units_qty' => 0]],
+        ])->assertCreated();
+
+        // Distributor isolation: another distributor cannot inspect this return
+        if ((int) $otherDistributor->id !== (int) $distributor->id) {
+            $this->actAs($otherDistributor);
+            $this->getJson("/api/v1/distributor/returns/{$cashRetId}")->assertStatus(403);
+        }
+
+        $this->actAs($admin);
+
+        // 1. Admin cycle detail reflects both cash & credit returns per currency and deducts cash return from expected_cash
+        $cycleDetail = $this->getJson("/api/v1/admin/cycles/{$cycle->id}")->assertOk();
+        $this->assertSame(2, (int) $cycleDetail->json('data.returns_count'));
+        $this->assertEqualsWithDelta(100.0, (float) $cycleDetail->json('data.cash_returns_by_currency.SAR'), 0.01);
+        $this->assertEqualsWithDelta(5000.0, (float) $cycleDetail->json('data.credit_returns_by_currency.YER'), 0.01);
+        $this->assertEqualsWithDelta(100.0, (float) $cycleDetail->json('data.total_returns_by_currency.SAR'), 0.01);
+        $this->assertEqualsWithDelta(5000.0, (float) $cycleDetail->json('data.total_returns_by_currency.YER'), 0.01);
+        $this->assertEqualsWithDelta(100.0, (float) $cycleDetail->json('data.expected_cash_by_currency.SAR'), 0.01);
+        $this->assertCount(2, $cycleDetail->json('data.sales_returns'));
+
+        // 2. Admin customer statement includes sales_returns, per-currency breakdowns, and type=return filter
+        $stmtRes = $this->getJson("/api/v1/admin/customers/{$customer->id}/statement?type=return")->assertOk();
+        $this->assertSame(2, (int) $stmtRes->json('data.summary.returns_count'));
+        $this->assertEqualsWithDelta(100.0, (float) $stmtRes->json('data.summary.cash_returns_by_currency.SAR'), 0.01);
+        $this->assertEqualsWithDelta(5000.0, (float) $stmtRes->json('data.summary.credit_returns_by_currency.YER'), 0.01);
+        $this->assertCount(1, $stmtRes->json('data.ledger'));
+        $this->assertSame('return', $stmtRes->json('data.ledger.0.entry_type'));
+        $this->assertSame('مرتجع مبيعات', $stmtRes->json('data.ledger.0.type_label'));
+
+        // 3. Admin distributor profile exposes recent_sales_returns and current-cycle return breakdown
+        $profRes = $this->getJson("/api/v1/admin/distributors/{$distributor->id}/profile")->assertOk();
+        $this->assertSame(2, (int) $profRes->json('data.stats.current_cycle.returns_count'));
+        $this->assertEqualsWithDelta(100.0, (float) $profRes->json('data.cash_returns_by_currency.SAR'), 0.01);
+        $this->assertEqualsWithDelta(5000.0, (float) $profRes->json('data.credit_returns_by_currency.YER'), 0.01);
+        $this->assertCount(2, $profRes->json('data.recent_sales_returns'));
+
+        // 4. Admin dashboard exposes returns & net_sales_by_currency
+        $dashRes = $this->getJson('/api/v1/admin/dashboard')->assertOk();
+        $this->assertEqualsWithDelta(100.0, (float) $dashRes->json('data.cash_returns_by_currency.SAR'), 0.01);
+        $this->assertEqualsWithDelta(5000.0, (float) $dashRes->json('data.credit_returns_by_currency.YER'), 0.01);
+        $this->assertEqualsWithDelta(
+            (float) $dashRes->json('data.sales_by_currency.SAR') - 100.0,
+            (float) $dashRes->json('data.net_sales_by_currency.SAR'),
+            0.01
+        );
+
+        // 5. Closing cycle preserves cash-return-adjusted expected_cash (100 SAR expected, NOT 200 SAR)
+        $closeRes = $this->postJson("/api/v1/admin/cycles/{$cycle->id}/close", [
+            'delivered_cash_boxes' => [
+                ['currency_code' => 'SAR', 'delivered_amount' => 100.00],
+            ],
+            'remaining_stock_action' => 'return_to_warehouse',
+        ])->assertOk();
+
+        $sarBox = collect($closeRes->json('data.cash_boxes'))->firstWhere('currency_code', 'SAR');
+        $this->assertNotNull($sarBox);
+        $this->assertEqualsWithDelta(100.0, (float) $sarBox['expected_amount'], 0.01);
+        $this->assertEqualsWithDelta(100.0, (float) $sarBox['delivered_amount'], 0.01);
+        $this->assertEqualsWithDelta(0.0, (float) $sarBox['variance'], 0.01);
+    }
+}

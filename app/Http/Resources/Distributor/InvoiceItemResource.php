@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Distributor;
 
 use App\Models\InvoiceItem;
+use App\Services\SalesReturnService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -83,12 +84,19 @@ class InvoiceItemResource extends JsonResource
             ? $this->small_unit_price_snapshot
             : number_format($smallUnitPrice, 2, '.', '');
 
+        $returnedBaseUnits = $this->resource->getAttribute('returned_base_units') !== null
+            ? max(0, (int) $this->resource->getAttribute('returned_base_units'))
+            : ($this->relationLoaded('returnItems') ? (int) $this->returnItems->sum('total_base_units') : 0);
+        $remainingReturnableBase = max(0, $effectiveBaseUnits - $returnedBaseUnits);
+        $pricing = SalesReturnService::extractEffectiveItemPricing($this->resource, $product);
+
         return [
             'id' => $this->id,
             'invoice_id' => $this->invoice_id,
             'product_id' => $this->product_id,
             'product_name' => $product !== null ? $product->name : "صنف #{$this->product_id}",
             'sku' => $this->whenLoaded('product', fn (): ?string => $this->product?->sku),
+            'currency_code' => $pricing['currency_code'],
             'major_unit_name' => $largeUnitName,
             'large_unit_name' => $largeUnitName,
             'small_unit_name' => $smallUnitName,
@@ -99,8 +107,12 @@ class InvoiceItemResource extends JsonResource
             'small_units_qty' => $smallUnitsQty,
             'base_units_qty' => $effectiveBaseUnits,
             'base_units_deducted' => $effectiveBaseUnits,
+            'returned_base_units' => $returnedBaseUnits,
+            'remaining_returnable_base_units' => $remainingReturnableBase,
             'carton_price' => round($cartonPrice, 2),
             'small_unit_price' => round($smallUnitPrice, 2),
+            'effective_carton_price' => number_format($pricing['effective_carton_price'], 2, '.', ''),
+            'effective_small_unit_price' => number_format($pricing['effective_small_unit_price'], 2, '.', ''),
             'carton_price_snapshot' => $formattedCartonSnapshot,
             'small_unit_price_snapshot' => $formattedSmallSnapshot,
             'is_clearance' => (bool) $this->is_clearance,

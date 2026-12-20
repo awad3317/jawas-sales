@@ -14,10 +14,12 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Region;
+use App\Models\SalesReturn;
 use App\Models\SettlementCycle;
 use App\Models\User;
 use App\Models\VanStock;
 use App\Services\CurrencyExchangeService;
+use App\Services\SalesReturnService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -549,6 +551,13 @@ class AdminDistributorService
             'expected_cash_by_currency' => [],
             'invoices_count' => 0,
             'payments_count' => 0,
+            'returns_count' => 0,
+            'credit_returns_yer' => 0.0,
+            'cash_returns_yer' => 0.0,
+            'total_returns_yer' => 0.0,
+            'credit_returns_by_currency' => [],
+            'cash_returns_by_currency' => [],
+            'total_returns_by_currency' => [],
             'currency_breakdown' => [],
         ];
 
@@ -568,10 +577,20 @@ class AdminDistributorService
                 ->where('settlement_cycle_id', $activeCycleModel->id)
                 ->get(['id', 'invoice_id', 'currency_code', 'paid_currency_code', 'paid_amount', 'amount_original', 'amount_base']);
 
+            $cycleReturnsSummary = SalesReturnService::summarizeReturnsByCycle([(int) $activeCycleModel->id])[(int) $activeCycleModel->id] ?? [
+                'credit_returns_by_currency' => [],
+                'cash_returns_by_currency' => [],
+                'total_returns_by_currency' => [],
+                'credit_returns_base' => 0.0,
+                'cash_returns_base' => 0.0,
+                'total_returns_base' => 0.0,
+                'returns_count' => 0,
+            ];
+
             $paidSales = (float) $cycleInvoices->sum('paid_amount_base');
             $linkedPayments = (float) $cyclePayments->whereNotNull('invoice_id')->sum('amount_base');
             $standalonePayments = (float) $cyclePayments->whereNull('invoice_id')->sum('amount_base');
-            $expectedCash = round(max($paidSales, $linkedPayments) + $standalonePayments, 2);
+            $expectedCash = round(max($paidSales, $linkedPayments) + $standalonePayments - (float) $cycleReturnsSummary['cash_returns_base'], 2);
 
             $cusCurrMap = [];
             foreach ($cycleCustodies as $cc) {
@@ -596,6 +615,13 @@ class AdminDistributorService
                 'expected_cash_by_currency' => $activeCycleSummary['expected_cash_by_currency'] ?? [],
                 'invoices_count' => $cycleInvoices->count(),
                 'payments_count' => $cyclePayments->count(),
+                'returns_count' => (int) $cycleReturnsSummary['returns_count'],
+                'credit_returns_yer' => (float) $cycleReturnsSummary['credit_returns_base'],
+                'cash_returns_yer' => (float) $cycleReturnsSummary['cash_returns_base'],
+                'total_returns_yer' => (float) $cycleReturnsSummary['total_returns_base'],
+                'credit_returns_by_currency' => $cycleReturnsSummary['credit_returns_by_currency'],
+                'cash_returns_by_currency' => $cycleReturnsSummary['cash_returns_by_currency'],
+                'total_returns_by_currency' => $cycleReturnsSummary['total_returns_by_currency'],
                 'currency_breakdown' => $this->cycleService->buildCurrencyBreakdown($cycleInvoices, $cyclePayments),
             ];
         }
@@ -706,6 +732,22 @@ class AdminDistributorService
             ->values()
             ->all();
 
+        $recentSalesReturns = SalesReturn::query()
+            ->with([
+                'invoice:id,invoice_number',
+                'customer:id,name',
+                'distributor:id,name',
+                'items.product:id,name,major_unit_name,large_unit_name,small_unit_name,units_per_carton,is_carton_only,currency_code',
+            ])
+            ->where('distributor_id', $loadedDistributor->id)
+            ->orderByDesc('returned_at')
+            ->orderByDesc('id')
+            ->limit(20)
+            ->get()
+            ->map(static fn (SalesReturn $ret): array => SalesReturnService::formatReturnSummary($ret))
+            ->values()
+            ->all();
+
         // Route Customers ordered by highest balance + Route Market Debt by Currency
         $assignedRegionIds = $loadedDistributor->assignedRegions->pluck('id')->all();
         $marketDebtByCurrency = [];
@@ -770,6 +812,9 @@ class AdminDistributorService
             'expected_cash_by_currency' => $currentStats['expected_cash_by_currency'],
             'sales_by_currency' => $currentStats['sales_by_currency'],
             'collections_by_currency' => $currentStats['collections_by_currency'],
+            'credit_returns_by_currency' => $currentStats['credit_returns_by_currency'],
+            'cash_returns_by_currency' => $currentStats['cash_returns_by_currency'],
+            'total_returns_by_currency' => $currentStats['total_returns_by_currency'],
             'lifetime_sales_by_currency' => $lifetimeSalesByCurrency,
             'lifetime_collections_by_currency' => $lifetimeCollectionsByCurrency,
             'stats' => [
@@ -779,6 +824,7 @@ class AdminDistributorService
             'recent_custodies' => $recentCustodies,
             'recent_invoices' => $recentInvoices,
             'recent_payments' => $recentPayments,
+            'recent_sales_returns' => $recentSalesReturns,
             'cycles_history' => $cyclesHistory,
             'route_customers' => $routeCustomers,
         ];

@@ -43,6 +43,7 @@ class SyncBatchRequest extends FormRequest
             'custodies' => ['nullable', 'array', 'max:100'],
             'invoices' => ['nullable', 'array', 'max:100'],
             'payments' => ['nullable', 'array', 'max:100'],
+            'returns' => ['nullable', 'array', 'max:100'],
             'prints' => ['nullable', 'array', 'max:100'],
         ];
     }
@@ -65,6 +66,8 @@ class SyncBatchRequest extends FormRequest
             'invoices.max' => 'الحد الأقصى للفواتير في الدفعة الواحدة هو 100 سجل.',
             'payments.array' => 'قائمة سندات القبض يجب أن تكون مصفوفة.',
             'payments.max' => 'الحد الأقصى لسندات القبض في الدفعة الواحدة هو 100 سجل.',
+            'returns.array' => 'قائمة مرتجعات المبيعات يجب أن تكون مصفوفة.',
+            'returns.max' => 'الحد الأقصى لمرتجعات المبيعات في الدفعة الواحدة هو 100 سجل.',
             'prints.array' => 'قائمة أحداث الطباعة يجب أن تكون مصفوفة.',
             'prints.max' => 'الحد الأقصى لأحداث الطباعة في الدفعة الواحدة هو 100 سجل.',
         ];

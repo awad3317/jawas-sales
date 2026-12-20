@@ -24,11 +24,12 @@ class SettlementCycleResource extends JsonResource
                     ->mapWithKeys(static fn (CycleCashBox $box): array => [
                         (string) $box->currency_code => (float) $box->expected_amount,
                     ])
-                    ->all()
+                    ->all(),
+                true
             )
             : [];
 
-        return [
+        $payload = [
             'id' => $this->id,
             'distributor_id' => $this->distributor_id,
             'status' => $this->status,
@@ -46,5 +47,12 @@ class SettlementCycleResource extends JsonResource
                 'delivered_amount' => number_format((float) $box->delivered_amount, 2, '.', ''),
             ])->values()->all()),
         ];
+
+        $returnsSummary = $this->resource->getAttribute('returns_summary');
+        if (is_array($returnsSummary)) {
+            $payload['returns_summary'] = $returnsSummary;
+        }
+
+        return $payload;
     }
 }

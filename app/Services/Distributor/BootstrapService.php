@@ -18,8 +18,10 @@ use App\Models\Product;
 use App\Models\SettlementCycle;
 use App\Models\User;
 use App\Models\VanStock;
+use App\Services\CurrencyExchangeService;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -61,6 +63,7 @@ class BootstrapService
                 'notes',
             ])
             ->selectRaw("(SELECT JSON_ARRAYAGG(JSON_OBJECT('id', cb.id, 'settlement_cycle_id', cb.settlement_cycle_id, 'currency_code', cb.currency_code, 'expected_amount', CAST(cb.expected_amount AS CHAR), 'delivered_amount', CAST(cb.delivered_amount AS CHAR))) FROM cycle_cash_boxes cb WHERE cb.settlement_cycle_id = settlement_cycles.id) AS _cash_boxes_json")
+            ->selectRaw("(SELECT JSON_ARRAYAGG(JSON_OBJECT('settlement_type', sr.settlement_type, 'currency_code', COALESCE(NULLIF(sr.currency_code, ''), 'SAR'), 'total_amount', CAST(sr.total_amount AS CHAR), 'total_amount_base', CAST(sr.total_amount_base AS CHAR))) FROM sales_returns sr WHERE sr.cycle_id = settlement_cycles.id) AS _returns_raw_json")
             ->where('distributor_id', $distributor->id)
             ->where('status', 'open')
             ->latest('opened_at')
@@ -72,6 +75,8 @@ class BootstrapService
             $boxesList = is_array($decodedBoxes) ? $decodedBoxes : [];
             usort($boxesList, static fn (array $a, array $b): int => ((int) ($a['id'] ?? 0)) <=> ((int) ($b['id'] ?? 0)));
             $openCycle->setRelation('cashBoxes', CycleCashBox::query()->hydrate($boxesList));
+
+            $openCycle->setAttribute('returns_summary', $this->buildCycleReturnsSummaryFromRawJson($openCycle->getAttribute('_returns_raw_json')));
         }
 
         $currencies = Currency::query()
@@ -265,6 +270,8 @@ class BootstrapService
 
         $this->attachRecentLedgerSnapshots($customers, $customersById, $productsById, $currenciesByCode, $distributor, $assignedRegionIds);
 
+        $salesReturns = $this->fetchRecentSalesReturns($distributor, $productsById);
+
         return new BootstrapResource([
             'server_time' => $now->copy()->setTimezone('Asia/Aden')->toIso8601String(),
             'rates_version' => $ratesVersion,
@@ -276,6 +283,7 @@ class BootstrapService
             'products' => $products,
             'van_stocks' => $vanStocks,
             'customers' => $customers,
+            'sales_returns' => $salesReturns,
         ]);
     }
 
@@ -344,8 +352,10 @@ class BootstrapService
                     'clearance_discount_id', ii.clearance_discount_id,
                     'distributor_clearance_id', ii.distributor_clearance_id,
                     'discount_amount_base', CAST(ii.discount_amount_base AS CHAR),
-                    'line_total_base', CAST(ii.line_total_base AS CHAR)
+                    'line_total_base', CAST(ii.line_total_base AS CHAR),
+                    'returned_base_units', COALESCE((SELECT SUM(sri.total_base_units) FROM sales_return_items sri WHERE sri.invoice_item_id = ii.id), 0)
                 )) FROM invoice_items ii WHERE ii.invoice_id = inv.id) AS _inv_items_json,
+                ret.return_number AS _ret_return_number,
                 pay.id AS _pay_id, pay.client_uuid AS _pay_client_uuid, pay.receipt_number AS _pay_receipt_number,
                 pay.distributor_id AS _pay_distributor_id, pay.customer_id AS _pay_customer_id,
                 pay.customer_account_id AS _pay_customer_account_id,
@@ -367,6 +377,7 @@ class BootstrapService
             ) t
             LEFT JOIN invoices inv ON t.entry_type = 'invoice' AND inv.id = t.reference_id
             LEFT JOIN payments pay ON t.entry_type = 'payment' AND pay.id = t.reference_id
+            LEFT JOIN sales_returns ret ON t.entry_type = 'return' AND ret.id = t.reference_id
             WHERE t.row_num <= 30
             ORDER BY t.customer_id ASC, t.id DESC"
         );
@@ -462,6 +473,8 @@ class BootstrapService
                 }
                 $entry->setAttribute('resolved_reference_number', $paymentsById[$payId]->receipt_number);
                 $entry->setRelation('payment', $paymentsById[$payId]);
+            } elseif ($entry->entry_type === 'return') {
+                $entry->setAttribute('resolved_reference_number', $raw['_ret_return_number'] ?? null);
             } else {
                 $entry->setAttribute('resolved_reference_number', null);
             }
@@ -489,5 +502,204 @@ class BootstrapService
                 $customersById[$customerId]->setRelation('ledgerEntries', new EloquentCollection($list));
             }
         }
+    }
+
+    /**
+     * Fetch the distributor's latest 50 sales returns with embedded items in 1 constant query.
+     *
+     * @param  Collection<int, Product>  $productsById
+     * @return list<array<string, mixed>>
+     */
+    private function fetchRecentSalesReturns(User $distributor, Collection $productsById): array
+    {
+        $rows = DB::select(
+            "SELECT
+                sr.id,
+                sr.client_uuid,
+                sr.return_number,
+                sr.invoice_id,
+                inv.invoice_number AS invoice_number,
+                sr.cycle_id,
+                sr.distributor_id,
+                sr.customer_id,
+                c.name AS customer_name,
+                sr.settlement_type,
+                COALESCE(NULLIF(sr.currency_code, ''), 'SAR') AS currency_code,
+                CAST(sr.total_amount AS CHAR) AS total_amount,
+                CAST(sr.total_amount_base AS CHAR) AS total_amount_base,
+                sr.notes,
+                sr.returned_at,
+                sr.created_at,
+                (SELECT JSON_ARRAYAGG(JSON_OBJECT(
+                    'id', sri.id,
+                    'invoice_item_id', sri.invoice_item_id,
+                    'product_id', sri.product_id,
+                    'currency_code', COALESCE(NULLIF(sri.currency_code, ''), 'SAR'),
+                    'cartons_qty', sri.cartons_qty,
+                    'small_units_qty', sri.small_units_qty,
+                    'units_per_carton_snapshot', sri.units_per_carton_snapshot,
+                    'total_base_units', sri.total_base_units,
+                    'effective_carton_price', CAST(sri.effective_carton_price AS CHAR),
+                    'effective_small_unit_price', CAST(sri.effective_small_unit_price AS CHAR),
+                    'line_total', CAST(sri.line_total AS CHAR)
+                )) FROM sales_return_items sri WHERE sri.sales_return_id = sr.id) AS _items_json
+            FROM sales_returns sr
+            LEFT JOIN invoices inv ON inv.id = sr.invoice_id
+            LEFT JOIN customers c ON c.id = sr.customer_id
+            WHERE sr.distributor_id = ?
+            ORDER BY sr.returned_at DESC, sr.id DESC
+            LIMIT 50",
+            [(int) $distributor->id]
+        );
+
+        if ($rows === []) {
+            return [];
+        }
+
+        $decodedItemsByReturnId = [];
+        $missingProductIds = [];
+        foreach ($rows as $rowObj) {
+            $raw = (array) $rowObj;
+            $decoded = is_string($raw['_items_json'] ?? null) ? json_decode($raw['_items_json'], true) : null;
+            $itemsList = is_array($decoded) ? $decoded : [];
+            usort($itemsList, static fn (array $a, array $b): int => ((int) ($a['id'] ?? 0)) <=> ((int) ($b['id'] ?? 0)));
+            foreach ($itemsList as $it) {
+                $pid = (int) ($it['product_id'] ?? 0);
+                if ($pid > 0 && ! $productsById->has($pid)) {
+                    $missingProductIds[$pid] = $pid;
+                }
+            }
+            $decodedItemsByReturnId[(int) $raw['id']] = $itemsList;
+        }
+
+        if ($missingProductIds !== []) {
+            Product::query()
+                ->select(['id', 'name', 'small_unit_name', 'large_unit_name', 'major_unit_name', 'units_per_carton', 'is_carton_only', 'currency_code'])
+                ->whereIn('id', array_values($missingProductIds))
+                ->get()
+                ->each(fn (Product $p) => $productsById->put($p->id, $p));
+        }
+
+        $result = [];
+        foreach ($rows as $rowObj) {
+            $raw = (array) $rowObj;
+            $retId = (int) $raw['id'];
+            $formattedItems = [];
+            foreach ($decodedItemsByReturnId[$retId] ?? [] as $it) {
+                $pid = (int) ($it['product_id'] ?? 0);
+                /** @var Product|null $product */
+                $product = $productsById->get($pid);
+                $formattedItems[] = [
+                    'id' => (int) ($it['id'] ?? 0),
+                    'invoice_item_id' => (int) ($it['invoice_item_id'] ?? 0),
+                    'product_id' => $pid,
+                    'product_name' => $product !== null ? $product->name : "صنف #{$pid}",
+                    'major_unit_name' => $product !== null ? $product->majorUnitName() : 'كرتون',
+                    'small_unit_name' => $product?->small_unit_name ?: 'باكت',
+                    'currency_code' => strtoupper(trim((string) ($it['currency_code'] ?? 'SAR'))),
+                    'cartons_qty' => (int) ($it['cartons_qty'] ?? 0),
+                    'small_units_qty' => (int) ($it['small_units_qty'] ?? 0),
+                    'units_per_carton_snapshot' => max(1, (int) ($it['units_per_carton_snapshot'] ?? 1)),
+                    'total_base_units' => (int) ($it['total_base_units'] ?? 0),
+                    'effective_carton_price' => number_format((float) ($it['effective_carton_price'] ?? 0), 2, '.', ''),
+                    'effective_small_unit_price' => number_format((float) ($it['effective_small_unit_price'] ?? 0), 2, '.', ''),
+                    'line_total' => number_format((float) ($it['line_total'] ?? 0), 2, '.', ''),
+                ];
+            }
+
+            $returnedAt = $raw['returned_at'] !== null
+                ? Carbon::parse((string) $raw['returned_at'], (string) config('app.timezone', 'Asia/Aden'))
+                    ->setTimezone('Asia/Aden')
+                    ->toIso8601String()
+                : null;
+            $createdAt = $raw['created_at'] !== null
+                ? Carbon::parse((string) $raw['created_at'], (string) config('app.timezone', 'Asia/Aden'))
+                    ->setTimezone('Asia/Aden')
+                    ->toIso8601String()
+                : null;
+
+            $result[] = [
+                'id' => $retId,
+                'client_uuid' => (string) $raw['client_uuid'],
+                'return_number' => (string) $raw['return_number'],
+                'invoice_id' => (int) $raw['invoice_id'],
+                'invoice_number' => $raw['invoice_number'] !== null ? (string) $raw['invoice_number'] : null,
+                'cycle_id' => (int) $raw['cycle_id'],
+                'settlement_cycle_id' => (int) $raw['cycle_id'],
+                'distributor_id' => (int) $raw['distributor_id'],
+                'distributor_name' => $distributor->name,
+                'customer_id' => (int) $raw['customer_id'],
+                'customer_name' => $raw['customer_name'] !== null ? (string) $raw['customer_name'] : null,
+                'settlement_type' => (string) $raw['settlement_type'],
+                'currency_code' => strtoupper(trim((string) ($raw['currency_code'] ?? 'SAR'))),
+                'total_amount' => number_format((float) ($raw['total_amount'] ?? 0), 2, '.', ''),
+                'total_amount_base' => number_format((float) ($raw['total_amount_base'] ?? 0), 2, '.', ''),
+                'notes' => $raw['notes'] !== null ? (string) $raw['notes'] : null,
+                'returned_at' => $returnedAt,
+                'created_at' => $createdAt,
+                'items' => $formattedItems,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Aggregate cycle returns summary from raw embedded JSON rows with zero extra SQL queries.
+     *
+     * @return array{
+     *     credit_returns_by_currency: array<string, float>,
+     *     cash_returns_by_currency: array<string, float>,
+     *     total_returns_by_currency: array<string, float>,
+     *     credit_returns_base: float,
+     *     cash_returns_base: float,
+     *     total_returns_base: float,
+     *     returns_count: int
+     * }
+     */
+    private function buildCycleReturnsSummaryFromRawJson(mixed $rawJson): array
+    {
+        $decoded = is_string($rawJson) ? json_decode($rawJson, true) : null;
+        $rows = is_array($decoded) ? $decoded : [];
+
+        $creditMap = [];
+        $cashMap = [];
+        $totalMap = [];
+        $creditBase = 0.0;
+        $cashBase = 0.0;
+        $totalBase = 0.0;
+        $count = 0;
+
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $curr = strtoupper(trim((string) ($row['currency_code'] ?? 'SAR')));
+            $amt = round((float) ($row['total_amount'] ?? 0), 2);
+            $base = round((float) ($row['total_amount_base'] ?? 0), 2);
+            $type = (string) ($row['settlement_type'] ?? 'credit');
+
+            $count++;
+            $totalMap[$curr] = round(($totalMap[$curr] ?? 0.0) + $amt, 2);
+            $totalBase = round($totalBase + $base, 2);
+
+            if ($type === 'cash') {
+                $cashMap[$curr] = round(($cashMap[$curr] ?? 0.0) + $amt, 2);
+                $cashBase = round($cashBase + $base, 2);
+            } else {
+                $creditMap[$curr] = round(($creditMap[$curr] ?? 0.0) + $amt, 2);
+                $creditBase = round($creditBase + $base, 2);
+            }
+        }
+
+        return [
+            'credit_returns_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($creditMap),
+            'cash_returns_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($cashMap),
+            'total_returns_by_currency' => CurrencyExchangeService::normalizeCurrencyTotals($totalMap),
+            'credit_returns_base' => $creditBase,
+            'cash_returns_base' => $cashBase,
+            'total_returns_base' => $totalBase,
+            'returns_count' => $count,
+        ];
     }
 }

@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\V1\Distributor\CustodyController;
 use App\Http\Controllers\Api\V1\Distributor\CustomerController;
 use App\Http\Controllers\Api\V1\Distributor\InvoiceController;
 use App\Http\Controllers\Api\V1\Distributor\PaymentController;
+use App\Http\Controllers\Api\V1\Distributor\SalesReturnController;
 use App\Http\Controllers\Api\V1\Distributor\SyncController;
 use Illuminate\Support\Facades\Route;
 
@@ -45,6 +46,11 @@ Route::prefix('v1/distributor')->name('api.v1.distributor.')->group(function ():
         Route::get('/payments', [PaymentController::class, 'index'])->name('payments.index');
         Route::post('/payments', [PaymentController::class, 'store'])->name('payments.store');
         Route::post('/payments/{payment}/print', [PaymentController::class, 'recordPrint'])->name('payments.print');
+
+        Route::get('/customers/{customer}/returnable-invoices', [SalesReturnController::class, 'returnableInvoices'])->name('customers.returnable-invoices');
+        Route::get('/returns', [SalesReturnController::class, 'index'])->name('returns.index');
+        Route::post('/returns', [SalesReturnController::class, 'store'])->name('returns.store');
+        Route::get('/returns/{salesReturn}', [SalesReturnController::class, 'show'])->name('returns.show');
 
         Route::post('/sync', [SyncController::class, 'store'])->name('sync.store');
     });

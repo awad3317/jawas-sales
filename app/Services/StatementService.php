@@ -9,6 +9,7 @@ use App\Models\CustomerAccount;
 use App\Models\CustomerLedgerEntry;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\SalesReturn;
 use App\Models\SettlementCycle;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -235,7 +236,7 @@ class StatementService
 
         if (! empty($filters['type']) && is_string($filters['type'])) {
             $type = strtolower(trim($filters['type']));
-            if (in_array($type, ['invoice', 'payment', 'adjustment', 'opening_balance'], true)) {
+            if (in_array($type, ['invoice', 'payment', 'return', 'adjustment', 'opening_balance'], true)) {
                 $baseQuery->where('entry_type', $type);
             } elseif ($type === 'debit') {
                 $baseQuery->where('debit', '>', 0);
@@ -334,6 +335,13 @@ class StatementService
             ->unique()
             ->values();
 
+        $returnIds = $entries
+            ->where('entry_type', 'return')
+            ->pluck('reference_id')
+            ->filter()
+            ->unique()
+            ->values();
+
         $invoicesById = $invoiceIds->isNotEmpty()
             ? Invoice::query()
                 ->whereIn('id', $invoiceIds)
@@ -361,6 +369,19 @@ class StatementService
                 ->keyBy('id')
             : collect();
 
+        $returnsById = $returnIds->isNotEmpty()
+            ? SalesReturn::query()
+                ->whereIn('id', $returnIds)
+                ->with([
+                    'invoice:id,invoice_number',
+                    'customer:id,name',
+                    'distributor:id,name',
+                    'items.product:id,name,major_unit_name,large_unit_name,small_unit_name,units_per_carton,is_carton_only,currency_code',
+                ])
+                ->get()
+                ->keyBy('id')
+            : collect();
+
         foreach ($entries as $entry) {
             if ($entry->entry_type === 'invoice') {
                 $invoice = $invoicesById->get($entry->reference_id);
@@ -370,6 +391,10 @@ class StatementService
                 $payment = $paymentsById->get($entry->reference_id);
                 $entry->setAttribute('resolved_reference_number', $payment?->receipt_number);
                 $entry->setRelation('payment', $payment);
+            } elseif ($entry->entry_type === 'return') {
+                $salesReturn = $returnsById->get($entry->reference_id);
+                $entry->setAttribute('resolved_reference_number', $salesReturn?->return_number);
+                $entry->setRelation('salesReturn', $salesReturn);
             } else {
                 $entry->setAttribute('resolved_reference_number', null);
             }

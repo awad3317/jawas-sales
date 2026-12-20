@@ -25,6 +25,7 @@ class BootstrapResource extends JsonResource
             'products' => ProductResource::collection($this->resource['products']),
             'van_stocks' => VanStockResource::collection($this->resource['van_stocks']),
             'customers' => CustomerResource::collection($this->resource['customers']),
+            'sales_returns' => $this->resource['sales_returns'] ?? [],
         ];
     }
 }

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class InvoiceItem extends Model
 {
@@ -64,5 +65,10 @@ class InvoiceItem extends Model
     public function distributorClearance(): BelongsTo
     {
         return $this->belongsTo(DistributorProductClearance::class, 'distributor_clearance_id');
+    }
+
+    public function returnItems(): HasMany
+    {
+        return $this->hasMany(SalesReturnItem::class);
     }
 }

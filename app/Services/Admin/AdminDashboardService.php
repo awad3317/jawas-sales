@@ -9,6 +9,7 @@ use App\Models\CycleCashBox;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\SalesReturn;
 use App\Models\SettlementCycle;
 use App\Models\VanStock;
 use App\Services\CurrencyExchangeService;
@@ -117,6 +118,57 @@ class AdminDashboardService
             ->all();
         $collectionsByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($allCollectionsRaw);
 
+        // Sales returns aggregates per settlement type & currency
+        $returnsAggRows = SalesReturn::query()
+            ->selectRaw("settlement_type, COALESCE(NULLIF(currency_code, ''), 'SAR') as curr, COUNT(*) as cnt, COALESCE(SUM(total_amount), 0) as total_orig, COALESCE(SUM(total_amount_base), 0) as total_base")
+            ->groupBy('settlement_type', 'curr')
+            ->get();
+
+        $creditRetMap = [];
+        $cashRetMap = [];
+        $totalRetMap = [];
+        $returnsCount = 0;
+        $creditReturnsBase = 0.0;
+        $cashReturnsBase = 0.0;
+        $totalReturnsBase = 0.0;
+
+        foreach ($returnsAggRows as $retRow) {
+            $curr = strtoupper(trim((string) $retRow->curr));
+            $amt = round((float) $retRow->total_orig, 2);
+            $base = round((float) $retRow->total_base, 2);
+            $returnsCount += (int) $retRow->cnt;
+            $totalRetMap[$curr] = round(($totalRetMap[$curr] ?? 0.0) + $amt, 2);
+            $totalReturnsBase = round($totalReturnsBase + $base, 2);
+
+            if ($retRow->settlement_type === 'cash') {
+                $cashRetMap[$curr] = round(($cashRetMap[$curr] ?? 0.0) + $amt, 2);
+                $cashReturnsBase = round($cashReturnsBase + $base, 2);
+            } else {
+                $creditRetMap[$curr] = round(($creditRetMap[$curr] ?? 0.0) + $amt, 2);
+                $creditReturnsBase = round($creditReturnsBase + $base, 2);
+            }
+        }
+
+        $creditReturnsByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($creditRetMap);
+        $cashReturnsByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($cashRetMap);
+        $totalReturnsByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($totalRetMap);
+
+        $netSalesMap = $salesByCurrency;
+        foreach ($totalReturnsByCurrency as $curr => $retAmt) {
+            $netSalesMap[$curr] = round(($netSalesMap[$curr] ?? 0.0) - $retAmt, 2);
+        }
+        $netSalesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($netSalesMap, true);
+
+        $returnsSummary = [
+            'returns_count' => $returnsCount,
+            'credit_returns_by_currency' => $creditReturnsByCurrency,
+            'cash_returns_by_currency' => $cashReturnsByCurrency,
+            'total_returns_by_currency' => $totalReturnsByCurrency,
+            'credit_returns_base' => $creditReturnsBase,
+            'cash_returns_base' => $cashReturnsBase,
+            'total_returns_base' => $totalReturnsBase,
+        ];
+
         // Exact active market debt per currency account (where current_balance > 0)
         $marketDebtRaw = CustomerAccount::query()
             ->join('customers', 'customers.id', '=', 'customer_accounts.customer_id')
@@ -166,9 +218,22 @@ class AdminDashboardService
                         $expectedCashMap[$code] = round(($expectedCashMap[$code] ?? 0.0) + (float) $row->total_paid, 2);
                     }
                 }
+
+                $legacyCashRetRows = SalesReturn::query()
+                    ->whereIn('cycle_id', $cyclesWithoutBoxes)
+                    ->where('settlement_type', 'cash')
+                    ->selectRaw("COALESCE(NULLIF(currency_code, ''), 'SAR') as curr, COALESCE(SUM(total_amount), 0) as total_ret")
+                    ->groupBy('curr')
+                    ->get();
+                foreach ($legacyCashRetRows as $row) {
+                    $code = strtoupper(trim((string) $row->curr));
+                    if ($code !== '') {
+                        $expectedCashMap[$code] = round(($expectedCashMap[$code] ?? 0.0) - (float) $row->total_ret, 2);
+                    }
+                }
             }
         }
-        $expectedCashByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($expectedCashMap);
+        $expectedCashByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($expectedCashMap, true);
 
         // Remaining active van stock value grouped strictly by product.currency_code
         $activeVanStocks = VanStock::query()
@@ -207,6 +272,11 @@ class AdminDashboardService
             'today_sales_by_currency' => $todaySalesByCurrency,
             'today_collections_by_currency' => $todayCollectionsByCurrency,
             'sales_by_currency' => $salesByCurrency,
+            'net_sales_by_currency' => $netSalesByCurrency,
+            'credit_returns_by_currency' => $creditReturnsByCurrency,
+            'cash_returns_by_currency' => $cashReturnsByCurrency,
+            'total_returns_by_currency' => $totalReturnsByCurrency,
+            'returns_summary' => $returnsSummary,
             'collections_by_currency' => $collectionsByCurrency,
             'cash_collected_by_currency' => $collectionsByCurrency,
             'market_debt_by_currency' => $marketDebtByCurrency,

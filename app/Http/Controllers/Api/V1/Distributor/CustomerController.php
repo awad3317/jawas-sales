@@ -99,7 +99,7 @@ class CustomerController extends Controller
             [
                 'from_date' => ['nullable', 'date'],
                 'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
-                'type' => ['nullable', 'string', 'in:invoice,payment,adjustment,debit,credit'],
+                'type' => ['nullable', 'string', 'in:invoice,payment,return,adjustment,debit,credit'],
                 'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
                 'page' => ['nullable', 'integer', 'min:1'],
                 'customer_account_id' => ['nullable', 'integer', 'exists:customer_accounts,id'],

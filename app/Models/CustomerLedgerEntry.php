@@ -78,4 +78,9 @@ class CustomerLedgerEntry extends Model
     {
         return $this->belongsTo(Payment::class, 'reference_id');
     }
+
+    public function salesReturn(): BelongsTo
+    {
+        return $this->belongsTo(SalesReturn::class, 'reference_id');
+    }
 }

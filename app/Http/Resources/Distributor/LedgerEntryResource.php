@@ -19,6 +19,7 @@ class LedgerEntryResource extends JsonResource
         $arabicLabel = match ($this->entry_type) {
             'invoice' => 'فاتورة بيع',
             'payment' => 'سند قبض',
+            'return' => 'مرتجع مبيعات',
             'opening_balance' => 'رصيد افتتاحي',
             default => 'تسوية رصيد',
         };
@@ -46,6 +47,7 @@ class LedgerEntryResource extends JsonResource
             'created_at' => $this->created_at?->copy()->setTimezone('Asia/Aden')->toIso8601String(),
             'invoice' => $this->whenLoaded('invoice', fn (): mixed => $this->invoice !== null ? new InvoiceResource($this->invoice) : null),
             'payment' => $this->whenLoaded('payment', fn (): mixed => $this->payment !== null ? new PaymentResource($this->payment) : null),
+            'sales_return' => $this->whenLoaded('salesReturn', fn (): mixed => $this->salesReturn !== null ? new SalesReturnResource($this->salesReturn) : null),
         ];
     }
 }

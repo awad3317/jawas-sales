@@ -175,7 +175,8 @@ class AdminUxPolishV3Test extends TestCase
         $this->assertStringContainsString('statementCustomerInvoices', $adminHtml);
         $this->assertStringContainsString('statementCustomerPayments', $adminHtml);
         $this->assertStringContainsString('كشف الحساب الكامل (منذ التسجيل)', $adminHtml);
-        $this->assertStringContainsString('openConfirm(', $adminHtml);
+        $adminAppJs = (string) file_get_contents(public_path('js/jawas-admin-app.js'));
+        $this->assertStringContainsString('openConfirm(', $adminAppJs);
         $this->assertStringContainsString('executeConfirm()', $adminHtml);
         $this->assertStringContainsString('closeConfirm(', $adminHtml);
         $this->assertStringContainsString('confirmModal.open', $adminHtml);
@@ -220,9 +221,10 @@ class AdminUxPolishV3Test extends TestCase
 
         $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=22', false);
+            ->assertSee('assets/css/admin-overrides.css?v=23', false)
+            ->assertSee('js/jawas-admin-app.js?v=23', false);
         $this->assertStringContainsString(
-            'jawas-admin-pwa-v22',
+            'jawas-admin-pwa-v23',
             (string) $this->get('/admin/sw.js')->assertOk()->getContent()
         );
 

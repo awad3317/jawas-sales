@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jawas-admin-pwa-v22';
+const CACHE_NAME = 'jawas-admin-pwa-v23';
 
 const PRECACHE_URLS = [
   '/admin',
@@ -8,6 +8,7 @@ const PRECACHE_URLS = [
   '/js/jawas-image.js',
   '/js/jawas-admin-api.js',
   '/js/jawas-admin-offline.js',
+  '/js/jawas-admin-app.js',
   '/assets/js/alpine.min.js',
   '/assets/admin-icons/icon-192.png',
   '/assets/admin-icons/icon-512.png',
@@ -37,26 +38,37 @@ self.addEventListener('activate', (event) => {
 });
 
 /**
- * Network-first strategy for the /admin HTML shell and manifest, falling back to cache when offline.
+ * Stale-While-Revalidate strategy for /admin shell navigations:
+ * Returns cached shell immediately (<50ms) and updates the cache silently in the background.
  */
-function networkFirst(request, offlineFallbackUrl) {
-  return fetch(request, { cache: 'no-store' })
-    .then((response) => {
-      if (response && response.status === 200 && response.type === 'basic') {
-        const clone = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-      }
-      return response;
+function handleStaleWhileRevalidate(event, request, offlineFallbackUrl) {
+  event.respondWith(
+    caches.open(CACHE_NAME).then((cache) => {
+      return cache.match(request)
+        .then((cached) => cached || cache.match(request, { ignoreSearch: true }))
+        .then((cached) => {
+          const networkFetch = fetch(request, { cache: 'no-store' })
+            .then((response) => {
+              if (response && response.status === 200 && response.type === 'basic') {
+                cache.put(request, response.clone());
+              }
+              return response;
+            })
+            .catch(() => cached || (offlineFallbackUrl ? cache.match(offlineFallbackUrl) : undefined));
+
+          if (cached) {
+            event.waitUntil(networkFetch.catch(() => undefined));
+            return cached;
+          }
+
+          return networkFetch;
+        });
     })
-    .catch(() =>
-      caches.match(request)
-        .then((cached) => cached || caches.match(request, { ignoreSearch: true }))
-        .then((cached) => cached || (offlineFallbackUrl ? caches.match(offlineFallbackUrl) : undefined))
-    );
+  );
 }
 
 /**
- * Cache-first strategy for immutable/versioned static Admin CSS, JS, and icon assets.
+ * Cache-first strategy for versioned static Admin CSS, JS, fonts, and icon assets.
  */
 function cacheFirst(request) {
   return caches.match(request)
@@ -88,7 +100,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Keep all API endpoints strictly network-only
+  // Keep all API endpoints strictly network-only (IndexedDB handles offline data)
   if (url.pathname.startsWith('/api/')) {
     return;
   }
@@ -96,7 +108,9 @@ self.addEventListener('fetch', (event) => {
   const isAdminStaticAsset =
     url.pathname.startsWith('/assets/css/admin') ||
     url.pathname.startsWith('/assets/admin-icons/') ||
+    url.pathname.startsWith('/assets/fonts/') ||
     url.pathname === '/assets/js/alpine.min.js' ||
+    url.pathname === '/js/jawas-image.js' ||
     url.pathname.startsWith('/js/jawas-admin-');
 
   if (isAdminStaticAsset) {
@@ -104,7 +118,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (url.pathname === '/admin/sw.js') {
+    return;
+  }
+
   if (request.mode === 'navigate' || url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
-    event.respondWith(networkFirst(request, '/admin'));
+    handleStaleWhileRevalidate(event, request, '/admin');
   }
 });

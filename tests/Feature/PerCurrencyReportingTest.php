@@ -359,16 +359,19 @@ class PerCurrencyReportingTest extends TestCase
             ->assertSee('nonZeroCashBoxes', false)
             ->assertSee('dashboardCurrencyFilter', false)
             ->assertSee('setDashboardCurrencyFilter', false)
-            ->assertSee('dashboardBarCurrency', false)
             ->assertSee('setDashboardBarCurrency', false)
-            ->assertSee('dashboardDonutCurrency', false)
             ->assertSee('setDashboardDonutCurrency', false)
             ->assertSee('currencyBadgeClasses', false)
-            ->assertSee('currencyAccentHex', false)
             ->assertSee('currencyDebtTitle', false)
             ->assertSee('لا توجد مديونيات قائمة بهذه العملة', false)
-            ->assertSee('assets/css/admin-overrides.css?v=22', false)
+            ->assertSee('assets/css/admin-overrides.css?v=23', false)
+            ->assertSee('js/jawas-admin-app.js?v=23', false)
             ->assertDontSee('PWA', false);
+
+        $adminAppJs = (string) file_get_contents(public_path('js/jawas-admin-app.js'));
+        $this->assertStringContainsString('dashboardBarCurrency', $adminAppJs);
+        $this->assertStringContainsString('dashboardDonutCurrency', $adminAppJs);
+        $this->assertStringContainsString('currencyAccentHex', $adminAppJs);
 
         $dashboardPartial = (string) file_get_contents(resource_path('views/admin/partials/dashboard.blade.php'));
         $this->assertStringNotContainsString('today_sales_yer', $dashboardPartial);

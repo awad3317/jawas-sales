@@ -514,11 +514,11 @@ class AdminPhase2ApiAndPwaTest extends TestCase
     {
         $shellRes = $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=22', false)
+            ->assertSee('assets/css/admin-overrides.css?v=23', false)
+            ->assertSee('js/jawas-admin-app.js?v=23', false)
             ->assertSee('المنتجات والأسعار', false)
             ->assertSee('العملات وأسعار الصرف', false)
             ->assertSee('الدورات والعُهد', false)
-            ->assertSee('تفاصيل وتصفية الدورة', false)
             ->assertSee('فتح دورة جديدة لموزع', false)
             ->assertSee('اعتماد التصفية وإغلاق الدورة', false)
             ->assertSee('عرض صورة الفاتورة الورقية', false)
@@ -528,10 +528,13 @@ class AdminPhase2ApiAndPwaTest extends TestCase
             ->assertSee('لا يمكن فتح دورة لهذا الموزع قبل تعيين خط سير (منطقة) له أولاً.', false)
             ->assertDontSee('المنتجات والعُهد', false);
 
+        $adminAppJs = (string) file_get_contents(public_path('js/jawas-admin-app.js'));
+        $this->assertStringContainsString('تفاصيل وتصفية الدورة', $adminAppJs);
+
         $this->assertNotEmpty($shellRes->getContent());
 
         $swRes = $this->get('/admin/sw.js')->assertOk();
-        $this->assertStringContainsString('jawas-admin-pwa-v22', (string) $swRes->getContent());
+        $this->assertStringContainsString('jawas-admin-pwa-v23', (string) $swRes->getContent());
 
         $offlineJs = (string) file_get_contents(public_path('js/jawas-admin-offline.js'));
         $this->assertStringContainsString('products', $offlineJs);

@@ -1,4 +1,14 @@
 <section x-show="activeTab === 'dashboard'" class="space-y-5">
+    {{-- First-time only non-blocking loading indicator (hidden immediately once IndexedDB has a cached snapshot) --}}
+    <div
+        x-cloak
+        x-show="authenticated && !hasSnapshot && loadingBootstrap"
+        class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] px-4 py-3 flex items-center gap-3 text-xs font-bold text-[#1C2434] dark:text-[#F1F5F9]"
+    >
+        <span class="w-4 h-4 rounded-full border-2 border-[#059669]/25 border-t-[#059669] animate-spin shrink-0"></span>
+        <span>جاري تحميل بيانات لوحة التحكم للمرة الأولى وحفظها محلياً لفتح فوري في المرات القادمة...</span>
+    </div>
+
     {{-- Slim Header Bar: Sync Breadcrumb + Global Multi-Currency Switcher --}}
     <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-[#64748B] dark:text-[#94A3B8]">
         <div class="flex flex-wrap items-center gap-2">

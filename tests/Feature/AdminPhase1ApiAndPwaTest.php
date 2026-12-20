@@ -576,6 +576,8 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/css/admin-overrides.css'));
         $this->assertFileExists(public_path('js/jawas-admin-api.js'));
         $this->assertFileExists(public_path('js/jawas-admin-offline.js'));
+        $this->assertFileExists(public_path('js/jawas-admin-app.js'));
+        $adminAppJs = (string) file_get_contents(public_path('js/jawas-admin-app.js'));
 
         // 1. /admin HTML shell (TailAdmin executive layout, 4-KPI row, offline SVG charts, longest open cycles, profile-only logout)
         $shellRes = $this->get('/admin')
@@ -585,7 +587,8 @@ class AdminPhase1ApiAndPwaTest extends TestCase
             ->assertSee('jawas-admin-offline.js', false)
             ->assertSee('jawas-admin-api.js', false)
             ->assertSee('assets/css/admin.css', false)
-            ->assertSee('assets/css/admin-overrides.css?v=22', false)
+            ->assertSee('assets/css/admin-overrides.css?v=23', false)
+            ->assertSee('js/jawas-admin-app.js?v=23', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('ta-top-loader', false)
             ->assertSee('ta-sidebar', false)
@@ -598,14 +601,12 @@ class AdminPhase1ApiAndPwaTest extends TestCase
             ->assertSee('ملف الموزع', false)
             ->assertSee('notificationsOpen', false)
             ->assertSee('unreadInvoicesCount', false)
-            ->assertSee('jawas_admin_last_seen_invoice_id', false)
             ->assertSee('فواتير الموزعين', false)
             ->assertSee('تحديد كمقروء', false)
             ->assertSee('تحديث الفواتير الآن', false)
             ->assertSee('لا توجد فواتير صادرة من الموزعين حتى الآن', false)
             ->assertSee('selectedNotificationInvoice', false)
             ->assertSee('تفاصيل الفاتورة', false)
-            ->assertSee('bellAlertCount', false)
             ->assertSee('toggleDarkMode()', false)
             ->assertSee('تبديل المظهر', false)
             ->assertSee('profileMenuOpen', false)
@@ -614,6 +615,9 @@ class AdminPhase1ApiAndPwaTest extends TestCase
             ->assertSee('تسجيل الخروج', false)
             ->assertDontSee('Direct 1-Click Logout Icon Button', false)
             ->assertDontSee('@vite', false);
+
+        $this->assertStringContainsString('jawas_admin_last_seen_invoice_id', $adminAppJs);
+        $this->assertStringContainsString('bellAlertCount', $adminAppJs);
 
         // Ensure logout action lives ONLY inside the profile dropdown (no standalone duplicate button)
         $shellHtml = (string) $shellRes->getContent();
@@ -663,7 +667,7 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         $this->assertStringContainsString('no-cache', (string) $swRes->headers->get('Cache-Control'));
 
         $swBody = (string) $swRes->getContent();
-        $this->assertStringContainsString('jawas-admin-pwa-v22', $swBody);
+        $this->assertStringContainsString('jawas-admin-pwa-v23', $swBody);
         $this->assertStringContainsString("key.startsWith('jawas-admin-pwa-')", $swBody);
         $this->assertStringNotContainsString('jawas-distributor-pwa-', $swBody);
 

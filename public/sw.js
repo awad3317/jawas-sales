@@ -74,6 +74,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Never intercept Admin PWA routes, Service Worker, manifest, or Admin static assets
+  if (
+    url.pathname === '/admin' ||
+    url.pathname.startsWith('/admin/') ||
+    url.pathname.startsWith('/assets/css/admin') ||
+    url.pathname.startsWith('/assets/admin-icons/') ||
+    url.pathname.startsWith('/js/jawas-admin-')
+  ) {
+    return;
+  }
+
   // Keep /api/* strictly network-only
   if (url.pathname.startsWith('/api/')) {
     return;

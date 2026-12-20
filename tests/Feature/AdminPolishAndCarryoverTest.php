@@ -624,7 +624,8 @@ class AdminPolishAndCarryoverTest extends TestCase
     {
         $shellRes = $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=22', false)
+            ->assertSee('assets/css/admin-overrides.css?v=23', false)
+            ->assertSee('js/jawas-admin-app.js?v=23', false)
             ->assertSee('jawas-admin-print-root', false)
             ->assertSee('jawas-admin-app', false)
             ->assertSee("activeTab === 'distributor-profile'", false)
@@ -634,18 +635,20 @@ class AdminPolishAndCarryoverTest extends TestCase
             ->assertSee('productForm.units_per_carton_locked', false)
             ->assertSee('دورة رقم #', false)
             ->assertSee('رقم الحساب #', false)
-            ->assertSee('في السيارة (الدورة مفتوحة)', false)
-            ->assertSee('كشف جرد ومراجعة دورة مفتوحة', false)
             ->assertSee('formatRemainingStockAction', false)
             ->assertSee('formatSmallUnitsCell', false)
             ->assertSee('openDistributorProfile', false)
             ->assertSee('triggerAdminPrint', false)
-            ->assertSee('remaining_stock_action', false)
-            ->assertSee('open_next_cycle_immediately', false)
             ->assertDontSee('distributorProfileModalOpen', false)
             ->assertDontSee('CYCLE #', false)
             ->assertDontSee('ACC #', false)
             ->assertDontSee('(distributor_region)', false);
+
+        $adminAppJs = (string) file_get_contents(public_path('js/jawas-admin-app.js'));
+        $this->assertStringContainsString('في السيارة (الدورة مفتوحة)', $adminAppJs);
+        $this->assertStringContainsString('كشف جرد ومراجعة دورة مفتوحة', $adminAppJs);
+        $this->assertStringContainsString('remaining_stock_action', $adminAppJs);
+        $this->assertStringContainsString('open_next_cycle_immediately', $adminAppJs);
 
         $this->assertNotEmpty($shellRes->getContent());
 
@@ -655,7 +658,7 @@ class AdminPolishAndCarryoverTest extends TestCase
         $this->assertStringContainsString('fetchDistributorProfile', $apiJs);
 
         $swRes = $this->get('/admin/sw.js')->assertOk();
-        $this->assertStringContainsString('jawas-admin-pwa-v22', (string) $swRes->getContent());
+        $this->assertStringContainsString('jawas-admin-pwa-v23', (string) $swRes->getContent());
 
         $overridesCss = (string) file_get_contents(public_path('assets/css/admin-overrides.css'));
         $this->assertStringContainsString('#jawas-admin-print-root', $overridesCss);
@@ -1146,7 +1149,8 @@ class AdminPolishAndCarryoverTest extends TestCase
         // 3. Admin login screen & shell contain clean 9-digit phone input and ZERO PWA / IndexedDB / footer clutter
         $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=22', false)
+            ->assertSee('assets/css/admin-overrides.css?v=23', false)
+            ->assertSee('js/jawas-admin-app.js?v=23', false)
             ->assertSee('رقم الهاتف', false)
             ->assertSee('+967', false)
             ->assertSee('77XXXXXXX', false)

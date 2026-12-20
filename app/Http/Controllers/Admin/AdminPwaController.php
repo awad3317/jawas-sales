@@ -74,7 +74,7 @@ class AdminPwaController extends Controller
         $content = is_file($swPath) ? (string) file_get_contents($swPath) : '';
 
         return response($content, 200, [
-            'Content-Type' => 'application/javascript; charset=utf-8',
+            'Content-Type' => 'application/javascript; charset=UTF-8',
             'Cache-Control' => 'no-cache, no-store, must-revalidate',
             'Service-Worker-Allowed' => '/admin/',
         ]);

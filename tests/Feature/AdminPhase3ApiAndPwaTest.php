@@ -506,7 +506,8 @@ class AdminPhase3ApiAndPwaTest extends TestCase
     {
         $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=22', false)
+            ->assertSee('assets/css/admin-overrides.css?v=23', false)
+            ->assertSee('js/jawas-admin-app.js?v=23', false)
             ->assertDontSee('قريباً', false)
             ->assertDontSee('الدفعة القادمة', false)
             ->assertSee('فواتير المبيعات وسندات القبض', false)
@@ -518,19 +519,21 @@ class AdminPhase3ApiAndPwaTest extends TestCase
             ->assertSee('تصدير Excel CSV', false)
             ->assertSee('المعاد طباعتها فقط', false)
             ->assertSee('jawas-admin-print-root', false)
-            ->assertSee('refreshOnNavigation', false)
             ->assertSee('selectTab', false)
-            ->assertSee('visibilitychange', false)
             ->assertSee('switchCycleFilter', false)
             ->assertSee('customerCurrencyBadges', false)
             ->assertSee('openCustomerAccountModal', false)
             ->assertSee('statementVisibleAccountTabs', false)
             ->assertSee('officePaymentCanFullSettleInYer', false)
-            ->assertSee('fillAllCloseCycleCashBoxes', false)
-            ->assertSee('delivered_cash_boxes', false);
+            ->assertSee('fillAllCloseCycleCashBoxes', false);
+
+        $adminAppJs = (string) file_get_contents(public_path('js/jawas-admin-app.js'));
+        $this->assertStringContainsString('refreshOnNavigation', $adminAppJs);
+        $this->assertStringContainsString('visibilitychange', $adminAppJs);
+        $this->assertStringContainsString('delivered_cash_boxes', $adminAppJs);
 
         $swRes = $this->get('/admin/sw.js')->assertOk();
-        $this->assertStringContainsString('jawas-admin-pwa-v22', (string) $swRes->getContent());
+        $this->assertStringContainsString('jawas-admin-pwa-v23', (string) $swRes->getContent());
 
         $offlineJs = (string) file_get_contents(public_path('js/jawas-admin-offline.js'));
         $this->assertStringContainsString('customers', $offlineJs);

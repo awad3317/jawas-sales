@@ -54,10 +54,10 @@ class CloseCycleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'actual_cash_yer' => ['required_without:delivered_cash_boxes', 'nullable', 'numeric', 'min:0', 'max:99999999999'],
+            'actual_cash_yer' => ['required_without:delivered_cash_boxes', 'nullable', 'numeric', 'min:0', 'max:99999999.99'],
             'delivered_cash_boxes' => ['nullable', 'array'],
             'delivered_cash_boxes.*.currency_code' => ['required_with:delivered_cash_boxes', 'string', 'size:3', 'exists:currencies,code'],
-            'delivered_cash_boxes.*.delivered_amount' => ['required_with:delivered_cash_boxes', 'numeric', 'min:0', 'max:99999999999'],
+            'delivered_cash_boxes.*.delivered_amount' => ['required_with:delivered_cash_boxes', 'numeric', 'min:0', 'max:99999999.99'],
             'remaining_stock_action' => ['nullable', 'string', 'in:none,return_to_warehouse,carry_over'],
             'open_next_cycle_immediately' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:500'],

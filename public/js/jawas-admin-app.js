@@ -1143,12 +1143,20 @@ document.addEventListener('alpine:init', function () {
             },
 
             formatCurrencyBreakdownHtml: function (mapObj, emptyText, allowNegative) {
+                var escapeHtml = function (str) {
+                    return String(str === null || str === undefined ? '' : str)
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;')
+                        .replace(/'/g, '&#39;');
+                };
                 var entries = this.currencyBreakdownEntries(mapObj, allowNegative);
                 if (entries.length === 0) {
-                    return emptyText !== undefined ? emptyText : '0';
+                    return escapeHtml(emptyText !== undefined ? emptyText : '0');
                 }
                 return entries.map(function (e) {
-                    return '<div class="leading-snug">' + e.text + '</div>';
+                    return '<div class="leading-snug">' + escapeHtml(e.text) + '</div>';
                 }).join('');
             },
 
@@ -1259,13 +1267,21 @@ document.addEventListener('alpine:init', function () {
             },
 
             formatVarianceBreakdownHtml: function (mapOrBoxes) {
+                var escapeHtml = function (str) {
+                    return String(str === null || str === undefined ? '' : str)
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;')
+                        .replace(/'/g, '&#39;');
+                };
                 var entries = this.varianceBreakdownEntries(mapOrBoxes);
                 if (entries.length === 0) {
                     return 'مطابق 0';
                 }
                 return entries.map(function (e) {
                     var cls = e.variance < -0.009 ? 'text-[#E11D48]' : (e.variance > 0.009 ? 'text-[#2563EB]' : 'text-[#059669]');
-                    return '<div class="leading-snug ' + cls + '">' + e.text + '</div>';
+                    return '<div class="leading-snug ' + cls + '">' + escapeHtml(e.text) + '</div>';
                 }).join('');
             },
 

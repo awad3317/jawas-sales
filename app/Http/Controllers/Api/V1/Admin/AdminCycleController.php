@@ -88,12 +88,15 @@ class AdminCycleController extends Controller
     {
         $path = $custody->paper_photo_path;
         if (! is_string($path) || trim($path) === '' || ! Storage::disk('local')->exists($path)) {
-            return ApiResponseClass::sendError('صورة الفاتورة الورقية غير متوفرة في التخزين.', 404);
+            return ApiResponseClass::sendError('صورة الفاتورة الورقية غير متوفرة في التخزين.', [], 404);
         }
 
         return response()->file(
             Storage::disk('local')->path($path),
-            ['Cache-Control' => 'private, max-age=3600']
+            [
+                'Cache-Control' => 'private, max-age=3600',
+                'X-Content-Type-Options' => 'nosniff',
+            ]
         );
     }
 }

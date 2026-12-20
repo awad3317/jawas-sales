@@ -9,10 +9,12 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -98,6 +100,38 @@ return Application::configure(basePath: dirname(__DIR__))
                     'المورد المطلوب غير موجود.',
                     [],
                     404
+                );
+            }
+
+            return null;
+        });
+
+        $exceptions->render(function (ThrottleRequestsException $e, Request $request) {
+            if ($request->is('api/*')) {
+                return ApiResponseClass::sendError(
+                    'عدد المحاولات تجاوز الحد المسموح به. يرجى الانتظار قليلاً والمحاولة مجدداً.',
+                    [],
+                    429
+                );
+            }
+
+            return null;
+        });
+
+        $exceptions->render(function (Throwable $e, Request $request) {
+            if (
+                $request->is('api/*')
+                && ! config('app.debug')
+                && ! $e instanceof HttpExceptionInterface
+                && ! $e instanceof ValidationException
+                && ! $e instanceof DomainValidationException
+                && ! $e instanceof AuthenticationException
+                && ! $e instanceof AuthorizationException
+            ) {
+                return ApiResponseClass::sendError(
+                    'حدث خطأ غير متوقع، يرجى المحاولة لاحقاً.',
+                    [],
+                    500
                 );
             }
 

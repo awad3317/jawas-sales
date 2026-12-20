@@ -64,7 +64,7 @@ class StoreAdminCustomerRequest extends FormRequest
             'phone' => ['nullable', 'string', 'regex:/^967\d{9}$/'],
             'region_id' => ['required', 'integer', 'exists:regions,id'],
             'address' => ['nullable', 'string', 'max:255'],
-            'opening_balance' => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
+            'opening_balance' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
             'opening_balance_currency' => ['nullable', 'string', 'size:3', 'exists:currencies,code'],
             'currency_code' => ['nullable', 'string', 'size:3', 'exists:currencies,code'],
             'is_active' => ['nullable', 'boolean'],

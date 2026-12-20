@@ -59,6 +59,8 @@ class PaymentService
 
             if ($openCycleId !== null) {
                 $query->where('settlement_cycle_id', $openCycleId);
+            } else {
+                return new Collection;
             }
         }
 
@@ -119,8 +121,8 @@ class PaymentService
 
         // 2. Pre-Flight Amount & Currency Validation
         $paidAmountActual = round((float) ($data['paid_amount'] ?? $data['amount'] ?? 0), 2);
-        if ($paidAmountActual <= 0) {
-            throw DomainValidationException::withMessage('amount', 'يجب أن يكون مبلغ سند القبض أكبر من صفر.');
+        if (! is_finite($paidAmountActual) || $paidAmountActual <= 0 || $paidAmountActual > 99999999.99) {
+            throw DomainValidationException::withMessage('amount', 'يجب أن يكون مبلغ سند القبض صالحاً وأكبر من صفر وضمن الحد المسموح به.');
         }
 
         $paidCurrencyCode = strtoupper(trim((string) ($data['paid_currency_code'] ?? $data['currency_code'] ?? 'YER')));

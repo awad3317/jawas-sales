@@ -64,8 +64,8 @@ class StoreOfficePaymentRequest extends FormRequest
         return [
             'customer_account_id' => ['nullable', 'integer', 'exists:customer_accounts,id'],
             'account_currency_code' => ['nullable', 'string', 'size:3', 'exists:currencies,code'],
-            'amount' => ['required', 'numeric', 'gt:0', 'max:99999999999'],
-            'paid_amount' => ['nullable', 'numeric', 'gt:0', 'max:99999999999'],
+            'amount' => ['required', 'numeric', 'gt:0', 'max:99999999.99'],
+            'paid_amount' => ['nullable', 'numeric', 'gt:0', 'max:99999999.99'],
             'currency_code' => ['required', 'string', 'size:3', 'exists:currencies,code'],
             'paid_currency_code' => ['nullable', 'string', 'size:3', 'exists:currencies,code'],
             'invoice_id' => ['nullable', 'integer', 'exists:invoices,id'],

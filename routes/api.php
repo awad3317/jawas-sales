@@ -22,7 +22,7 @@ use App\Http\Controllers\Api\V1\Distributor\SyncController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1/distributor')->name('api.v1.distributor.')->group(function (): void {
-    Route::post('/auth/login', [AuthController::class, 'login'])->name('auth.login');
+    Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('auth.login');
 
     Route::middleware(['auth:sanctum', 'distributor'])->group(function (): void {
         Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
@@ -52,12 +52,12 @@ Route::prefix('v1/distributor')->name('api.v1.distributor.')->group(function ():
         Route::post('/returns', [SalesReturnController::class, 'store'])->name('returns.store');
         Route::get('/returns/{salesReturn}', [SalesReturnController::class, 'show'])->name('returns.show');
 
-        Route::post('/sync', [SyncController::class, 'store'])->name('sync.store');
+        Route::post('/sync', [SyncController::class, 'store'])->middleware('throttle:sync')->name('sync.store');
     });
 });
 
 Route::prefix('v1/admin')->name('api.v1.admin.')->group(function (): void {
-    Route::post('/auth/login', [AdminAuthController::class, 'login'])->name('auth.login');
+    Route::post('/auth/login', [AdminAuthController::class, 'login'])->middleware('throttle:login')->name('auth.login');
 
     Route::middleware(['auth:sanctum', 'admin'])->group(function (): void {
         Route::get('/auth/me', [AdminAuthController::class, 'me'])->name('auth.me');
@@ -110,6 +110,6 @@ Route::prefix('v1/admin')->name('api.v1.admin.')->group(function (): void {
 
         Route::get('/audit-logs', [AdminAuditLogController::class, 'index'])->name('audit-logs.index');
 
-        Route::post('/sync', [AdminSyncController::class, 'store'])->name('sync.store');
+        Route::post('/sync', [AdminSyncController::class, 'store'])->middleware('throttle:sync')->name('sync.store');
     });
 });

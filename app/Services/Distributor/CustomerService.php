@@ -7,7 +7,6 @@ use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\Region;
 use App\Models\User;
-use App\Services\StatementService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -129,9 +128,6 @@ class CustomerService
                 ? trim((string) $data['address'])
                 : null;
 
-            $initialBalanceRaw = $data['opening_balance'] ?? $data['current_balance'] ?? 0;
-            $initialBalance = round((float) $initialBalanceRaw, 2);
-
             $customer = Customer::query()->create([
                 'client_uuid' => $data['client_uuid'],
                 'name' => trim($data['name']),
@@ -140,16 +136,12 @@ class CustomerService
                 'address' => $cleanAddress,
                 'created_by' => $distributor->id,
                 'credit_limit' => '0.00',
-                'current_balance' => number_format($initialBalance, 2, '.', ''),
-                'last_transaction_at' => abs($initialBalance) > 0.009 ? $deviceCreatedAt : null,
+                'current_balance' => '0.00',
+                'last_transaction_at' => null,
                 'is_active' => true,
                 'device_created_at' => $deviceCreatedAt,
                 'synced_at' => $now,
             ]);
-
-            if (abs($initialBalance) > 0.009) {
-                StatementService::reconcileCustomerOpeningBalance($customer, $distributor->id);
-            }
 
             return [
                 'customer' => ($customer->fresh(['region:id,name', 'accounts' => fn ($q) => $q->orderBy('id')]) ?? $customer),

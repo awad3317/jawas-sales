@@ -60,6 +60,8 @@ class InvoiceService
 
             if ($openCycleId !== null) {
                 $query->where('settlement_cycle_id', $openCycleId);
+            } else {
+                return new Collection;
             }
         }
 
@@ -168,6 +170,13 @@ class InvoiceService
                 );
             }
 
+            if ($cartonsQty > 1000000 || $smallUnitsQty > 1000000) {
+                throw DomainValidationException::withMessage(
+                    "items.{$index}",
+                    'الكمية المباعة تتجاوز الحد الأقصى المسموح به.'
+                );
+            }
+
             $normalizedItems[] = [
                 'original_index' => $index,
                 'product_id' => $productId,
@@ -181,8 +190,8 @@ class InvoiceService
             ? round((float) $data['paid_amount'], 2)
             : 0.0;
 
-        if ($flatPaidAmount < 0.0) {
-            throw DomainValidationException::withMessage('paid_amount', 'المبلغ المدفوع لا يمكن أن يكون سالباً.');
+        if (! is_finite($flatPaidAmount) || $flatPaidAmount < 0.0 || $flatPaidAmount > 99999999.99) {
+            throw DomainValidationException::withMessage('paid_amount', 'المبلغ المدفوع غير صالح أو يتجاوز الحد المسموح به.');
         }
 
         $flatCurrencyCode = isset($data['currency_code']) && trim((string) $data['currency_code']) !== ''
@@ -217,8 +226,8 @@ class InvoiceService
                 : (isset($entryArr['amount']) && $entryArr['amount'] !== '' && $entryArr['amount'] !== null
                     ? round((float) $entryArr['amount'], 2)
                     : 0.0);
-            if ($paidAmt < 0.0) {
-                throw DomainValidationException::withMessage("payments_by_currency.{$upperMapCode}.paid_amount", 'المبلغ المدفوع لا يمكن أن يكون سالباً.');
+            if (! is_finite($paidAmt) || $paidAmt < 0.0 || $paidAmt > 99999999.99) {
+                throw DomainValidationException::withMessage("payments_by_currency.{$upperMapCode}.paid_amount", 'المبلغ المدفوع غير صالح أو يتجاوز الحد المسموح به.');
             }
 
             $paidCurr = strtoupper(trim((string) ($entryArr['paid_currency_code'] ?? $entryArr['currency_code'] ?? $upperMapCode)));

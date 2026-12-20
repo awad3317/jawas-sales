@@ -127,16 +127,28 @@ class CustodyService
             $cartonsQty = (int) ($item['cartons_qty'] ?? 0);
             $smallUnitsQty = (int) ($item['small_units_qty'] ?? 0);
 
-            if ($cartonsQty < 0 || $smallUnitsQty < 0 || ($cartonsQty + $smallUnitsQty) < 1) {
+            if ($cartonsQty < 0 || $smallUnitsQty < 0 || ($cartonsQty + $smallUnitsQty) < 1 || $cartonsQty > 1000000 || $smallUnitsQty > 1000000) {
                 return [
                     'success' => false,
                     'status' => 422,
                     'message' => 'بيانات الإدخال غير صالحة.',
                     'validation_errors' => [
-                        "items.{$index}" => ['يجب إدخال كمية أكبر من صفر (كرتون أو وحدة صغرى) لهذا الصنف.'],
+                        "items.{$index}" => ['يجب إدخال كمية صالحة أكبر من صفر وضمن الحد المسموح به لهذا الصنف.'],
                     ],
                 ];
             }
+        }
+
+        $rawPaperTotal = round((float) ($data['paper_invoice_total'] ?? 0), 2);
+        if (! is_finite($rawPaperTotal) || $rawPaperTotal < 0.0 || $rawPaperTotal > 99999999.99) {
+            return [
+                'success' => false,
+                'status' => 422,
+                'message' => 'إجمالي الفاتورة الورقية غير صالح أو يتجاوز الحد المسموح به.',
+                'validation_errors' => [
+                    'paper_invoice_total' => ['إجمالي الفاتورة الورقية غير صالح أو يتجاوز الحد المسموح به.'],
+                ],
+            ];
         }
 
         // 4. Open Settlement Cycle Guard

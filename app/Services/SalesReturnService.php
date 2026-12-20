@@ -60,6 +60,8 @@ class SalesReturnService
 
             if ($openCycleId !== null) {
                 $query->where('cycle_id', $openCycleId);
+            } else {
+                return new Collection;
             }
         }
 
@@ -126,7 +128,8 @@ class SalesReturnService
 
         $search = trim((string) ($filters['q'] ?? ''));
         if ($search !== '') {
-            $like = '%'.$search.'%';
+            $escapedSearch = addcslashes($search, '%_\\');
+            $like = '%'.$escapedSearch.'%';
             $numericCandidate = str_replace([',', ' '], '', $search);
             $isNumericSearch = is_numeric($numericCandidate);
             $numericValue = $isNumericSearch ? round((float) $numericCandidate, 2) : null;
@@ -342,6 +345,13 @@ class SalesReturnService
                 throw DomainValidationException::withMessage(
                     "items.{$idx}",
                     'يجب أن تكون الكمية المرتجعة (كراتين أو وحدات صغرى) أكبر من صفر.'
+                );
+            }
+
+            if ($cartonsQty > 1000000 || $smallUnitsQty > 1000000) {
+                throw DomainValidationException::withMessage(
+                    "items.{$idx}",
+                    'الكمية المرتجعة تتجاوز الحد الأقصى المسموح به.'
                 );
             }
 

@@ -192,8 +192,8 @@ class AdminCustomerService
             }
 
             $openingBalance = isset($data['opening_balance']) ? round((float) $data['opening_balance'], 2) : 0.0;
-            if ($openingBalance < 0.0) {
-                throw DomainValidationException::withMessage('opening_balance', 'الرصيد الافتتاحي لا يمكن أن يكون سالباً.');
+            if (! is_finite($openingBalance) || $openingBalance < 0.0 || $openingBalance > 99999999.99) {
+                throw DomainValidationException::withMessage('opening_balance', 'الرصيد الافتتاحي غير صالح أو يتجاوز الحد المسموح به.');
             }
 
             $openingCurrencyCode = strtoupper(trim((string) ($data['opening_balance_currency'] ?? $data['currency_code'] ?? 'YER')));
@@ -928,8 +928,8 @@ class AdminCustomerService
             }
 
             $paidAmountActual = round((float) ($data['paid_amount'] ?? $data['amount'] ?? 0), 2);
-            if ($paidAmountActual <= 0.0) {
-                throw DomainValidationException::withMessage('amount', 'مبلغ السداد يجب أن يكون أكبر من صفر.');
+            if (! is_finite($paidAmountActual) || $paidAmountActual <= 0.0 || $paidAmountActual > 99999999.99) {
+                throw DomainValidationException::withMessage('amount', 'مبلغ السداد غير صالح أو يتجاوز الحد المسموح به.');
             }
 
             $targetInvoice = null;

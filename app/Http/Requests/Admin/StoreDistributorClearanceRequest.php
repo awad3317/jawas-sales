@@ -46,12 +46,12 @@ class StoreDistributorClearanceRequest extends FormRequest
         return [
             'clearance_id' => ['nullable', 'integer', 'min:1'],
             'product_id' => ['required', 'integer', 'exists:products,id'],
-            'clearance_price' => ['nullable', 'numeric', 'gt:0'],
-            'clearance_unit_price' => ['nullable', 'numeric', 'gt:0'],
-            'max_cartons' => ['nullable', 'integer', 'min:0'],
-            'max_units' => ['nullable', 'integer', 'min:0'],
-            'max_small_units' => ['nullable', 'integer', 'min:0'],
-            'max_base_units' => ['nullable', 'integer', 'min:1'],
+            'clearance_price' => ['nullable', 'numeric', 'gt:0', 'max:99999999.99'],
+            'clearance_unit_price' => ['nullable', 'numeric', 'gt:0', 'max:99999999.99'],
+            'max_cartons' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'max_units' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'max_small_units' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'max_base_units' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'reason' => ['nullable', 'string', 'max:255'],
         ];
     }

@@ -90,7 +90,7 @@ class StoreCustodyRequest extends FormRequest
                 Rule::exists('currencies', 'code')->where('is_active', true),
             ],
             'paper_invoice_number' => ['required', 'string', 'max:50', $uniquePaperInvoiceRule],
-            'paper_invoice_total' => ['required', 'numeric', 'min:0'],
+            'paper_invoice_total' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
             'device_created_at' => ['required', 'date'],
             'paper_photo' => [
                 'required_without:paper_photo_base64',
@@ -111,8 +111,8 @@ class StoreCustodyRequest extends FormRequest
                 'distinct',
                 Rule::exists('products', 'id')->where('is_active', true),
             ],
-            'items.*.cartons_qty' => ['nullable', 'integer', 'min:0'],
-            'items.*.small_units_qty' => ['nullable', 'integer', 'min:0'],
+            'items.*.cartons_qty' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'items.*.small_units_qty' => ['nullable', 'integer', 'min:0', 'max:1000000'],
         ];
     }
 

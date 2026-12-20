@@ -31,7 +31,7 @@ class OpenCustomerAccountRequest extends FormRequest
     {
         return [
             'currency_code' => ['required', 'string', 'size:3', 'exists:currencies,code'],
-            'opening_balance' => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
+            'opening_balance' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
         ];
     }
 

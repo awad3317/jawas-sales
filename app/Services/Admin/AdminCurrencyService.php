@@ -42,8 +42,8 @@ class AdminCurrencyService
                 ->firstOrFail();
 
             $newRate = round((float) $data['exchange_rate'], 4);
-            if ($newRate <= 0.0) {
-                throw DomainValidationException::withMessage('exchange_rate', 'سعر الصرف يجب أن يكون أكبر من صفر.');
+            if (! is_finite($newRate) || $newRate <= 0.0 || $newRate > 99999999.0) {
+                throw DomainValidationException::withMessage('exchange_rate', 'سعر الصرف غير صالح أو يتجاوز الحد المسموح به.');
             }
 
             $isBase = (bool) $locked->is_base || strtoupper((string) $locked->code) === 'YER';

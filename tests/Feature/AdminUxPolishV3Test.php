@@ -221,10 +221,10 @@ class AdminUxPolishV3Test extends TestCase
 
         $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=23', false)
-            ->assertSee('js/jawas-admin-app.js?v=23', false);
+            ->assertSee('assets/css/admin-overrides.css?v=24', false)
+            ->assertSee('js/jawas-admin-app.js?v=24', false);
         $this->assertStringContainsString(
-            'jawas-admin-pwa-v23',
+            'jawas-admin-pwa-v24',
             (string) $this->get('/admin/sw.js')->assertOk()->getContent()
         );
 

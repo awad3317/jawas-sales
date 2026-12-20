@@ -257,14 +257,14 @@
                 </div>
             </div>
             <div class="flex flex-wrap items-center justify-end gap-1.5 tabular-nums shrink-0">
-                <template x-for="entry in dashboardKpiEntries(kpis.expected_cash_by_currency)" :key="'exp-' + entry.currency_code">
+                <template x-for="entry in dashboardKpiEntries(kpis.expected_cash_by_currency, true)" :key="'exp-' + entry.currency_code">
                     <span
                         class="px-2.5 py-1 rounded-lg text-xs font-extrabold"
-                        :class="currencyBadgeClasses(entry.currency_code)"
+                        :class="entry.amount < 0 ? 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/30' : currencyBadgeClasses(entry.currency_code)"
                         x-text="entry.text"
                     ></span>
                 </template>
-                <span x-show="dashboardKpiEntries(kpis.expected_cash_by_currency).length === 0" class="text-sm font-extrabold text-[#64748B] dark:text-[#94A3B8]">0</span>
+                <span x-show="dashboardKpiEntries(kpis.expected_cash_by_currency, true).length === 0" class="text-sm font-extrabold text-[#64748B] dark:text-[#94A3B8]">0</span>
             </div>
         </div>
 
@@ -289,6 +289,73 @@
                     ></span>
                 </template>
                 <span x-show="dashboardKpiEntries(kpis.remaining_stock_value_by_currency).length === 0" class="text-sm font-extrabold text-[#64748B] dark:text-[#94A3B8]">0</span>
+            </div>
+        </div>
+    </div>
+
+    {{-- Row 1.75: Sales Returns & Net Sales Strip (Hybrid Multi-Currency Aware) --}}
+    <div x-show="hasSnapshot || !loadingBootstrap" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] px-4 py-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 flex items-center justify-center shrink-0">
+                    <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="text-xs font-extrabold text-[#1C2434] dark:text-white">مرتجعات المبيعات</span>
+                        <span
+                            class="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[10.5px] font-extrabold tabular-nums"
+                            x-text="dashboardReturnsSummary.returns_count + ' عملية'"
+                        ></span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1 text-[10.5px] font-bold text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+                        <span x-show="dashboardKpiEntries(dashboardReturnsSummary.credit_returns_by_currency).length > 0">
+                            خصم مديونية: <strong class="text-[#3C50E0] dark:text-indigo-300" x-text="dashboardKpiEntries(dashboardReturnsSummary.credit_returns_by_currency).map(function(e){ return e.text; }).join(' + ')"></strong>
+                        </span>
+                        <span x-show="dashboardKpiEntries(dashboardReturnsSummary.cash_returns_by_currency).length > 0">
+                            رد كاش: <strong class="text-[#E11D48] dark:text-rose-400" x-text="dashboardKpiEntries(dashboardReturnsSummary.cash_returns_by_currency).map(function(e){ return e.text; }).join(' + ')"></strong>
+                        </span>
+                        <span x-show="dashboardKpiEntries(dashboardReturnsSummary.credit_returns_by_currency).length === 0 && dashboardKpiEntries(dashboardReturnsSummary.cash_returns_by_currency).length === 0">
+                            لا توجد مرتجعات مسجلة بهذه العملة
+                        </span>
+                    </div>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-end gap-1.5 tabular-nums shrink-0">
+                <template x-for="entry in dashboardKpiEntries(dashboardReturnsSummary.total_returns_by_currency)" :key="'ret-' + entry.currency_code">
+                    <span
+                        class="px-2.5 py-1 rounded-lg text-xs font-extrabold"
+                        :class="currencyBadgeClasses(entry.currency_code)"
+                        x-text="entry.text"
+                    ></span>
+                </template>
+                <span x-show="dashboardKpiEntries(dashboardReturnsSummary.total_returns_by_currency).length === 0" class="text-sm font-extrabold text-[#64748B] dark:text-[#94A3B8]">0</span>
+            </div>
+        </div>
+
+        <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] px-4 py-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981] flex items-center justify-center shrink-0">
+                    <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-[#1C2434] dark:text-white">صافي المبيعات (بعد المرتجعات)</div>
+                    <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8]">إجمالي المبيعات مطروحاً منه المرتجعات لكل عملة</div>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-end gap-1.5 tabular-nums shrink-0">
+                <template x-for="entry in dashboardKpiEntries(dashboardReturnsSummary.net_sales_by_currency, true)" :key="'ns-' + entry.currency_code">
+                    <span
+                        class="px-2.5 py-1 rounded-lg text-xs font-extrabold"
+                        :class="entry.amount < 0 ? 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/30' : currencyBadgeClasses(entry.currency_code)"
+                        x-text="entry.text"
+                    ></span>
+                </template>
+                <span x-show="dashboardKpiEntries(dashboardReturnsSummary.net_sales_by_currency, true).length === 0" class="text-sm font-extrabold text-[#64748B] dark:text-[#94A3B8]">0</span>
             </div>
         </div>
     </div>

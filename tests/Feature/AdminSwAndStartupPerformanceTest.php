@@ -30,7 +30,7 @@ class AdminSwAndStartupPerformanceTest extends TestCase
         $this->assertSame('/admin/', $swRes->headers->get('Service-Worker-Allowed'));
 
         $adminSwBody = (string) $swRes->getContent();
-        $this->assertStringContainsString('jawas-admin-pwa-v23', $adminSwBody);
+        $this->assertStringContainsString('jawas-admin-pwa-v24', $adminSwBody);
         $this->assertStringContainsString('/js/jawas-admin-app.js', $adminSwBody);
         $this->assertStringContainsString('handleStaleWhileRevalidate', $adminSwBody);
         $this->assertStringContainsString("url.pathname.startsWith('/api/')", $adminSwBody);
@@ -55,8 +55,8 @@ class AdminSwAndStartupPerformanceTest extends TestCase
         $this->assertStringContainsString('getSnapshot()', $adminAppJs);
 
         $html = (string) $this->get('/admin')->assertOk()->getContent();
-        $this->assertStringContainsString('js/jawas-admin-app.js?v=23', $html);
-        $this->assertStringContainsString('assets/css/admin-overrides.css?v=23', $html);
+        $this->assertStringContainsString('js/jawas-admin-app.js?v=24', $html);
+        $this->assertStringContainsString('assets/css/admin-overrides.css?v=24', $html);
         $this->assertStringNotContainsString("document.addEventListener('alpine:init'", $html);
 
         // Inactive heavy tabs are wrapped in <template x-if="...">

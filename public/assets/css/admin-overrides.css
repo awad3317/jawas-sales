@@ -269,6 +269,12 @@ html.dark .jawas-ledger-opening,
     border-right-color: #64748B !important;
 }
 
+.jawas-ledger-return,
+html.dark .jawas-ledger-return,
+.dark .jawas-ledger-return {
+    border-right-color: #D97706 !important;
+}
+
 /* Official Admin A4 Print Stylesheet (Invoices, Receipts, Customer Statements, Cycle Settlements) */
 @media print {
     @page {

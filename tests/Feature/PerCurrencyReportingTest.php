@@ -364,8 +364,8 @@ class PerCurrencyReportingTest extends TestCase
             ->assertSee('currencyBadgeClasses', false)
             ->assertSee('currencyDebtTitle', false)
             ->assertSee('لا توجد مديونيات قائمة بهذه العملة', false)
-            ->assertSee('assets/css/admin-overrides.css?v=23', false)
-            ->assertSee('js/jawas-admin-app.js?v=23', false)
+            ->assertSee('assets/css/admin-overrides.css?v=24', false)
+            ->assertSee('js/jawas-admin-app.js?v=24', false)
             ->assertDontSee('PWA', false);
 
         $adminAppJs = (string) file_get_contents(public_path('js/jawas-admin-app.js'));

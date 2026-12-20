@@ -624,8 +624,8 @@ class AdminPolishAndCarryoverTest extends TestCase
     {
         $shellRes = $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=23', false)
-            ->assertSee('js/jawas-admin-app.js?v=23', false)
+            ->assertSee('assets/css/admin-overrides.css?v=24', false)
+            ->assertSee('js/jawas-admin-app.js?v=24', false)
             ->assertSee('jawas-admin-print-root', false)
             ->assertSee('jawas-admin-app', false)
             ->assertSee("activeTab === 'distributor-profile'", false)
@@ -658,7 +658,7 @@ class AdminPolishAndCarryoverTest extends TestCase
         $this->assertStringContainsString('fetchDistributorProfile', $apiJs);
 
         $swRes = $this->get('/admin/sw.js')->assertOk();
-        $this->assertStringContainsString('jawas-admin-pwa-v23', (string) $swRes->getContent());
+        $this->assertStringContainsString('jawas-admin-pwa-v24', (string) $swRes->getContent());
 
         $overridesCss = (string) file_get_contents(public_path('assets/css/admin-overrides.css'));
         $this->assertStringContainsString('#jawas-admin-print-root', $overridesCss);
@@ -1149,8 +1149,8 @@ class AdminPolishAndCarryoverTest extends TestCase
         // 3. Admin login screen & shell contain clean 9-digit phone input and ZERO PWA / IndexedDB / footer clutter
         $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=23', false)
-            ->assertSee('js/jawas-admin-app.js?v=23', false)
+            ->assertSee('assets/css/admin-overrides.css?v=24', false)
+            ->assertSee('js/jawas-admin-app.js?v=24', false)
             ->assertSee('رقم الهاتف', false)
             ->assertSee('+967', false)
             ->assertSee('77XXXXXXX', false)

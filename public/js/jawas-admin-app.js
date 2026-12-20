@@ -324,6 +324,28 @@ document.addEventListener('alpine:init', function () {
                     : (Array.isArray(this.selectedCycleDetail.recent_payments) ? this.selectedCycleDetail.recent_payments : []);
             },
 
+            get cycleDetailReturns() {
+                if (!this.selectedCycleDetail) {
+                    return [];
+                }
+                return Array.isArray(this.selectedCycleDetail.sales_returns)
+                    ? this.selectedCycleDetail.sales_returns
+                    : [];
+            },
+
+            get cycleDetailReturnsSummary() {
+                var detail = this.selectedCycleDetail || {};
+                var rs = detail.returns_summary && typeof detail.returns_summary === 'object' ? detail.returns_summary : {};
+                var fs = detail.financial_summary && typeof detail.financial_summary === 'object' ? detail.financial_summary : {};
+                var cyc = detail.cycle && typeof detail.cycle === 'object' ? detail.cycle : {};
+                return {
+                    returns_count: Number(rs.returns_count !== undefined ? rs.returns_count : (detail.returns_count !== undefined ? detail.returns_count : (fs.returns_count || cyc.returns_count || this.cycleDetailReturns.length))) || 0,
+                    credit_returns_by_currency: rs.credit_returns_by_currency || detail.credit_returns_by_currency || fs.credit_returns_by_currency || cyc.credit_returns_by_currency || {},
+                    cash_returns_by_currency: rs.cash_returns_by_currency || detail.cash_returns_by_currency || fs.cash_returns_by_currency || cyc.cash_returns_by_currency || {},
+                    total_returns_by_currency: rs.total_returns_by_currency || detail.total_returns_by_currency || fs.total_returns_by_currency || cyc.total_returns_by_currency || {}
+                };
+            },
+
             get statementLedgerEntries() {
                 if (!this.statementData) {
                     return [];
@@ -345,6 +367,32 @@ document.addEventListener('alpine:init', function () {
                     return [];
                 }
                 return Array.isArray(this.statementData.payments) ? this.statementData.payments : [];
+            },
+
+            get statementCustomerReturns() {
+                if (!this.statementData) {
+                    return [];
+                }
+                return Array.isArray(this.statementData.sales_returns) ? this.statementData.sales_returns : [];
+            },
+
+            get distributorProfileReturns() {
+                if (!this.distributorProfileData) {
+                    return [];
+                }
+                return Array.isArray(this.distributorProfileData.recent_sales_returns) ? this.distributorProfileData.recent_sales_returns : [];
+            },
+
+            get dashboardReturnsSummary() {
+                var kpis = this.kpis || {};
+                var rs = kpis.returns_summary && typeof kpis.returns_summary === 'object' ? kpis.returns_summary : {};
+                return {
+                    returns_count: Number(rs.returns_count !== undefined ? rs.returns_count : 0) || 0,
+                    credit_returns_by_currency: kpis.credit_returns_by_currency || rs.credit_returns_by_currency || {},
+                    cash_returns_by_currency: kpis.cash_returns_by_currency || rs.cash_returns_by_currency || {},
+                    total_returns_by_currency: kpis.total_returns_by_currency || rs.total_returns_by_currency || {},
+                    net_sales_by_currency: kpis.net_sales_by_currency || kpis.sales_by_currency || {}
+                };
             },
 
             get activePageTitle() {
@@ -1042,12 +1090,13 @@ document.addEventListener('alpine:init', function () {
                 });
             },
 
-            currencyBreakdownEntries: function (mapObj) {
+            currencyBreakdownEntries: function (mapObj, allowNegative) {
                 var self = this;
                 if (!mapObj) {
                     return [];
                 }
                 var totals = {};
+                var keepNeg = Boolean(allowNegative);
                 if (Array.isArray(mapObj)) {
                     mapObj.forEach(function (item) {
                         if (!item || !item.currency_code) {
@@ -1056,7 +1105,7 @@ document.addEventListener('alpine:init', function () {
                         var code = String(item.currency_code).trim().toUpperCase();
                         var rawVal = item.amount !== undefined ? item.amount : (item.total_original !== undefined ? item.total_original : item.expected_amount);
                         var val = Math.round((Number(rawVal) || 0) * 100) / 100;
-                        if (val > 0.009) {
+                        if (keepNeg ? Math.abs(val) > 0.009 : val > 0.009) {
                             totals[code] = Math.round(((totals[code] || 0) + val) * 100) / 100;
                         }
                     });
@@ -1067,7 +1116,7 @@ document.addEventListener('alpine:init', function () {
                             return;
                         }
                         var val = Math.round((Number(mapObj[k]) || 0) * 100) / 100;
-                        if (val > 0.009) {
+                        if (keepNeg ? Math.abs(val) > 0.009 : val > 0.009) {
                             totals[code] = val;
                         }
                     });
@@ -1080,27 +1129,63 @@ document.addEventListener('alpine:init', function () {
                         currency_code: code,
                         symbol: sym,
                         amount: amt,
-                        text: self.formatMoney(amt) + ' ' + sym
+                        text: (amt < 0 ? '-' : '') + self.formatMoney(Math.abs(amt)) + ' ' + sym
                     };
                 });
             },
 
-            formatCurrencyBreakdown: function (mapObj, emptyText) {
-                var entries = this.currencyBreakdownEntries(mapObj);
+            formatCurrencyBreakdown: function (mapObj, emptyText, allowNegative) {
+                var entries = this.currencyBreakdownEntries(mapObj, allowNegative);
                 if (entries.length === 0) {
                     return emptyText !== undefined ? emptyText : '0';
                 }
                 return entries.map(function (e) { return e.text; }).join(' + ');
             },
 
-            formatCurrencyBreakdownHtml: function (mapObj, emptyText) {
-                var entries = this.currencyBreakdownEntries(mapObj);
+            formatCurrencyBreakdownHtml: function (mapObj, emptyText, allowNegative) {
+                var entries = this.currencyBreakdownEntries(mapObj, allowNegative);
                 if (entries.length === 0) {
                     return emptyText !== undefined ? emptyText : '0';
                 }
                 return entries.map(function (e) {
                     return '<div class="leading-snug">' + e.text + '</div>';
                 }).join('');
+            },
+
+            hasAnyCurrencyEntries: function (mapObj, allowNegative) {
+                return this.currencyBreakdownEntries(mapObj, allowNegative).length > 0;
+            },
+
+            formatReturnSettlementLabel: function (settlementType) {
+                return String(settlementType || '').toLowerCase() === 'cash' ? 'رد كاش' : 'خصم مديونية';
+            },
+
+            formatReturnSettlementBadgeClass: function (settlementType) {
+                if (String(settlementType || '').toLowerCase() === 'cash') {
+                    return 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/30';
+                }
+                return 'bg-indigo-50 dark:bg-indigo-500/15 text-[#3C50E0] dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30';
+            },
+
+            formatReturnItemsSummary: function (ret) {
+                if (!ret || !Array.isArray(ret.items) || ret.items.length === 0) {
+                    return '—';
+                }
+                return ret.items.map(function (item) {
+                    var parts = [];
+                    var majorName = item.major_unit_name || 'كرتون';
+                    var smallName = item.small_unit_name || 'باكت';
+                    var cartons = Number(item.cartons_qty || 0);
+                    var smalls = Number(item.small_units_qty || 0);
+                    if (cartons > 0) {
+                        parts.push(cartons + ' ' + majorName);
+                    }
+                    if (smalls > 0 && Number(item.units_per_carton_snapshot || 1) !== 1) {
+                        parts.push(smalls + ' ' + smallName);
+                    }
+                    var label = item.product_name || ('صنف #' + (item.product_id || ''));
+                    return parts.length > 0 ? (label + ' (' + parts.join(' + ') + ')') : label;
+                }).join('، ');
             },
 
             nonZeroCashBoxes: function (boxes, isClosed) {
@@ -1295,6 +1380,11 @@ document.addEventListener('alpine:init', function () {
                 var kpis = this.kpis || {};
                 collectMap(kpis.today_sales_by_currency);
                 collectMap(kpis.today_collections_by_currency);
+                collectMap(kpis.sales_by_currency);
+                collectMap(kpis.total_returns_by_currency);
+                collectMap(kpis.credit_returns_by_currency);
+                collectMap(kpis.cash_returns_by_currency);
+                collectMap(kpis.net_sales_by_currency);
                 collectMap(kpis.market_debt_by_currency);
                 collectMap(kpis.expected_cash_by_currency);
                 collectMap(kpis.remaining_stock_value_by_currency);
@@ -1316,8 +1406,8 @@ document.addEventListener('alpine:init', function () {
                 return this.sortCurrencyCodes(Object.keys(seen));
             },
 
-            dashboardKpiEntries: function (mapObj) {
-                var entries = this.currencyBreakdownEntries(mapObj);
+            dashboardKpiEntries: function (mapObj, allowNegative) {
+                var entries = this.currencyBreakdownEntries(mapObj, allowNegative);
                 var filter = String(this.dashboardCurrencyFilter || 'ALL').trim().toUpperCase();
                 if (filter === 'ALL') {
                     return entries;
@@ -2345,7 +2435,7 @@ document.addEventListener('alpine:init', function () {
                 if (Object.keys(offlineExpByCurrency).length === 0 && Array.isArray(cycle.cash_boxes)) {
                     cycle.cash_boxes.forEach(function (b) {
                         var amt = Number(b.expected_amount || 0);
-                        if (amt > 0.009) {
+                        if (Math.abs(amt) > 0.009) {
                             offlineExpByCurrency[String(b.currency_code || 'SAR').toUpperCase()] = Math.round(amt * 100) / 100;
                         }
                     });
@@ -2359,6 +2449,17 @@ document.addEventListener('alpine:init', function () {
                     remaining_stock: fallbackStocks,
                     invoices: offlineInvoices,
                     payments: offlinePayments,
+                    sales_returns: [],
+                    returns_count: Number(cycle.returns_count || 0),
+                    credit_returns_by_currency: cycle.credit_returns_by_currency || {},
+                    cash_returns_by_currency: cycle.cash_returns_by_currency || {},
+                    total_returns_by_currency: cycle.total_returns_by_currency || {},
+                    returns_summary: (cycle.returns_summary && typeof cycle.returns_summary === 'object') ? cycle.returns_summary : {
+                        returns_count: Number(cycle.returns_count || 0),
+                        credit_returns_by_currency: cycle.credit_returns_by_currency || {},
+                        cash_returns_by_currency: cycle.cash_returns_by_currency || {},
+                        total_returns_by_currency: cycle.total_returns_by_currency || {}
+                    },
                     carried_over_from_cycle: null,
                     remaining_stock_action: cycle.remaining_stock_action || 'none',
                     remaining_stock_value_yer: Number(cycle.remaining_stock_value_yer || 0),
@@ -2392,6 +2493,10 @@ document.addEventListener('alpine:init', function () {
                         expected_cash_by_currency: offlineExpByCurrency,
                         actual_cash_by_currency: cycle.actual_cash_by_currency || {},
                         cash_variance_by_currency: cycle.cash_variance_by_currency || {},
+                        returns_count: Number(cycle.returns_count || 0),
+                        credit_returns_by_currency: cycle.credit_returns_by_currency || {},
+                        cash_returns_by_currency: cycle.cash_returns_by_currency || {},
+                        total_returns_by_currency: cycle.total_returns_by_currency || {},
                         cash_boxes: Array.isArray(cycle.cash_boxes) ? cycle.cash_boxes : [],
                         currency_breakdown: []
                     },
@@ -4195,12 +4300,20 @@ document.addEventListener('alpine:init', function () {
                         current_balance: activeBalance.toFixed(2),
                         entries_count: items.length,
                         invoices_count: custInvoices.length,
-                        payments_count: custPayments.length
+                        payments_count: custPayments.length,
+                        returns_count: 0,
+                        credit_returns_by_currency: {},
+                        cash_returns_by_currency: {},
+                        total_returns_by_currency: {}
                     },
                     ledger: items,
                     entries: items,
                     invoices: custInvoices,
-                    payments: custPayments
+                    payments: custPayments,
+                    sales_returns: [],
+                    credit_returns_by_currency: {},
+                    cash_returns_by_currency: {},
+                    total_returns_by_currency: {}
                 };
             },
 
@@ -4943,6 +5056,9 @@ document.addEventListener('alpine:init', function () {
                     expected_cash_by_currency: cycleExpByCurr,
                     sales_by_currency: cycleSalesByCurr,
                     collections_by_currency: activeCycle && activeCycle.collections_by_currency ? activeCycle.collections_by_currency : {},
+                    credit_returns_by_currency: activeCycle && activeCycle.credit_returns_by_currency ? activeCycle.credit_returns_by_currency : {},
+                    cash_returns_by_currency: activeCycle && activeCycle.cash_returns_by_currency ? activeCycle.cash_returns_by_currency : {},
+                    total_returns_by_currency: activeCycle && activeCycle.total_returns_by_currency ? activeCycle.total_returns_by_currency : {},
                     stats: {
                         current_cycle: {
                             total_custodies_yer: activeCycle ? Number(activeCycle.total_custodies_value_yer || 0) : 0,
@@ -4954,9 +5070,13 @@ document.addEventListener('alpine:init', function () {
                             expected_cash_yer: activeCycle ? Number(activeCycle.expected_cash_yer || 0) : 0,
                             invoices_count: activeCycle ? Number(activeCycle.invoices_count || 0) : 0,
                             payments_count: activeCycle ? Number(activeCycle.payments_count || 0) : 0,
+                            returns_count: activeCycle ? Number(activeCycle.returns_count || 0) : 0,
                             custodies_by_currency: activeCycle && activeCycle.custodies_by_currency ? activeCycle.custodies_by_currency : {},
                             sales_by_currency: cycleSalesByCurr,
                             collections_by_currency: activeCycle && activeCycle.collections_by_currency ? activeCycle.collections_by_currency : {},
+                            credit_returns_by_currency: activeCycle && activeCycle.credit_returns_by_currency ? activeCycle.credit_returns_by_currency : {},
+                            cash_returns_by_currency: activeCycle && activeCycle.cash_returns_by_currency ? activeCycle.cash_returns_by_currency : {},
+                            total_returns_by_currency: activeCycle && activeCycle.total_returns_by_currency ? activeCycle.total_returns_by_currency : {},
                             expected_cash_by_currency: cycleExpByCurr,
                             currency_breakdown: []
                         },
@@ -4974,6 +5094,7 @@ document.addEventListener('alpine:init', function () {
                     recent_custodies: [],
                     recent_invoices: recentInvoices,
                     recent_payments: recentPayments,
+                    recent_sales_returns: [],
                     cycles_history: cycles,
                     route_customers: routeCustomers
                 };

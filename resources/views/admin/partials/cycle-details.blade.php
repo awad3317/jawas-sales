@@ -117,6 +117,11 @@
             <div class="text-[10.5px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-1">
                 <span x-text="cycleDetailPayments.length">0</span> سند قبض
             </div>
+            <div
+                x-show="hasAnyCurrencyEntries(cycleDetailReturnsSummary.cash_returns_by_currency)"
+                class="text-[10.5px] font-extrabold text-[#E11D48] dark:text-rose-400 mt-0.5"
+                x-text="'- رد كاش: ' + formatCurrencyBreakdown(cycleDetailReturnsSummary.cash_returns_by_currency)"
+            ></div>
         </div>
 
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
@@ -129,7 +134,7 @@
 
         <div class="col-span-2 sm:col-span-1 rounded-xl bg-emerald-50/80 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-[11px] font-extrabold text-[#059669] dark:text-[#10B981]">الكاش المتوقع توريده</div>
-            <div class="text-base sm:text-lg font-extrabold text-[#059669] dark:text-[#10B981] mt-1.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((selectedCycleDetail && selectedCycleDetail.financial_summary && selectedCycleDetail.financial_summary.expected_cash_by_currency) || (selectedCycleDetail && selectedCycleDetail.cycle ? selectedCycleDetail.cycle.expected_cash_by_currency : null))"></div>
+            <div class="text-base sm:text-lg font-extrabold text-[#059669] dark:text-[#10B981] mt-1.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((selectedCycleDetail && selectedCycleDetail.financial_summary && selectedCycleDetail.financial_summary.expected_cash_by_currency) || (selectedCycleDetail && selectedCycleDetail.cycle ? selectedCycleDetail.cycle.expected_cash_by_currency : null), '0', true)"></div>
             <div x-show="selectedCycleDetail && selectedCycleDetail.cycle && selectedCycleDetail.cycle.status === 'closed'" class="text-[10.5px] font-bold text-[#1C2434] dark:text-slate-200 mt-1">
                 المُسلّم: <span x-text="formatCurrencyBreakdown((selectedCycleDetail && selectedCycleDetail.financial_summary && selectedCycleDetail.financial_summary.actual_cash_by_currency) || (selectedCycleDetail && selectedCycleDetail.cycle ? selectedCycleDetail.cycle.actual_cash_by_currency : null))"></span>
             </div>
@@ -166,6 +171,20 @@
                 class="px-4 h-9 rounded-lg text-xs font-extrabold whitespace-nowrap transition tabular-nums"
                 :class="cycleDetailsTab === 'custodies' ? 'bg-[#1C2434] text-white dark:bg-[#333A48]' : 'text-[#64748B] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1A222C]'"
             >العُهد المستلمة (<span x-text="selectedCycleDetail && selectedCycleDetail.custodies ? selectedCycleDetail.custodies.length : 0">0</span>)</button>
+
+            <button
+                type="button"
+                @click="cycleDetailsTab = 'returns'"
+                class="px-4 h-9 rounded-lg text-xs font-extrabold whitespace-nowrap transition tabular-nums inline-flex items-center gap-1.5"
+                :class="cycleDetailsTab === 'returns' ? 'bg-[#D97706] text-white' : 'text-[#64748B] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1A222C]'"
+            >
+                <span>المرتجعات</span>
+                <span
+                    class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold"
+                    :class="cycleDetailsTab === 'returns' ? 'bg-white/20 text-white' : (cycleDetailReturnsSummary.returns_count > 0 ? 'bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300' : 'bg-slate-100 dark:bg-[#313D4A] text-[#64748B] dark:text-[#94A3B8]')"
+                    x-text="cycleDetailReturnsSummary.returns_count"
+                >0</span>
+            </button>
         </div>
 
         {{-- Sub-Tab 1: Remaining Stock + Currency Breakdown + Settlement Form / Closed Summary --}}
@@ -258,6 +277,40 @@
                                     </div>
                                 </div>
                             </template>
+                        </div>
+                    </div>
+
+                    {{-- Returns Reconciliation Summary Card --}}
+                    <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
+                        <div class="px-4 py-3 bg-[#F7F9FC] dark:bg-[#313D4A] border-b border-[#E2E8F0] dark:border-[#2E3A47] flex items-center justify-between gap-2">
+                            <span class="text-xs font-extrabold text-[#1C2434] dark:text-white">ملخص المرتجعات وتسوية النقد</span>
+                            <button
+                                type="button"
+                                x-show="cycleDetailReturns.length > 0"
+                                @click="cycleDetailsTab = 'returns'"
+                                class="text-[11px] font-extrabold text-[#D97706] dark:text-amber-300 hover:underline tabular-nums"
+                                x-text="'عرض الكل (' + cycleDetailReturnsSummary.returns_count + ')'"
+                            ></button>
+                        </div>
+                        <div x-show="cycleDetailReturnsSummary.returns_count === 0" class="p-5 text-xs font-bold text-[#64748B] dark:text-[#94A3B8] text-center">
+                            لا توجد مرتجعات مبيعات مسجلة في هذه الدورة.
+                        </div>
+                        <div x-show="cycleDetailReturnsSummary.returns_count > 0" class="p-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs tabular-nums">
+                            <div class="rounded-lg bg-indigo-50/70 dark:bg-indigo-500/10 border border-indigo-200/70 dark:border-indigo-500/25 p-3">
+                                <div class="text-[10.5px] font-bold text-[#3C50E0] dark:text-indigo-300">خصم مديونية (آجل)</div>
+                                <div class="font-extrabold text-[#1C2434] dark:text-white mt-1 space-y-0.5" x-html="formatCurrencyBreakdownHtml(cycleDetailReturnsSummary.credit_returns_by_currency)"></div>
+                                <div class="text-[10px] text-[#64748B] dark:text-[#94A3B8] mt-1">لا يؤثر على الكاش المتوقع</div>
+                            </div>
+                            <div class="rounded-lg bg-rose-50/70 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/25 p-3">
+                                <div class="text-[10.5px] font-bold text-[#E11D48] dark:text-rose-300">رد كاش (مُخصوم من الصندوق)</div>
+                                <div class="font-extrabold text-[#E11D48] dark:text-rose-400 mt-1 space-y-0.5" x-html="formatCurrencyBreakdownHtml(cycleDetailReturnsSummary.cash_returns_by_currency)"></div>
+                                <div class="text-[10px] text-[#64748B] dark:text-[#94A3B8] mt-1">مخصوم تلقائياً من الكاش المتوقع</div>
+                            </div>
+                            <div class="rounded-lg bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/70 dark:border-emerald-500/25 p-3">
+                                <div class="text-[10.5px] font-bold text-[#059669] dark:text-[#10B981]">صافي الكاش المتوقع توريده</div>
+                                <div class="font-extrabold text-[#059669] dark:text-[#10B981] mt-1 space-y-0.5" x-html="formatCurrencyBreakdownHtml((selectedCycleDetail && selectedCycleDetail.financial_summary && selectedCycleDetail.financial_summary.expected_cash_by_currency) || (selectedCycleDetail && selectedCycleDetail.cycle ? selectedCycleDetail.cycle.expected_cash_by_currency : null), '0', true)"></div>
+                                <div class="text-[10px] text-[#64748B] dark:text-[#94A3B8] mt-1">إجمالي المرتجعات: <span class="font-bold" x-text="formatCurrencyBreakdown(cycleDetailReturnsSummary.total_returns_by_currency)"></span></div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -475,7 +528,7 @@
                             <div class="grid grid-cols-3 gap-2.5 tabular-nums">
                                 <div class="rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] p-3">
                                     <div class="text-[#64748B] dark:text-[#94A3B8] text-[10.5px]">المتوقع</div>
-                                    <div class="font-extrabold text-[#1C2434] dark:text-white mt-0.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((selectedCycleDetail.financial_summary && selectedCycleDetail.financial_summary.expected_cash_by_currency) || selectedCycleDetail.cycle.expected_cash_by_currency)"></div>
+                                    <div class="font-extrabold text-[#1C2434] dark:text-white mt-0.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((selectedCycleDetail.financial_summary && selectedCycleDetail.financial_summary.expected_cash_by_currency) || selectedCycleDetail.cycle.expected_cash_by_currency, '0', true)"></div>
                                 </div>
                                 <div class="rounded-lg bg-[#F7F9FC] dark:bg-[#1A222C] p-3">
                                     <div class="text-[#64748B] dark:text-[#94A3B8] text-[10.5px]">الفعلـي المُسلّم</div>
@@ -695,6 +748,88 @@
                     </div>
                 </div>
             </template>
+        </div>
+
+        {{-- Sub-Tab 5: Cycle Sales Returns --}}
+        <div x-show="cycleDetailsTab === 'returns'" class="space-y-3">
+            <div x-show="cycleDetailReturns.length === 0" class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-10 text-center text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">
+                لا توجد مرتجعات مبيعات مسجلة في هذه الدورة.
+            </div>
+
+            {{-- Desktop Table --}}
+            <div x-show="cycleDetailReturns.length > 0" class="hidden md:block rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-right text-xs">
+                        <thead class="bg-[#F7F9FC] dark:bg-[#313D4A] text-[#64748B] dark:text-slate-300 border-b border-[#E2E8F0] dark:border-[#2E3A47]">
+                            <tr>
+                                <th class="py-3.5 px-4 font-bold">رقم المرتجع</th>
+                                <th class="py-3.5 px-4 font-bold">الفاتورة الأصلية</th>
+                                <th class="py-3.5 px-4 font-bold">البقالة / العميل</th>
+                                <th class="py-3.5 px-4 font-bold text-center">التسوية</th>
+                                <th class="py-3.5 px-4 font-bold">الأصناف المرتجعة</th>
+                                <th class="py-3.5 px-4 font-bold">الإجمالي</th>
+                                <th class="py-3.5 px-4 font-bold text-left">التاريخ والوقت</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-[#E2E8F0] dark:divide-[#2E3A47] tabular-nums">
+                            <template x-for="ret in cycleDetailReturns" :key="'cd-ret-' + ret.id">
+                                <tr class="hover:bg-[#F8FAFC] dark:hover:bg-[#2A3748] transition-colors">
+                                    <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white whitespace-nowrap" dir="ltr" x-text="ret.return_number"></td>
+                                    <td class="py-3.5 px-4 whitespace-nowrap">
+                                        <span class="px-2 py-0.5 rounded bg-[#EFF4FB] dark:bg-[#313D4A] text-[10.5px] font-extrabold text-[#1C2434] dark:text-white" dir="ltr" x-text="ret.invoice_number || ('#' + ret.invoice_id)"></span>
+                                    </td>
+                                    <td class="py-3.5 px-4 font-bold text-[#1C2434] dark:text-white" x-text="ret.customer_name || '—'"></td>
+                                    <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                                        <span
+                                            class="inline-flex px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold"
+                                            :class="formatReturnSettlementBadgeClass(ret.settlement_type)"
+                                            x-text="formatReturnSettlementLabel(ret.settlement_type)"
+                                        ></span>
+                                    </td>
+                                    <td class="py-3.5 px-4 text-[#64748B] dark:text-slate-300 max-w-xs">
+                                        <div class="truncate" :title="formatReturnItemsSummary(ret)" x-text="formatReturnItemsSummary(ret)"></div>
+                                        <div x-show="ret.notes" class="text-[10.5px] text-[#94A3B8] truncate mt-0.5" x-text="ret.notes"></div>
+                                    </td>
+                                    <td class="py-3.5 px-4 whitespace-nowrap">
+                                        <span
+                                            class="px-2 py-0.5 rounded-md font-extrabold"
+                                            :class="currencyBadgeClasses(ret.currency_code || 'SAR')"
+                                            x-text="formatMoney(ret.total_amount) + ' ' + currencySymbol(ret.currency_code || 'SAR')"
+                                        ></span>
+                                    </td>
+                                    <td class="py-3.5 px-4 text-left text-[#64748B] dark:text-[#94A3B8] whitespace-nowrap" x-text="formatDateTime(ret.returned_at)"></td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {{-- Mobile Cards --}}
+            <div x-show="cycleDetailReturns.length > 0" class="md:hidden grid grid-cols-1 gap-3">
+                <template x-for="ret in cycleDetailReturns" :key="'cd-retm-' + ret.id">
+                    <div class="jawas-ledger-card jawas-ledger-return rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-2 text-xs tabular-nums">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <span class="font-extrabold text-[#1C2434] dark:text-white" dir="ltr" x-text="ret.return_number"></span>
+                            <span
+                                class="px-2 py-0.5 rounded-full text-[10px] font-extrabold"
+                                :class="formatReturnSettlementBadgeClass(ret.settlement_type)"
+                                x-text="formatReturnSettlementLabel(ret.settlement_type)"
+                            ></span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 text-[11px]">
+                            <span class="font-bold text-[#1C2434] dark:text-slate-200" x-text="ret.customer_name || '—'"></span>
+                            <span class="px-1.5 py-0.5 rounded bg-[#EFF4FB] dark:bg-[#313D4A] font-bold text-[#1C2434] dark:text-white" dir="ltr" x-text="ret.invoice_number || ('#' + ret.invoice_id)"></span>
+                        </div>
+                        <div class="text-[11px] text-[#64748B] dark:text-slate-300" x-text="formatReturnItemsSummary(ret)"></div>
+                        <div x-show="ret.notes" class="text-[10.5px] text-[#94A3B8]" x-text="ret.notes"></div>
+                        <div class="flex items-center justify-between text-[11px] pt-1.5 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
+                            <span class="text-[#64748B] dark:text-[#94A3B8]" x-text="formatDateTime(ret.returned_at)"></span>
+                            <span class="font-extrabold text-sm text-[#D97706] dark:text-amber-300" x-text="formatMoney(ret.total_amount) + ' ' + currencySymbol(ret.currency_code || 'SAR')"></span>
+                        </div>
+                    </div>
+                </template>
+            </div>
         </div>
     </div>
 </section>

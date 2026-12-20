@@ -171,14 +171,24 @@
             <div class="text-[11px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-1">
                 <span x-text="distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.invoices_count : 0">0</span> فاتورة مبيعات مصدرة
             </div>
+            <div
+                x-show="distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle && Number(distributorProfileData.stats.current_cycle.returns_count || 0) > 0"
+                class="text-[10.5px] font-extrabold text-[#D97706] dark:text-amber-300 mt-0.5"
+                x-text="'مرتجعات (' + distributorProfileData.stats.current_cycle.returns_count + '): ' + formatCurrencyBreakdown(distributorProfileData.total_returns_by_currency || distributorProfileData.stats.current_cycle.total_returns_by_currency)"
+            ></div>
         </div>
 
         <div class="rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div class="text-xs font-bold text-[#059669] dark:text-[#10B981]">الكاش المتوقع توريده</div>
-            <div class="text-lg sm:text-xl font-extrabold text-[#059669] dark:text-[#10B981] mt-1.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle && distributorProfileData.stats.current_cycle.expected_cash_by_currency) || (distributorProfileData ? distributorProfileData.expected_cash_by_currency : null))"></div>
+            <div class="text-lg sm:text-xl font-extrabold text-[#059669] dark:text-[#10B981] mt-1.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle && distributorProfileData.stats.current_cycle.expected_cash_by_currency) || (distributorProfileData ? distributorProfileData.expected_cash_by_currency : null), '0', true)"></div>
             <div class="text-[11px] font-semibold text-[#059669]/80 dark:text-emerald-300/80 mt-1">
                 <span x-text="distributorProfileData && distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.payments_count : 0">0</span> سند قبض مسجل
             </div>
+            <div
+                x-show="distributorProfileData && hasAnyCurrencyEntries(distributorProfileData.cash_returns_by_currency || (distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.cash_returns_by_currency : null))"
+                class="text-[10.5px] font-extrabold text-[#E11D48] dark:text-rose-400 mt-0.5"
+                x-text="'- رد كاش: ' + formatCurrencyBreakdown(distributorProfileData.cash_returns_by_currency || (distributorProfileData.stats && distributorProfileData.stats.current_cycle ? distributorProfileData.stats.current_cycle.cash_returns_by_currency : null))"
+            ></div>
         </div>
 
         <div class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
@@ -361,6 +371,43 @@
                                 <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5" x-text="pay.customer_name + ' • ' + formatDateTime(pay.paid_at)"></div>
                             </div>
                             <div class="text-left font-extrabold tabular-nums shrink-0 text-[#059669] dark:text-[#10B981]" x-text="formatMoney(pay.account_amount != null ? pay.account_amount : pay.amount_yer) + ' ' + currencySymbol(pay.account_currency_code || pay.currency_code || 'YER')"></div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            {{-- Recent Sales Returns (Full-Width) --}}
+            <div class="lg:col-span-2 rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
+                <div class="px-4 py-3 bg-[#F7F9FC] dark:bg-[#313D4A] border-b border-[#E2E8F0] dark:border-[#2E3A47] flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span class="font-extrabold text-[#1C2434] dark:text-white">آخر مرتجعات المبيعات (<span x-text="distributorProfileReturns.length">0</span>)</span>
+                    <div
+                        x-show="distributorProfileData && (hasAnyCurrencyEntries(distributorProfileData.credit_returns_by_currency) || hasAnyCurrencyEntries(distributorProfileData.cash_returns_by_currency))"
+                        class="flex flex-wrap items-center gap-2 text-[10.5px] font-bold tabular-nums"
+                    >
+                        <span x-show="hasAnyCurrencyEntries(distributorProfileData.credit_returns_by_currency)" class="text-[#3C50E0] dark:text-indigo-300">
+                            خصم مديونية: <span x-text="formatCurrencyBreakdown(distributorProfileData.credit_returns_by_currency)"></span>
+                        </span>
+                        <span x-show="hasAnyCurrencyEntries(distributorProfileData.cash_returns_by_currency)" class="text-[#E11D48] dark:text-rose-400">
+                            رد كاش: <span x-text="formatCurrencyBreakdown(distributorProfileData.cash_returns_by_currency)"></span>
+                        </span>
+                    </div>
+                </div>
+                <div x-show="distributorProfileReturns.length === 0" class="p-8 text-center text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">
+                    لا توجد مرتجعات مبيعات مسجلة لهذا الموزع.
+                </div>
+                <div class="divide-y divide-[#E2E8F0] dark:divide-[#2E3A47]">
+                    <template x-for="ret in distributorProfileReturns" :key="'fp-ret-' + ret.id">
+                        <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs tabular-nums">
+                            <div class="min-w-0 space-y-0.5">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="font-extrabold text-[#1C2434] dark:text-white" dir="ltr" x-text="ret.return_number"></span>
+                                    <span class="px-1.5 py-0.5 rounded bg-[#EFF4FB] dark:bg-[#313D4A] text-[10px] font-bold text-[#1C2434] dark:text-white" dir="ltr" x-text="ret.invoice_number || ('#' + ret.invoice_id)"></span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold" :class="formatReturnSettlementBadgeClass(ret.settlement_type)" x-text="formatReturnSettlementLabel(ret.settlement_type)"></span>
+                                </div>
+                                <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate" x-text="(ret.customer_name || '—') + ' • ' + formatDateTime(ret.returned_at)"></div>
+                                <div class="text-[11px] font-semibold text-[#D97706] dark:text-amber-300 truncate" x-text="formatReturnItemsSummary(ret)"></div>
+                            </div>
+                            <div class="text-left font-extrabold shrink-0 text-[#D97706] dark:text-amber-300" x-text="formatMoney(ret.total_amount) + ' ' + currencySymbol(ret.currency_code || 'SAR')"></div>
                         </div>
                     </template>
                 </div>

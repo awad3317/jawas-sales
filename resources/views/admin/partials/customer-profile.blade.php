@@ -239,6 +239,13 @@
                 class="px-4 h-9 rounded-lg text-xs font-extrabold whitespace-nowrap transition tabular-nums"
                 :class="customerProfileTab === 'payments' ? 'bg-[#1C2434] text-white dark:bg-[#333A48]' : 'text-[#64748B] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1A222C]'"
             >سندات القبض والتسديدات (<span x-text="statementCustomerPayments.length">0</span>)</button>
+
+            <button
+                type="button"
+                @click="customerProfileTab = 'returns'"
+                class="px-4 h-9 rounded-lg text-xs font-extrabold whitespace-nowrap transition tabular-nums"
+                :class="customerProfileTab === 'returns' ? 'bg-[#D97706] text-white' : 'text-[#64748B] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-[#1A222C]'"
+            >المرتجعات (<span x-text="statementCustomerReturns.length">0</span>)</button>
         </div>
 
         {{-- Sub-Tab 1: Complete Chronological Lifetime Ledger --}}
@@ -254,6 +261,7 @@
                         <option value="">جميع الحركات</option>
                         <option value="invoice">فواتير المبيعات فقط</option>
                         <option value="payment">سندات القبض فقط</option>
+                        <option value="return">المرتجعات فقط</option>
                         <option value="opening_balance">رصيد افتتاحي فقط</option>
                     </select>
 
@@ -330,15 +338,24 @@
                                             class="inline-flex px-2 py-0.5 rounded-full text-[10.5px] font-extrabold"
                                             :class="entry.entry_type === 'opening_balance'
                                                 ? 'bg-slate-100 dark:bg-[#313D4A] text-[#1C2434] dark:text-slate-200'
-                                                : (entry.entry_type === 'payment' || Number(entry.credit) > 0
-                                                    ? 'bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981]'
-                                                    : 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300')"
-                                            x-text="entry.entry_type === 'invoice' ? 'فاتورة مبيعات' : (entry.type_label || 'حركة مالية')"
+                                                : (entry.entry_type === 'return'
+                                                    ? 'bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300'
+                                                    : (entry.entry_type === 'payment' || Number(entry.credit) > 0
+                                                        ? 'bg-emerald-50 dark:bg-emerald-500/15 text-[#059669] dark:text-[#10B981]'
+                                                        : 'bg-rose-50 dark:bg-rose-500/15 text-[#E11D48] dark:text-rose-300'))"
+                                            x-text="entry.entry_type === 'invoice' ? 'فاتورة مبيعات' : (entry.entry_type === 'return' ? 'مرتجع مبيعات' : (entry.type_label || 'حركة مالية'))"
                                         ></span>
                                         <span x-show="entry.reference_number" class="mr-1.5 px-2 py-0.5 rounded bg-[#EFF4FB] dark:bg-[#313D4A] text-[10.5px] font-extrabold text-[#1C2434] dark:text-white" dir="ltr" x-text="entry.reference_number"></span>
+                                        <template x-if="entry.entry_type === 'return' && entry.sales_return">
+                                            <span class="mr-1 inline-flex items-center gap-1">
+                                                <span x-show="entry.sales_return.invoice_number" class="px-1.5 py-0.5 rounded bg-amber-50/70 dark:bg-amber-500/10 text-[10px] font-bold text-[#D97706] dark:text-amber-300" dir="ltr" x-text="'فاتورة ' + entry.sales_return.invoice_number"></span>
+                                                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold" :class="formatReturnSettlementBadgeClass(entry.sales_return.settlement_type)" x-text="formatReturnSettlementLabel(entry.sales_return.settlement_type)"></span>
+                                            </span>
+                                        </template>
                                     </td>
                                     <td class="py-3.5 px-4">
                                         <div class="font-bold text-[#1C2434] dark:text-white" x-text="entry.description || entry.note || '—'"></div>
+                                        <div x-show="entry.entry_type === 'return' && entry.sales_return && entry.sales_return.items && entry.sales_return.items.length > 0" class="text-[10.5px] font-semibold text-[#D97706] dark:text-amber-300 mt-0.5" x-text="'الأصناف: ' + formatReturnItemsSummary(entry.sales_return)"></div>
                                         <div x-show="entry.receipt_summary && entry.receipt_summary !== entry.description" class="text-[10.5px] font-extrabold text-[#059669] dark:text-[#10B981] mt-0.5" x-text="entry.receipt_summary"></div>
                                         <div x-show="entry.actor_name" class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8] mt-0.5" x-text="'بواسطة: ' + entry.actor_name"></div>
                                     </td>
@@ -366,23 +383,36 @@
                         :class="[
                             entry.entry_type === 'opening_balance'
                                 ? 'jawas-ledger-opening'
-                                : (entry.entry_type === 'payment' || Number(entry.credit) > 0 ? 'jawas-ledger-payment' : 'jawas-ledger-invoice'),
+                                : (entry.entry_type === 'return'
+                                    ? 'jawas-ledger-return'
+                                    : (entry.entry_type === 'payment' || Number(entry.credit) > 0 ? 'jawas-ledger-payment' : 'jawas-ledger-invoice')),
                             (entry.entry_type === 'invoice' || entry.entry_type === 'payment') ? 'cursor-pointer' : ''
                         ]"
                     >
                         <div class="flex items-start justify-between gap-2">
                             <div class="space-y-0.5 min-w-0">
                                 <div class="flex items-center gap-1.5 flex-wrap">
-                                    <span class="text-xs font-extrabold text-[#1C2434] dark:text-white" x-text="entry.entry_type === 'invoice' ? 'فاتورة مبيعات' : (entry.type_label || 'حركة مالية')"></span>
+                                    <span
+                                        class="text-xs font-extrabold"
+                                        :class="entry.entry_type === 'return' ? 'text-[#D97706] dark:text-amber-300' : 'text-[#1C2434] dark:text-white'"
+                                        x-text="entry.entry_type === 'invoice' ? 'فاتورة مبيعات' : (entry.entry_type === 'return' ? 'مرتجع مبيعات' : (entry.type_label || 'حركة مالية'))"
+                                    ></span>
                                     <span x-show="entry.reference_number" class="px-2 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#313D4A] text-[10px] font-bold tabular-nums text-[#1C2434] dark:text-slate-200" dir="ltr" x-text="entry.reference_number"></span>
+                                    <template x-if="entry.entry_type === 'return' && entry.sales_return">
+                                        <span class="inline-flex items-center gap-1">
+                                            <span x-show="entry.sales_return.invoice_number" class="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-500/15 text-[10px] font-bold text-[#D97706] dark:text-amber-300" dir="ltr" x-text="entry.sales_return.invoice_number"></span>
+                                            <span class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold" :class="formatReturnSettlementBadgeClass(entry.sales_return.settlement_type)" x-text="formatReturnSettlementLabel(entry.sales_return.settlement_type)"></span>
+                                        </span>
+                                    </template>
                                 </div>
                                 <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] tabular-nums" x-text="formatDateTime(entry.device_created_at || entry.created_at)"></div>
                             </div>
                             <div class="text-left shrink-0 tabular-nums">
-                                <div class="text-xs font-extrabold" :class="Number(entry.debit) > 0 ? 'text-[#E11D48] dark:text-rose-400' : 'text-[#059669] dark:text-[#10B981]'" x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit) + ' ' + currencySymbol((statementData && statementData.summary && statementData.summary.currency_code) || statementFilters.currency_code || 'YER')) : ('له ' + formatMoney(entry.credit) + ' ' + currencySymbol((statementData && statementData.summary && statementData.summary.currency_code) || statementFilters.currency_code || 'YER'))"></div>
+                                <div class="text-xs font-extrabold" :class="Number(entry.debit) > 0 ? 'text-[#E11D48] dark:text-rose-400' : (entry.entry_type === 'return' ? 'text-[#D97706] dark:text-amber-300' : 'text-[#059669] dark:text-[#10B981]')" x-text="Number(entry.debit) > 0 ? ('عليه ' + formatMoney(entry.debit) + ' ' + currencySymbol((statementData && statementData.summary && statementData.summary.currency_code) || statementFilters.currency_code || 'YER')) : ('له ' + formatMoney(entry.credit) + ' ' + currencySymbol((statementData && statementData.summary && statementData.summary.currency_code) || statementFilters.currency_code || 'YER'))"></div>
                                 <div class="text-[10.5px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="'الرصيد: ' + formatBalanceLabel(entry.balance_after, (statementData && statementData.summary && statementData.summary.currency_code) || statementFilters.currency_code || 'YER')"></div>
                             </div>
                         </div>
+                        <div x-show="entry.entry_type === 'return' && entry.sales_return && entry.sales_return.items && entry.sales_return.items.length > 0" class="text-[11px] font-semibold text-[#D97706] dark:text-amber-300" x-text="'الأصناف: ' + formatReturnItemsSummary(entry.sales_return)"></div>
                         <div x-show="entry.receipt_summary && entry.receipt_summary !== entry.description" class="text-[11px] font-extrabold text-[#059669] dark:text-[#10B981]" x-text="entry.receipt_summary"></div>
                         <div x-show="entry.description || entry.actor_name" class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                             <span x-text="entry.description || ''"></span>
@@ -530,6 +560,77 @@
                         </div>
                         <div x-show="pay.receipt_summary" class="text-[11px] font-bold text-[#059669] dark:text-[#10B981]" x-text="pay.receipt_summary"></div>
                         <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8]" x-text="formatDateTime(pay.paid_at || pay.created_at)"></div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        {{-- Sub-Tab 4: Customer Sales Returns --}}
+        <div x-show="customerProfileTab === 'returns'" class="space-y-3">
+            <div x-show="statementCustomerReturns.length === 0" class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-10 text-center text-xs font-bold text-[#64748B] dark:text-[#94A3B8]">
+                لا توجد مرتجعات مبيعات مسجلة لهذه البقالة حتى الآن.
+            </div>
+
+            {{-- Summary Strip --}}
+            <div x-show="statementCustomerReturns.length > 0 && statementData" class="rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                <div class="flex items-center gap-3 flex-wrap">
+                    <span class="font-bold text-[#64748B] dark:text-[#94A3B8]">خصم مديونية: <strong class="text-[#3C50E0] dark:text-indigo-300" x-text="formatCurrencyBreakdown(statementData ? (statementData.credit_returns_by_currency || (statementData.summary && statementData.summary.credit_returns_by_currency)) : null)"></strong></span>
+                    <span class="font-bold text-[#64748B] dark:text-[#94A3B8]">رد كاش: <strong class="text-[#E11D48] dark:text-rose-400" x-text="formatCurrencyBreakdown(statementData ? (statementData.cash_returns_by_currency || (statementData.summary && statementData.summary.cash_returns_by_currency)) : null)"></strong></span>
+                </div>
+                <span class="font-extrabold text-[#D97706] dark:text-amber-300">الإجمالي: <span x-text="formatCurrencyBreakdown(statementData ? (statementData.total_returns_by_currency || (statementData.summary && statementData.summary.total_returns_by_currency)) : null)"></span></span>
+            </div>
+
+            {{-- Desktop Table --}}
+            <div x-show="statementCustomerReturns.length > 0" class="hidden md:block rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
+                <table class="w-full text-right text-xs">
+                    <thead class="bg-[#F7F9FC] dark:bg-[#313D4A] text-[#64748B] dark:text-slate-300 border-b border-[#E2E8F0] dark:border-[#2E3A47]">
+                        <tr>
+                            <th class="py-3.5 px-4 font-bold">رقم المرتجع</th>
+                            <th class="py-3.5 px-4 font-bold">الفاتورة الأصلية</th>
+                            <th class="py-3.5 px-4 font-bold">الموزع</th>
+                            <th class="py-3.5 px-4 font-bold text-center">التسوية</th>
+                            <th class="py-3.5 px-4 font-bold">الأصناف المرتجعة</th>
+                            <th class="py-3.5 px-4 font-bold">الإجمالي</th>
+                            <th class="py-3.5 px-4 font-bold text-left">التاريخ</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-[#E2E8F0] dark:divide-[#2E3A47] tabular-nums">
+                        <template x-for="ret in statementCustomerReturns" :key="'cp-ret-' + ret.id">
+                            <tr class="hover:bg-[#F8FAFC] dark:hover:bg-[#2A3748] transition-colors">
+                                <td class="py-3.5 px-4 font-extrabold text-[#1C2434] dark:text-white whitespace-nowrap" dir="ltr" x-text="ret.return_number"></td>
+                                <td class="py-3.5 px-4 whitespace-nowrap">
+                                    <span class="px-2 py-0.5 rounded bg-[#EFF4FB] dark:bg-[#313D4A] text-[10.5px] font-extrabold text-[#1C2434] dark:text-white" dir="ltr" x-text="ret.invoice_number || ('#' + ret.invoice_id)"></span>
+                                </td>
+                                <td class="py-3.5 px-4 font-bold text-[#1C2434] dark:text-slate-200" x-text="ret.distributor_name || '—'"></td>
+                                <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                                    <span class="inline-flex px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold" :class="formatReturnSettlementBadgeClass(ret.settlement_type)" x-text="formatReturnSettlementLabel(ret.settlement_type)"></span>
+                                </td>
+                                <td class="py-3.5 px-4 text-[#64748B] dark:text-slate-300 max-w-xs truncate" :title="formatReturnItemsSummary(ret)" x-text="formatReturnItemsSummary(ret)"></td>
+                                <td class="py-3.5 px-4 font-extrabold text-[#D97706] dark:text-amber-300 whitespace-nowrap" x-text="formatMoney(ret.total_amount) + ' ' + currencySymbol(ret.currency_code || 'SAR')"></td>
+                                <td class="py-3.5 px-4 text-left text-[#64748B] dark:text-[#94A3B8] whitespace-nowrap" x-text="formatDateTime(ret.returned_at)"></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+
+            {{-- Mobile Cards --}}
+            <div x-show="statementCustomerReturns.length > 0" class="md:hidden grid grid-cols-1 gap-3">
+                <template x-for="ret in statementCustomerReturns" :key="'cp-retm-' + ret.id">
+                    <div class="jawas-ledger-card jawas-ledger-return rounded-xl bg-white dark:bg-[#24303F] border border-[#E2E8F0] dark:border-[#2E3A47] p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-2 text-xs tabular-nums">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-extrabold text-[#1C2434] dark:text-white" dir="ltr" x-text="ret.return_number"></span>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold" :class="formatReturnSettlementBadgeClass(ret.settlement_type)" x-text="formatReturnSettlementLabel(ret.settlement_type)"></span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 text-[11px]">
+                            <span class="font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="ret.distributor_name || '—'"></span>
+                            <span class="px-1.5 py-0.5 rounded bg-[#EFF4FB] dark:bg-[#313D4A] font-bold text-[#1C2434] dark:text-white" dir="ltr" x-text="ret.invoice_number || ('#' + ret.invoice_id)"></span>
+                        </div>
+                        <div class="text-[11px] text-[#64748B] dark:text-slate-300" x-text="formatReturnItemsSummary(ret)"></div>
+                        <div class="flex items-center justify-between text-[11px] pt-1 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
+                            <span class="text-[#64748B] dark:text-[#94A3B8]" x-text="formatDateTime(ret.returned_at)"></span>
+                            <span class="font-extrabold text-sm text-[#D97706] dark:text-amber-300" x-text="formatMoney(ret.total_amount) + ' ' + currencySymbol(ret.currency_code || 'SAR')"></span>
+                        </div>
                     </div>
                 </template>
             </div>

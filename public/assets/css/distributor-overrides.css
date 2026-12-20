@@ -164,14 +164,19 @@
 
 #thermal-receipt-paper .tr-muted,
 #thermal-return-receipt-paper .tr-muted,
+#thermal-statement-paper .tr-muted,
 #thermal-receipt-paper .receipt-muted,
 #thermal-return-receipt-paper .receipt-muted,
+#thermal-statement-paper .receipt-muted,
 #thermal-receipt-paper .tr-item-breakdown,
 #thermal-return-receipt-paper .tr-item-breakdown,
+#thermal-statement-paper .tr-item-breakdown,
 #thermal-receipt-paper .tr-customer-sub,
 #thermal-return-receipt-paper .tr-customer-sub,
+#thermal-statement-paper .tr-customer-sub,
 #thermal-receipt-paper .tr-footer-sub,
-#thermal-return-receipt-paper .tr-footer-sub {
+#thermal-return-receipt-paper .tr-footer-sub,
+#thermal-statement-paper .tr-footer-sub {
     color: #4b5563 !important;
 }
 
@@ -467,7 +472,8 @@ html.dark select option {
     }
 
     #jawas-receipt-root,
-    #jawas-return-receipt-root {
+    #jawas-return-receipt-root,
+    #jawas-statement-share-root {
         position: static !important;
         display: block !important;
         padding: 0 !important;
@@ -492,6 +498,7 @@ html.dark select option {
 
     #thermal-receipt-paper,
     #thermal-return-receipt-paper,
+    #thermal-statement-paper,
     .tr-paper {
         width: 100% !important;
         max-width: 76mm !important;
@@ -711,6 +718,11 @@ html.dark .jawas-ledger-return,
 #jawas-return-receipt-root,
 .jawas-return-receipt-root {
     z-index: 55 !important;
+}
+
+#jawas-statement-share-root,
+.jawas-statement-share-root {
+    z-index: 56 !important;
 }
 
 #jawas-sales-return-root,

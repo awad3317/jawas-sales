@@ -98,6 +98,21 @@
                 </button>
             </div>
         </div>
+
+        {{-- Prominent Shareable & Downloadable Statement Document Trigger --}}
+        <button
+            type="button"
+            @click="openStatementShareDocument()"
+            class="jawas-tap mt-2.5 w-full h-9 px-3 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-extrabold flex items-center justify-between gap-2 transition"
+        >
+            <span class="flex items-center gap-1.5 min-w-0">
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                <span class="truncate">سند كشف الحساب</span>
+            </span>
+            <span class="text-[10px] font-bold text-emerald-100/95 shrink-0">مشاركة / حفظ / طباعة</span>
+        </button>
     </header>
 
     <main class="flex-1 px-4 pt-4 pb-28 space-y-3.5">
@@ -579,7 +594,7 @@
         >
             <div class="jawas-drag-handle"></div>
 
-            <div class="flex items-center justify-between gap-2 pb-3 border-b border-light-outline-variant dark:border-dark-outline shrink-0">
+            <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-light-outline-variant dark:border-dark-outline shrink-0">
                 <div>
                     <h3 class="text-base font-extrabold text-light-on-surface dark:text-dark-on-surface">اختر فاتورة لتسجيل المرتجع</h3>
                     <p class="text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">يشمل فواتير الدورة الحالية والدورات السابقة المتاحة للإرجاع</p>
@@ -587,7 +602,7 @@
                 <button
                     type="button"
                     @click="returnableInvoicesOpen = false"
-                    class="w-8 h-8 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center"
+                    class="w-8 h-8 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center shrink-0"
                     aria-label="إغلاق"
                 >
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -596,23 +611,138 @@
                 </button>
             </div>
 
+            {{-- Sticky Search & Filter Header --}}
+            <div class="py-2.5 space-y-2 border-b border-light-outline-variant dark:border-dark-outline shrink-0">
+                {{-- Unified Search Input --}}
+                <div class="relative">
+                    <svg class="w-4 h-4 text-light-on-surface-variant dark:text-dark-on-surface-variant absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="7" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20 20l-3.5-3.5" />
+                    </svg>
+                    <input
+                        type="search"
+                        inputmode="search"
+                        enterkeyhint="search"
+                        x-model="returnableSearchQuery"
+                        @input="onReturnableSearchInput()"
+                        placeholder="ابحث برقم الفاتورة أو اسم المنتج..."
+                        class="w-full h-10 pr-9 pl-8 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-xs font-bold text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/75 focus:outline-none focus:border-emerald-600"
+                    >
+                    <button
+                        type="button"
+                        x-show="returnableSearchQuery !== ''"
+                        @click="clearReturnableSearch()"
+                        class="absolute left-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant text-sm font-extrabold flex items-center justify-center"
+                        aria-label="مسح البحث"
+                    >×</button>
+                </div>
+
+                {{-- Single-Row Scrollable Compact Filter Pills --}}
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    <button
+                        type="button"
+                        @click="toggleReturnableOnly()"
+                        :class="returnableFilterOnlyReturnable
+                            ? 'bg-emerald-700 text-white border-emerald-700'
+                            : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
+                        class="jawas-tap px-3 py-1 rounded-full border text-[11px] font-extrabold whitespace-nowrap shrink-0 transition"
+                    >المتاحة فقط</button>
+
+                    <span class="w-px h-4 bg-light-outline-variant dark:bg-dark-outline shrink-0"></span>
+
+                    <button
+                        type="button"
+                        @click="setReturnableDays('')"
+                        :class="returnableFilterDays === ''
+                            ? 'bg-primary text-on-primary border-primary'
+                            : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
+                        class="jawas-tap px-2.5 py-1 rounded-full border text-[11px] font-bold whitespace-nowrap shrink-0 transition"
+                    >الكل</button>
+                    <button
+                        type="button"
+                        @click="setReturnableDays('7')"
+                        :class="returnableFilterDays === '7'
+                            ? 'bg-primary text-on-primary border-primary'
+                            : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
+                        class="jawas-tap px-2.5 py-1 rounded-full border text-[11px] font-bold whitespace-nowrap shrink-0 transition"
+                    >آخر 7 أيام</button>
+                    <button
+                        type="button"
+                        @click="setReturnableDays('30')"
+                        :class="returnableFilterDays === '30'
+                            ? 'bg-primary text-on-primary border-primary'
+                            : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
+                        class="jawas-tap px-2.5 py-1 rounded-full border text-[11px] font-bold whitespace-nowrap shrink-0 transition"
+                    >آخر 30 يوماً</button>
+
+                    <template x-if="returnableCurrencyOptions.length > 1 || returnableFilterCurrency !== ''">
+                        <div class="contents">
+                            <span class="w-px h-4 bg-light-outline-variant dark:bg-dark-outline shrink-0"></span>
+                            <button
+                                type="button"
+                                @click="setReturnableCurrency('')"
+                                :class="returnableFilterCurrency === ''
+                                    ? 'bg-amber-600 text-white border-amber-600'
+                                    : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
+                                class="jawas-tap px-2.5 py-1 rounded-full border text-[11px] font-bold whitespace-nowrap shrink-0 transition"
+                            >الكل</button>
+                            <template x-for="cCode in returnableCurrencyOptions" :key="'rcur-' + cCode">
+                                <button
+                                    type="button"
+                                    @click="setReturnableCurrency(cCode)"
+                                    :class="returnableFilterCurrency === cCode
+                                        ? 'bg-amber-600 text-white border-amber-600'
+                                        : 'bg-light-surface dark:bg-dark-surface text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
+                                    class="jawas-tap px-2.5 py-1 rounded-full border text-[11px] font-extrabold whitespace-nowrap shrink-0 transition"
+                                    x-text="$store.ui.currencySymbol(cCode)"
+                                ></button>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+
+                {{-- Result Counter + Reset Filters Link --}}
+                <div class="flex items-center justify-between gap-2 text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                    <span class="flex items-center gap-1.5">
+                        <span x-show="loadingReturnableInvoices" class="w-3 h-3 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin inline-block"></span>
+                        <span x-text="returnableResultSummaryText"></span>
+                    </span>
+                    <button
+                        type="button"
+                        x-show="hasActiveReturnableFilters"
+                        @click="resetReturnableFilters()"
+                        class="text-emerald-700 dark:text-emerald-300 font-extrabold hover:underline"
+                    >مسح الفلاتر</button>
+                </div>
+            </div>
+
+            {{-- Scrollable Invoices List --}}
             <div class="flex-1 overflow-y-auto py-3 space-y-2">
-                <div x-show="loadingReturnableInvoices && returnableInvoices.length === 0" class="py-8 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    جاري جلب الفواتير المتاحة للإرجاع...
+                <div x-show="loadingReturnableInvoices && filteredReturnableInvoices.length === 0" class="py-8 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant flex flex-col items-center gap-2">
+                    <span class="w-5 h-5 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin"></span>
+                    <span>جاري جلب الفواتير...</span>
                 </div>
 
-                <div x-show="!loadingReturnableInvoices && returnableInvoices.length === 0" class="py-8 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    لا توجد فواتير مبيعات متاحة للإرجاع لهذه البقالة.
+                <div x-show="!loadingReturnableInvoices && filteredReturnableInvoices.length === 0" class="py-8 text-center space-y-2.5">
+                    <div class="text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                        لا توجد فواتير مطابقة للبحث أو الفلاتر الحالية.
+                    </div>
+                    <button
+                        type="button"
+                        x-show="hasActiveReturnableFilters"
+                        @click="resetReturnableFilters()"
+                        class="jawas-tap px-3.5 py-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface"
+                    >مسح الفلاتر</button>
                 </div>
 
-                <template x-for="inv in returnableInvoices" :key="'retinv-' + inv.id">
+                <template x-for="inv in filteredReturnableInvoices" :key="'retinv-' + inv.id">
                     <button
                         type="button"
                         @click="!$store.ui.isInvoiceFullyReturned(inv) && selectReturnableInvoiceForReturn(inv)"
                         :disabled="$store.ui.isInvoiceFullyReturned(inv)"
-                        class="jawas-tap w-full text-right rounded-xl border border-light-outline-variant dark:border-dark-outline bg-light-surface dark:bg-dark-surface p-3.5 flex items-center justify-between gap-2.5 transition disabled:opacity-55"
+                        class="jawas-tap w-full text-right rounded-xl border border-light-outline-variant dark:border-dark-outline bg-light-surface dark:bg-dark-surface p-3.5 flex items-start justify-between gap-2.5 transition disabled:opacity-55 hover:border-amber-500/60"
                     >
-                        <div class="min-w-0 space-y-0.5">
+                        <div class="min-w-0 space-y-1 flex-1">
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 <span dir="ltr" class="text-xs font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface" x-text="inv.invoice_number"></span>
                                 <span
@@ -621,17 +751,50 @@
                                 >مُرتجع بالكامل</span>
                             </div>
                             <div class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant" x-text="formatDateLabel(inv.device_created_at || inv.created_at)"></div>
+
+                            {{-- Concise 1-Line Product Preview (Highlights Matched Search Items) --}}
+                            <template x-if="formatInvoiceProductPreview(inv).tokens.length > 0">
+                                <div class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate leading-snug">
+                                    <template x-for="(tok, tIdx) in formatInvoiceProductPreview(inv).tokens" :key="'tok-' + inv.id + '-' + tIdx">
+                                        <span>
+                                            <span x-show="tIdx > 0">، </span>
+                                            <span
+                                                :class="tok.matched ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-900 dark:text-amber-200 px-1 rounded font-extrabold' : 'font-semibold'"
+                                                x-text="tok.name"
+                                            ></span>
+                                        </span>
+                                    </template>
+                                    <span
+                                        x-show="formatInvoiceProductPreview(inv).extraCount > 0"
+                                        class="font-bold text-light-on-surface-variant/80 dark:text-dark-on-surface-variant/80 tabular-nums"
+                                        x-text="' (+' + formatInvoiceProductPreview(inv).extraCount + ')'"
+                                    ></span>
+                                </div>
+                            </template>
                         </div>
 
-                        <div class="text-left shrink-0 tabular-nums space-y-0.5">
+                        <div class="text-left shrink-0 tabular-nums space-y-0.5 pt-0.5">
                             <div class="text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface">
                                 <span x-text="formatMoney(inv.grand_total_original != null ? inv.grand_total_original : (inv.grand_total_base || 0))"></span>
                                 <span x-text="$store.ui.currencySymbol(inv.account_currency_code || inv.currency_code || currentAccountCurrencyCode)"></span>
                             </div>
-                            <div x-show="!$store.ui.isInvoiceFullyReturned(inv)" class="text-[10px] font-extrabold text-light-warning-text dark:text-dark-warning-text">اختيار للإرجاع ←</div>
+                            <div x-show="!$store.ui.isInvoiceFullyReturned(inv)" class="text-[10px] font-extrabold text-amber-700 dark:text-amber-300">اختيار للإرجاع ←</div>
                         </div>
                     </button>
                 </template>
+
+                {{-- Load More Pagination Button --}}
+                <button
+                    type="button"
+                    x-cloak
+                    x-show="returnableMeta.has_more && $store.ui.isOnline"
+                    @click="loadMoreReturnableInvoices()"
+                    :disabled="loadingMoreReturnableInvoices"
+                    class="jawas-tap w-full h-11 rounded-xl border border-light-outline dark:border-dark-outline bg-light-surface-container-high dark:bg-dark-surface-container-high text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface flex items-center justify-center gap-2 disabled:opacity-60 mt-2"
+                >
+                    <span x-show="loadingMoreReturnableInvoices" class="w-4 h-4 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin"></span>
+                    <span x-text="loadingMoreReturnableInvoices ? 'جاري تحميل المزيد...' : 'تحميل المزيد من الفواتير'">تحميل المزيد من الفواتير</span>
+                </button>
             </div>
         </div>
     </div>

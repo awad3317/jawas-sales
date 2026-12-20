@@ -37,7 +37,7 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=28', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=30', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('apple-touch-icon.png', false)
             ->assertSee('jawasHaptic', false)
@@ -191,7 +191,7 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v28', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v30', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-192.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-512.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-maskable-512.png', $swContents);
@@ -285,7 +285,7 @@ class DistributorPwaTest extends TestCase
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
-        $this->assertStringContainsString('?v=28', $layoutContents);
+        $this->assertStringContainsString('?v=30', $layoutContents);
         $this->assertStringContainsString('filteredLines', $layoutContents);
         $this->assertStringContainsString('enteredCount', $layoutContents);
         $this->assertStringContainsString('sanitizeLineQty', $layoutContents);
@@ -399,7 +399,14 @@ class DistributorPwaTest extends TestCase
         $this->get(route('distributor.statement', 1))
             ->assertOk()
             ->assertSee('openReturnEntryReceipt', false)
-            ->assertSee('سند مرتجع مبيعات', false);
+            ->assertSee('سند مرتجع مبيعات', false)
+            ->assertSee('ابحث برقم الفاتورة أو اسم المنتج...', false)
+            ->assertSee('المتاحة فقط', false)
+            ->assertSee('آخر 7 أيام', false)
+            ->assertSee('آخر 30 يوماً', false)
+            ->assertSee('تحميل المزيد من الفواتير', false)
+            ->assertSee('formatInvoiceProductPreview', false)
+            ->assertSee('loadMoreReturnableInvoices', false);
 
         $overrideCss = (string) file_get_contents(public_path('assets/css/distributor-overrides.css'));
         $this->assertStringContainsString('#jawas-return-receipt-root', $overrideCss);
@@ -409,5 +416,27 @@ class DistributorPwaTest extends TestCase
         $sourceCss = (string) file_get_contents(resource_path('css/distributor.css'));
         $this->assertStringContainsString('#jawas-return-receipt-root', $sourceCss);
         $this->assertStringContainsString('#thermal-return-receipt-paper', $sourceCss);
+    }
+
+    public function test_shareable_customer_statement_modal_and_png_generator_asset(): void
+    {
+        $this->assertFileExists(public_path('js/jawas-statement-image.js'));
+
+        $swContents = (string) file_get_contents(public_path('sw.js'));
+        $this->assertStringContainsString('/js/jawas-statement-image.js', $swContents);
+
+        $this->get(route('distributor.statement', 1))
+            ->assertOk()
+            ->assertSee('js/jawas-statement-image.js', false)
+            ->assertSee('openStatementShareDocument', false)
+            ->assertSee('سند كشف الحساب', false)
+            ->assertSee('سند كشف حساب عميل', false)
+            ->assertSee('jawas-statement-share-root', false)
+            ->assertSee('thermal-statement-paper', false)
+            ->assertSee('مشاركة (واتساب / بلوتوث)', false)
+            ->assertSee('حفظ بالجوال', false)
+            ->assertSee('واتساب (نص)', false)
+            ->assertSee('طباعة / PDF', false)
+            ->assertSee('شكراً لتعاملكم مع شركة جواس — كشف حساب للمراجعة والمطابقة', false);
     }
 }

@@ -230,9 +230,9 @@ class AdminUxPolishV3Test extends TestCase
 
         $this->get('/app')
             ->assertOk()
-            ->assertSee('assets/css/distributor-overrides.css?v=28', false);
+            ->assertSee('assets/css/distributor-overrides.css?v=30', false);
         $this->assertStringContainsString(
-            'jawas-distributor-pwa-v28',
+            'jawas-distributor-pwa-v30',
             (string) File::get(public_path('sw.js'))
         );
 

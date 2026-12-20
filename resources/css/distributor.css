@@ -131,7 +131,8 @@
   }
 
   #jawas-receipt-root,
-  #jawas-return-receipt-root {
+  #jawas-return-receipt-root,
+  #jawas-statement-share-root {
     position: static !important;
     display: block !important;
     padding: 0 !important;
@@ -156,6 +157,7 @@
 
   #thermal-receipt-paper,
   #thermal-return-receipt-paper,
+  #thermal-statement-paper,
   .tr-paper {
     width: 100% !important;
     max-width: 76mm !important;

@@ -37,14 +37,22 @@ class ApiResponseClass
 
     /**
      * Return a standardized JSON success response.
+     *
+     * @param  array<string, mixed>|null  $meta
      */
-    public static function sendResponse(mixed $result, string $message = '', int $code = 200): JsonResponse
+    public static function sendResponse(mixed $result, string $message = '', int $code = 200, ?array $meta = null): JsonResponse
     {
-        return response()->json([
+        $payload = [
             'success' => true,
             'message' => $message,
             'data' => $result,
-        ], $code);
+        ];
+
+        if ($meta !== null) {
+            $payload['meta'] = $meta;
+        }
+
+        return response()->json($payload, $code);
     }
 
     /**

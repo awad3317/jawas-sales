@@ -585,6 +585,7 @@
                     status: response.status,
                     payload: json,
                     data: json && json.data !== undefined ? json.data : null,
+                    meta: (json && json.meta && typeof json.meta === 'object') ? json.meta : null,
                     message: response.ok
                         ? ((json && json.message) || '')
                         : extractErrorMessage(json, response.status),
@@ -599,6 +600,7 @@
                 status: 0,
                 payload: null,
                 data: null,
+                meta: null,
                 message: 'تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت وحاول مرة أخرى.',
                 errors: {},
                 errorList: []
@@ -1020,8 +1022,9 @@
         });
     }
 
-    function getCustomerReturnableInvoices(customerId) {
-        return request('/customers/' + encodeURIComponent(String(customerId)) + '/returnable-invoices', {
+    function getCustomerReturnableInvoices(customerId, params) {
+        var qs = buildQueryString(params || {}, ['q', 'only_returnable', 'currency', 'days', 'page', 'per_page', 'limit']);
+        return request('/customers/' + encodeURIComponent(String(customerId)) + '/returnable-invoices' + qs, {
             method: 'GET'
         });
     }

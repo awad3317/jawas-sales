@@ -761,4 +761,162 @@ class SalesReturnTest extends TestCase
         $this->assertEqualsWithDelta(100.0, (float) $sarBox['delivered_amount'], 0.01);
         $this->assertEqualsWithDelta(0.0, (float) $sarBox['variance'], 0.01);
     }
+
+    public function test_returnable_invoices_endpoint_supports_search_filters_and_pagination(): void
+    {
+        ['distributor' => $distributor, 'customer' => $customer, 'category' => $category] = $this->seedActors();
+
+        // Ensure customer has active YER account alongside SAR
+        $customer->accounts()->firstOrCreate(
+            ['currency_code' => 'YER'],
+            ['opening_balance' => '0.00', 'current_balance' => '0.00', 'is_active' => true]
+        );
+
+        $productBiscuit = $this->createProduct($category, [
+            'name' => 'بسكويت سعودي خاص',
+            'carton_price' => '100.00',
+            'small_unit_price' => '10.00',
+            'units_per_carton' => 10,
+            'currency_code' => 'SAR',
+        ]);
+
+        $productJuice = $this->createProduct($category, [
+            'name' => 'عصير مانجو فاخر',
+            'carton_price' => '5000.00',
+            'small_unit_price' => '500.00',
+            'units_per_carton' => 10,
+            'currency_code' => 'YER',
+        ]);
+
+        $productTea = $this->createProduct($category, [
+            'name' => 'شاي عدني ممتاز',
+            'carton_price' => '200.00',
+            'small_unit_price' => '20.00',
+            'units_per_carton' => 10,
+            'currency_code' => 'SAR',
+        ]);
+
+        foreach ([$productBiscuit, $productJuice, $productTea] as $prod) {
+            VanStock::query()->updateOrCreate(
+                ['distributor_id' => $distributor->id, 'product_id' => $prod->id],
+                ['quantity_base_units' => 30]
+            );
+        }
+
+        $this->actAs($distributor);
+
+        // Invoice 1: SAR, 2 days ago, returnable
+        $inv1Res = $this->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'currency_code' => 'SAR',
+            'paid_amount' => 0,
+            'device_created_at' => now('Asia/Aden')->subDays(2)->toIso8601String(),
+            'items' => [
+                ['product_id' => $productBiscuit->id, 'cartons_qty' => 1, 'small_units_qty' => 0],
+            ],
+        ])->assertCreated();
+        $inv1Id = (int) $inv1Res->json('data.id');
+        $inv1Number = (string) $inv1Res->json('data.invoice_number');
+
+        // Invoice 2: YER, 10 days ago, returnable
+        $inv2Res = $this->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'currency_code' => 'YER',
+            'paid_amount' => 0,
+            'device_created_at' => now('Asia/Aden')->subDays(10)->toIso8601String(),
+            'items' => [
+                ['product_id' => $productJuice->id, 'cartons_qty' => 1, 'small_units_qty' => 0],
+            ],
+        ])->assertCreated();
+        $inv2Id = (int) $inv2Res->json('data.id');
+
+        // Invoice 3: SAR, 45 days ago, FULLY returned
+        $inv3Res = $this->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'currency_code' => 'SAR',
+            'paid_amount' => 0,
+            'device_created_at' => now('Asia/Aden')->subDays(45)->toIso8601String(),
+            'items' => [
+                ['product_id' => $productTea->id, 'cartons_qty' => 1, 'small_units_qty' => 0],
+            ],
+        ])->assertCreated();
+        $inv3Id = (int) $inv3Res->json('data.id');
+        $inv3ItemId = (int) $inv3Res->json('data.items.0.id');
+
+        $this->postJson('/api/v1/distributor/returns', [
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_id' => $inv3Id,
+            'settlement_type' => 'credit',
+            'items' => [
+                ['invoice_item_id' => $inv3ItemId, 'cartons_qty' => 1, 'small_units_qty' => 0],
+            ],
+        ])->assertCreated();
+
+        $baseUrl = "/api/v1/distributor/customers/{$customer->id}/returnable-invoices";
+
+        // 1. Default (backward-compatible) includes all 3 invoices with item product_name & remaining qty
+        $allRes = $this->getJson($baseUrl)->assertOk();
+        $allIds = collect($allRes->json('data'))->pluck('id')->all();
+        $this->assertContains($inv1Id, $allIds);
+        $this->assertContains($inv2Id, $allIds);
+        $this->assertContains($inv3Id, $allIds);
+        $firstItem = $allRes->json('data.0.items.0');
+        $this->assertNotEmpty($firstItem['product_name'] ?? null);
+        $this->assertArrayHasKey('remaining_returnable_base_units', $firstItem);
+
+        // 2. Search by product name ("مانجو")
+        $byProduct = $this->getJson($baseUrl.'?q='.urlencode('مانجو'))->assertOk();
+        $this->assertSame([$inv2Id], collect($byProduct->json('data'))->pluck('id')->all());
+        $this->assertSame('عصير مانجو فاخر', $byProduct->json('data.0.items.0.product_name'));
+
+        // 3. Search by invoice number
+        $byNumber = $this->getJson($baseUrl.'?q='.urlencode($inv1Number))->assertOk();
+        $this->assertSame([$inv1Id], collect($byNumber->json('data'))->pluck('id')->all());
+
+        // 4. Filter only_returnable=1 excludes fully returned invoice 3
+        $onlyRet = $this->getJson($baseUrl.'?only_returnable=1')->assertOk();
+        $onlyRetIds = collect($onlyRet->json('data'))->pluck('id')->all();
+        $this->assertContains($inv1Id, $onlyRetIds);
+        $this->assertContains($inv2Id, $onlyRetIds);
+        $this->assertNotContains($inv3Id, $onlyRetIds);
+
+        // 5. Filter by currency=YER
+        $yerOnly = $this->getJson($baseUrl.'?currency=YER')->assertOk();
+        $yerRows = collect($yerOnly->json('data'));
+        $yerIds = $yerRows->pluck('id')->all();
+        $this->assertContains($inv2Id, $yerIds);
+        $this->assertNotContains($inv1Id, $yerIds);
+        $this->assertNotContains($inv3Id, $yerIds);
+        $this->assertTrue($yerRows->every(static fn (array $row): bool => ($row['currency_code'] ?? '') === 'YER'));
+
+        // 6. Filter by days=7 and days=30
+        $days7 = $this->getJson($baseUrl.'?days=7')->assertOk();
+        $days7Ids = collect($days7->json('data'))->pluck('id')->all();
+        $this->assertContains($inv1Id, $days7Ids);
+        $this->assertNotContains($inv2Id, $days7Ids);
+        $this->assertNotContains($inv3Id, $days7Ids);
+
+        $days30 = $this->getJson($baseUrl.'?days=30')->assertOk();
+        $days30Ids = collect($days30->json('data'))->pluck('id')->all();
+        $this->assertContains($inv1Id, $days30Ids);
+        $this->assertContains($inv2Id, $days30Ids);
+        $this->assertNotContains($inv3Id, $days30Ids);
+
+        // 7. Pagination metadata & has_more
+        $page1 = $this->getJson($baseUrl.'?per_page=1&page=1')->assertOk();
+        $totalCount = (int) $page1->json('meta.total');
+        $this->assertGreaterThanOrEqual(3, $totalCount);
+        $this->assertCount(1, $page1->json('data'));
+        $this->assertSame(1, (int) $page1->json('meta.current_page'));
+        $this->assertSame($totalCount, (int) $page1->json('meta.last_page'));
+        $this->assertSame(1, (int) $page1->json('meta.per_page'));
+        $this->assertTrue((bool) $page1->json('meta.has_more'));
+
+        $lastPage = $this->getJson($baseUrl."?per_page=1&page={$totalCount}")->assertOk();
+        $this->assertSame($totalCount, (int) $lastPage->json('meta.current_page'));
+        $this->assertFalse((bool) $lastPage->json('meta.has_more'));
+    }
 }

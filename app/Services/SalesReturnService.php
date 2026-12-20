@@ -92,6 +92,21 @@ class SalesReturnService
      */
     public function listReturnableInvoicesForCustomer(User $distributor, Customer $customer, int $limit = 50): array
     {
+        return $this->paginateReturnableInvoicesForCustomer($distributor, $customer, [
+            'per_page' => max(1, min(100, $limit)),
+            'page' => 1,
+            'limit_cap' => 100,
+        ])['items'];
+    }
+
+    /**
+     * Search, filter, and paginate a customer's returnable invoices for the Distributor PWA picker.
+     *
+     * @param  array{q?: mixed, only_returnable?: mixed, currency?: mixed, days?: mixed, page?: mixed, per_page?: mixed, limit?: mixed, limit_cap?: int}  $filters
+     * @return array{items: list<array<string, mixed>>, meta: array{current_page: int, last_page: int, per_page: int, total: int, has_more: bool}}
+     */
+    public function paginateReturnableInvoicesForCustomer(User $distributor, Customer $customer, array $filters = []): array
+    {
         $hasRouteAccess = Customer::query()
             ->forDistributorRoute($distributor)
             ->whereKey($customer->id)
@@ -101,9 +116,69 @@ class SalesReturnService
             throw new AccessDeniedHttpException('هذه البقالة خارج خط السير المخصص لك.');
         }
 
-        $safeLimit = max(1, min(100, $limit));
-        $invoices = Invoice::query()
-            ->where('customer_id', $customer->id)
+        $maxPerPage = isset($filters['limit_cap']) ? max(1, (int) $filters['limit_cap']) : 50;
+        $rawPerPage = $filters['per_page'] ?? $filters['limit'] ?? 25;
+        $perPage = max(1, min($maxPerPage, is_numeric($rawPerPage) ? (int) $rawPerPage : 25));
+        $page = max(1, is_numeric($filters['page'] ?? null) ? (int) $filters['page'] : 1);
+
+        $query = Invoice::query()
+            ->where('customer_id', $customer->id);
+
+        $search = trim((string) ($filters['q'] ?? ''));
+        if ($search !== '') {
+            $like = '%'.$search.'%';
+            $numericCandidate = str_replace([',', ' '], '', $search);
+            $isNumericSearch = is_numeric($numericCandidate);
+            $numericValue = $isNumericSearch ? round((float) $numericCandidate, 2) : null;
+
+            $query->where(function ($sub) use ($like, $numericValue): void {
+                $sub->where('invoice_number', 'like', $like)
+                    ->orWhere('client_uuid', 'like', $like)
+                    ->orWhereHas('items.product', static function ($productQuery) use ($like): void {
+                        $productQuery->where('name', 'like', $like);
+                    });
+
+                if ($numericValue !== null) {
+                    $sub->orWhere('grand_total_original', $numericValue)
+                        ->orWhere('grand_total_base', $numericValue);
+                }
+            });
+        }
+
+        $currency = strtoupper(trim((string) ($filters['currency'] ?? '')));
+        if ($currency !== '' && strlen($currency) === 3 && ctype_alpha($currency)) {
+            $query->where('currency_code', $currency);
+        }
+
+        $rawDays = $filters['days'] ?? null;
+        if ($rawDays !== null && $rawDays !== '' && is_numeric($rawDays) && (int) $rawDays > 0) {
+            $days = min(3650, (int) $rawDays);
+            $cutoff = now('Asia/Aden')->subDays($days)->startOfDay();
+            $query->where(static function ($dateQuery) use ($cutoff): void {
+                $dateQuery->where('device_created_at', '>=', $cutoff)
+                    ->orWhere(static function ($fallbackQuery) use ($cutoff): void {
+                        $fallbackQuery->whereNull('device_created_at')
+                            ->where('created_at', '>=', $cutoff);
+                    });
+            });
+        }
+
+        $onlyReturnable = filter_var($filters['only_returnable'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if ($onlyReturnable) {
+            $query->whereExists(static function ($sub): void {
+                $sub->selectRaw('1')
+                    ->from('invoice_items as ii')
+                    ->leftJoin('products as p', 'p.id', '=', 'ii.product_id')
+                    ->whereColumn('ii.invoice_id', 'invoices.id')
+                    ->whereRaw(
+                        '(CASE WHEN COALESCE(ii.base_units_deducted, 0) > 0 THEN ii.base_units_deducted '
+                        .'ELSE (COALESCE(ii.cartons_qty, 0) * CASE WHEN COALESCE(p.is_carton_only, 0) = 1 THEN 1 ELSE (CASE WHEN COALESCE(p.units_per_carton, 1) > 1 THEN p.units_per_carton ELSE 1 END) END + COALESCE(ii.small_units_qty, 0)) END) '
+                        .'> COALESCE((SELECT SUM(sri.total_base_units) FROM sales_return_items as sri WHERE sri.invoice_item_id = ii.id), 0)'
+                    );
+            });
+        }
+
+        $paginator = $query
             ->with([
                 'customer:id,name,phone,region_id',
                 'distributor:id,name',
@@ -112,10 +187,9 @@ class SalesReturnService
             ])
             ->orderByDesc('device_created_at')
             ->orderByDesc('id')
-            ->limit($safeLimit)
-            ->get();
+            ->paginate($perPage, ['*'], 'page', $page);
 
-        return $invoices->map(function (Invoice $invoice): array {
+        $items = collect($paginator->items())->map(function (Invoice $invoice): array {
             $invoiceCurrency = strtoupper(trim((string) ($invoice->currency_code ?: 'SAR')));
             $itemsPayload = [];
             $hasReturnable = false;
@@ -180,6 +254,20 @@ class SalesReturnService
                 'items' => $itemsPayload,
             ];
         })->values()->all();
+
+        $currentPage = $paginator->currentPage();
+        $lastPage = max(1, $paginator->lastPage());
+
+        return [
+            'items' => $items,
+            'meta' => [
+                'current_page' => $currentPage,
+                'last_page' => $lastPage,
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'has_more' => $currentPage < $lastPage,
+            ],
+        ];
     }
 
     /**

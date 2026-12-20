@@ -84,13 +84,17 @@ class SalesReturnController extends Controller
         /** @var User $distributor */
         $distributor = $request->user();
 
-        $limit = (int) $request->query('limit', 50);
-        $invoices = $this->salesReturnService->listReturnableInvoicesForCustomer($distributor, $customer, $limit);
+        $result = $this->salesReturnService->paginateReturnableInvoicesForCustomer(
+            $distributor,
+            $customer,
+            $request->only(['q', 'only_returnable', 'currency', 'days', 'page', 'per_page', 'limit'])
+        );
 
         return ApiResponseClass::sendResponse(
-            $invoices,
+            $result['items'],
             'تم جلب الفواتير القابلة للإرجاع بنجاح.',
-            200
+            200,
+            $result['meta']
         );
     }
 }

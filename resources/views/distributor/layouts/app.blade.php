@@ -42,16 +42,19 @@
         $jawasImageJsPath = public_path('js/jawas-image.js');
         $jawasApiJsPath = public_path('js/jawas-api.js');
         $jawasOfflineJsPath = public_path('js/jawas-offline.js');
+        $jawasStatementImageJsPath = public_path('js/jawas-statement-image.js');
         $distributorCssVersion = is_file($distributorCssPath) ? filemtime($distributorCssPath) : time();
         $jawasImageJsVersion = is_file($jawasImageJsPath) ? filemtime($jawasImageJsPath) : time();
         $jawasApiJsVersion = is_file($jawasApiJsPath) ? filemtime($jawasApiJsPath) : time();
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
+        $jawasStatementImageJsVersion = is_file($jawasStatementImageJsPath) ? filemtime($jawasStatementImageJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=28">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=30">
     <script src="{{ asset('js/jawas-image.js') }}?v={{ $jawasImageJsVersion }}"></script>
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
+    <script src="{{ asset('js/jawas-statement-image.js') }}?v={{ $jawasStatementImageJsVersion }}"></script>
     @unless (View::hasSection('is_guest'))
         <script>
             if (window.JawasApi) {
@@ -242,6 +245,7 @@
     @unless (View::hasSection('is_guest'))
         @include('distributor.partials.receipt-modal')
         @include('distributor.partials.return-receipt-modal')
+        @include('distributor.partials.statement-share-modal')
         @include('distributor.partials.sales-return-modal')
 
     {{-- Global Styled Confirmation Modal (Mobile RTL Dark/Light) --}}
@@ -574,7 +578,7 @@
                     'html, body { margin: 0; padding: 0; background: #ffffff; color: #000000; font-family: Tahoma, Arial, sans-serif; font-size: 12px; line-height: 1.5; direction: rtl; -webkit-print-color-adjust: exact; print-color-adjust: exact; }',
                     'body { padding: 4mm; }',
                     'div, span, p { border: none; }',
-                    '#thermal-receipt-paper, #thermal-return-receipt-paper, .tr-paper { width: 100%; max-width: 76mm; margin: 0 auto; background: #ffffff; color: #111827; border: 1px solid #111827; padding: 10px 8px; font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums; direction: rtl; }',
+                    '#thermal-receipt-paper, #thermal-return-receipt-paper, #thermal-statement-paper, .tr-paper { width: 100%; max-width: 76mm; margin: 0 auto; background: #ffffff; color: #111827; border: 1px solid #111827; padding: 10px 8px; font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums; direction: rtl; }',
                     '.tr-header { border: none; border-bottom: 1px dashed #4b5563; padding-bottom: 10px; margin-bottom: 10px; text-align: center; }',
                     '.tr-brand { font-size: 15px; font-weight: 800; color: #111827; }',
                     '.tr-subtitle { font-size: 11px; font-weight: 700; color: #374151; margin-top: 2px; }',
@@ -785,6 +789,21 @@
                         items: [],
                         submitting: false,
                         errorMessage: ''
+                    },
+
+                    statementShareModal: {
+                        open: false,
+                        busy: false,
+                        period: '30',
+                        currency: 'ALL',
+                        issued_at_label: '',
+                        distributor_name: '',
+                        customer_id: null,
+                        customer_name: '',
+                        customer_meta: '',
+                        customer_whatsapp_phone: '',
+                        accounts: [],
+                        entries: []
                     },
 
                     init: function () {
@@ -2934,7 +2953,10 @@
                             };
 
                             if (this.returnModal.customer_id && typeof window.JawasApi.getCustomerReturnableInvoices === 'function') {
-                                window.JawasApi.getCustomerReturnableInvoices(this.returnModal.customer_id).then(function (res) {
+                                window.JawasApi.getCustomerReturnableInvoices(this.returnModal.customer_id, {
+                                    q: this.returnModal.invoice_number,
+                                    per_page: 25
+                                }).then(function (res) {
                                     if (res && res.ok && Array.isArray(res.data)) {
                                         var match = res.data.find(function (cand) {
                                             return Number(cand.id) === invoiceIdNum;
@@ -3555,6 +3577,343 @@
                         window.jawasHaptic(10);
                         try {
                             window.printThermalReceiptElement('thermal-return-receipt-paper');
+                        } catch (err) {
+                            try {
+                                window.print();
+                            } catch (e2) {}
+                        }
+                    },
+
+                    openStatementShareModal: function (ctx) {
+                        if (!ctx) {
+                            return;
+                        }
+                        var entries = Array.isArray(ctx.entries) ? ctx.entries : [];
+                        var accounts = Array.isArray(ctx.accounts) ? ctx.accounts : [];
+                        this.receiptModalOpen = false;
+                        this.returnReceiptModalOpen = false;
+                        this.statementShareModal = {
+                            open: true,
+                            busy: false,
+                            period: entries.length <= 25 ? 'all' : '30',
+                            currency: 'ALL',
+                            issued_at_label: formatReceiptDateTime(new Date().toISOString()),
+                            distributor_name: this.distributorName,
+                            customer_id: ctx.customer_id || null,
+                            customer_name: ctx.customer_name || 'عميل',
+                            customer_meta: ctx.customer_meta || '',
+                            customer_whatsapp_phone: ctx.customer_whatsapp_phone || '',
+                            accounts: accounts,
+                            entries: entries
+                        };
+                    },
+
+                    closeStatementShareModal: function () {
+                        if (this.statementShareModal.busy) {
+                            return;
+                        }
+                        this.statementShareModal.open = false;
+                    },
+
+                    setStatementSharePeriod: function (period) {
+                        this.statementShareModal.period = (period === '7' || period === '30' || period === 'all') ? period : '30';
+                    },
+
+                    setStatementShareCurrency: function (currency) {
+                        this.statementShareModal.currency = String(currency || 'ALL').toUpperCase();
+                    },
+
+                    get statementSharePeriodLabel() {
+                        var p = this.statementShareModal.period;
+                        if (p === '7') { return 'آخر 7 أيام'; }
+                        if (p === '30') { return 'آخر 30 يوماً'; }
+                        return 'الكل';
+                    },
+
+                    get statementShareCurrencies() {
+                        var order = { SAR: 0, YER: 1, USD: 2 };
+                        var map = {};
+                        (this.statementShareModal.accounts || []).forEach(function (acc) {
+                            var c = String((acc && acc.currency_code) || '').toUpperCase();
+                            if (c) { map[c] = true; }
+                        });
+                        (this.statementShareModal.entries || []).forEach(function (e) {
+                            var c = String((e && (e.account_currency_code || e.currency_code)) || '').toUpperCase();
+                            if (c) { map[c] = true; }
+                        });
+                        return Object.keys(map).sort(function (a, b) {
+                            var ia = order.hasOwnProperty(a) ? order[a] : 99;
+                            var ib = order.hasOwnProperty(b) ? order[b] : 99;
+                            return ia !== ib ? ia - ib : a.localeCompare(b);
+                        });
+                    },
+
+                    get statementShareView() {
+                        var self = this;
+                        var m = this.statementShareModal;
+                        var period = m.period || 'all';
+                        var currFilter = String(m.currency || 'ALL').toUpperCase();
+                        var cutoffMs = 0;
+                        if (period === '7') {
+                            cutoffMs = Date.now() - (7 * 86400000);
+                        } else if (period === '30') {
+                            cutoffMs = Date.now() - (30 * 86400000);
+                        }
+
+                        var balByCurr = {};
+                        (m.accounts || []).forEach(function (acc) {
+                            var code = String((acc && acc.currency_code) || '').toUpperCase();
+                            if (code) {
+                                balByCurr[code] = Number(acc.current_balance) || 0;
+                            }
+                        });
+
+                        var filteredEntries = (m.entries || []).filter(function (e) {
+                            if (!e) { return false; }
+                            var eCurr = String(e.account_currency_code || e.currency_code || 'SAR').toUpperCase();
+                            if (currFilter !== 'ALL' && eCurr !== currFilter) {
+                                return false;
+                            }
+                            if (cutoffMs > 0) {
+                                var rawDt = e.device_created_at || e.created_at;
+                                var ms = rawDt ? Date.parse(rawDt) : NaN;
+                                if (!Number.isNaN(ms) && ms < cutoffMs) {
+                                    return false;
+                                }
+                            }
+                            return true;
+                        });
+
+                        var summaryMap = {};
+                        var ensureCurr = function (code) {
+                            var upper = String(code || 'SAR').toUpperCase();
+                            if (!summaryMap[upper]) {
+                                summaryMap[upper] = {
+                                    currency_code: upper,
+                                    symbol: self.currencySymbol(upper),
+                                    sales_debit: 0,
+                                    payments_credit: 0,
+                                    returns_credit: 0,
+                                    current_balance: balByCurr.hasOwnProperty(upper) ? balByCurr[upper] : 0
+                                };
+                            }
+                            return summaryMap[upper];
+                        };
+
+                        Object.keys(balByCurr).forEach(function (code) {
+                            if (currFilter === 'ALL' || currFilter === code) {
+                                ensureCurr(code);
+                            }
+                        });
+
+                        filteredEntries.forEach(function (e) {
+                            var eCurr = String(e.account_currency_code || e.currency_code || 'SAR').toUpperCase();
+                            var bucket = ensureCurr(eCurr);
+                            var debit = Number(e.debit) || 0;
+                            var credit = Number(e.credit) || 0;
+                            if (e.entry_type === 'invoice') {
+                                bucket.sales_debit = Math.round((bucket.sales_debit + debit) * 100) / 100;
+                            } else if (e.entry_type === 'payment') {
+                                bucket.payments_credit = Math.round((bucket.payments_credit + credit) * 100) / 100;
+                            } else if (e.entry_type === 'return') {
+                                bucket.returns_credit = Math.round((bucket.returns_credit + credit) * 100) / 100;
+                            }
+                        });
+
+                        var order = { SAR: 0, YER: 1, USD: 2 };
+                        var summaries = Object.keys(summaryMap)
+                            .sort(function (a, b) {
+                                var ia = order.hasOwnProperty(a) ? order[a] : 99;
+                                var ib = order.hasOwnProperty(b) ? order[b] : 99;
+                                return ia !== ib ? ia - ib : a.localeCompare(b);
+                            })
+                            .map(function (code) { return summaryMap[code]; })
+                            .filter(function (s) {
+                                return currFilter !== 'ALL' ||
+                                    Math.abs(s.current_balance) > 0.009 ||
+                                    s.sales_debit > 0.009 ||
+                                    s.payments_credit > 0.009 ||
+                                    s.returns_credit > 0.009;
+                            });
+
+                        var rows = filteredEntries
+                            .slice()
+                            .sort(function (a, b) {
+                                var tA = Date.parse(a.device_created_at || a.created_at || '') || 0;
+                                var tB = Date.parse(b.device_created_at || b.created_at || '') || 0;
+                                if (tB !== tA) { return tB - tA; }
+                                return (Number(b.id) || 0) - (Number(a.id) || 0);
+                            })
+                            .map(function (e, idx) {
+                                var eCurr = String(e.account_currency_code || e.currency_code || 'SAR').toUpperCase();
+                                var sym = self.currencySymbol(eCurr);
+                                var ref = e.reference_number ? (' #' + e.reference_number) : '';
+                                var label = '';
+                                var sublabel = '';
+                                var amountText = '';
+                                if (e.entry_type === 'invoice') {
+                                    label = 'فاتورة' + ref;
+                                    amountText = formatMoney(Number(e.debit) || 0) + ' ' + sym;
+                                    sublabel = 'عليه';
+                                } else if (e.entry_type === 'payment') {
+                                    label = 'سند قبض' + ref;
+                                    amountText = formatMoney(Number(e.credit) || 0) + ' ' + sym;
+                                    sublabel = 'له';
+                                } else if (e.entry_type === 'return') {
+                                    label = 'مرتجع' + ref;
+                                    var retCash = e.sales_return && e.sales_return.settlement_type === 'cash';
+                                    if (retCash) {
+                                        amountText = formatMoney((e.sales_return && e.sales_return.total_amount) || e.amount_original || 0) + ' ' + sym;
+                                        sublabel = 'رد كاش';
+                                    } else {
+                                        amountText = formatMoney(Number(e.credit) || 0) + ' ' + sym;
+                                        sublabel = 'خصم مديونية';
+                                    }
+                                } else if (e.entry_type === 'opening_balance') {
+                                    label = 'رصيد افتتاحي';
+                                    var opVal = Number(e.debit) > 0 ? Number(e.debit) : Number(e.credit);
+                                    amountText = formatMoney(opVal || 0) + ' ' + sym;
+                                    sublabel = Number(e.debit) > 0 ? 'عليه' : 'له';
+                                } else {
+                                    label = e.type_label || 'حركة مالية';
+                                    var genVal = Number(e.debit) > 0 ? Number(e.debit) : Number(e.credit);
+                                    amountText = formatMoney(genVal || 0) + ' ' + sym;
+                                    sublabel = Number(e.debit) > 0 ? 'عليه' : 'له';
+                                }
+                                if (e.pending_sync) {
+                                    sublabel = (sublabel ? sublabel + ' • ' : '') + 'محلي';
+                                }
+                                return {
+                                    key: (e.id || idx) + '-' + e.entry_type,
+                                    entry_type: e.entry_type,
+                                    label: label,
+                                    sublabel: sublabel,
+                                    date_label: formatReceiptDateTime(e.device_created_at || e.created_at),
+                                    amount_text: amountText
+                                };
+                            });
+
+                        var maxRows = (window.JawasStatementImage && window.JawasStatementImage.MAX_ROWS) ? window.JawasStatementImage.MAX_ROWS : 40;
+                        return {
+                            summaries: summaries,
+                            rows: rows,
+                            previewRows: rows.slice(0, maxRows),
+                            extraCount: Math.max(0, rows.length - maxRows)
+                        };
+                    },
+
+                    buildStatementSharePayload: function () {
+                        var m = this.statementShareModal;
+                        var view = this.statementShareView;
+                        return {
+                            issued_at_label: m.issued_at_label,
+                            period_label: this.statementSharePeriodLabel,
+                            distributor_name: m.distributor_name,
+                            customer_name: m.customer_name,
+                            customer_meta: m.customer_meta,
+                            summaries: view.summaries,
+                            rows: view.rows
+                        };
+                    },
+
+                    shareStatementImage: function () {
+                        var self = this;
+                        if (this.statementShareModal.busy) {
+                            return;
+                        }
+                        if (!window.JawasStatementImage || typeof window.JawasStatementImage.generateStatementPng !== 'function') {
+                            this.notify('تعذر تحميل أداة إنشاء الصورة، يرجى إعادة تحميل الصفحة.', 'danger');
+                            return;
+                        }
+                        this.statementShareModal.busy = true;
+                        var payload = this.buildStatementSharePayload();
+                        var shortSummary = 'كشف حساب ' + payload.customer_name + ' — ' + payload.period_label;
+                        window.JawasStatementImage.generateStatementPng(payload).then(function (result) {
+                            self.statementShareModal.busy = false;
+                            var canShareFiles = Boolean(
+                                result.file &&
+                                navigator &&
+                                typeof navigator.share === 'function' &&
+                                typeof navigator.canShare === 'function' &&
+                                navigator.canShare({ files: [result.file] })
+                            );
+                            if (canShareFiles) {
+                                return navigator.share({
+                                    files: [result.file],
+                                    title: shortSummary,
+                                    text: shortSummary
+                                }).catch(function (err) {
+                                    if (err && err.name === 'AbortError') {
+                                        return;
+                                    }
+                                    window.JawasStatementImage.downloadPng(result.file || result.blob, result.filename);
+                                    self.notify('تم حفظ صورة كشف الحساب — يمكنك مشاركتها الآن', 'success');
+                                });
+                            }
+                            window.JawasStatementImage.downloadPng(result.file || result.blob, result.filename);
+                            self.notify('تم حفظ صورة كشف الحساب — يمكنك مشاركتها الآن', 'success');
+                        }).catch(function () {
+                            self.statementShareModal.busy = false;
+                            self.notify('تعذر إنشاء صورة كشف الحساب، يمكنك استخدام الطباعة أو واتساب نص.', 'danger');
+                        });
+                    },
+
+                    downloadStatementImage: function () {
+                        var self = this;
+                        if (this.statementShareModal.busy) {
+                            return;
+                        }
+                        if (!window.JawasStatementImage || typeof window.JawasStatementImage.generateStatementPng !== 'function') {
+                            this.notify('تعذر تحميل أداة إنشاء الصورة، يرجى إعادة تحميل الصفحة.', 'danger');
+                            return;
+                        }
+                        this.statementShareModal.busy = true;
+                        window.JawasStatementImage.generateStatementPng(this.buildStatementSharePayload()).then(function (result) {
+                            self.statementShareModal.busy = false;
+                            window.JawasStatementImage.downloadPng(result.file || result.blob, result.filename);
+                            window.jawasHaptic(12);
+                            self.notify('تم حفظ صورة كشف الحساب في جهازك', 'success');
+                        }).catch(function () {
+                            self.statementShareModal.busy = false;
+                            self.notify('تعذر حفظ صورة كشف الحساب.', 'danger');
+                        });
+                    },
+
+                    shareStatementTextWhatsApp: function () {
+                        var m = this.statementShareModal;
+                        var view = this.statementShareView;
+                        var phone = String(m.customer_whatsapp_phone || '').replace(/[^0-9]/g, '');
+                        var lines = [
+                            'سند كشف حساب عميل — شركة جواس',
+                            'العميل: ' + m.customer_name,
+                            'الفترة: ' + this.statementSharePeriodLabel,
+                            'تاريخ الإصدار: ' + m.issued_at_label,
+                            '----------------'
+                        ];
+                        (view.summaries || []).forEach(function (sum) {
+                            lines.push('حساب ' + sum.currency_code + ' (' + sum.symbol + '):');
+                            lines.push('  المبيعات (عليه): ' + formatMoney(sum.sales_debit) + ' ' + sum.symbol);
+                            lines.push('  التحصيلات (له): ' + formatMoney(sum.payments_credit) + ' ' + sum.symbol);
+                            if (Number(sum.returns_credit) > 0.009) {
+                                lines.push('  المرتجعات: ' + formatMoney(sum.returns_credit) + ' ' + sum.symbol);
+                            }
+                            lines.push('  الرصيد الحالي: ' + window.JawasBalance.text(sum.current_balance, sum.currency_code));
+                        });
+                        var lastTen = (view.rows || []).slice(0, 10);
+                        if (lastTen.length > 0) {
+                            lines.push('----------------');
+                            lines.push('آخر الحركات:');
+                            lastTen.forEach(function (r) {
+                                lines.push('- ' + r.label + ' (' + r.date_label + '): ' + r.amount_text + (r.sublabel ? ' [' + r.sublabel + ']' : ''));
+                            });
+                        }
+                        window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(lines.join('\n')), '_blank', 'noopener');
+                    },
+
+                    printStatementPaper: function () {
+                        window.jawasHaptic(10);
+                        try {
+                            window.printThermalReceiptElement('thermal-statement-paper');
                         } catch (err) {
                             try {
                                 window.print();
@@ -5492,7 +5851,16 @@
                         cachedPaymentsMap: {},
                         returnableInvoicesOpen: false,
                         returnableInvoices: [],
+                        returnableMeta: { current_page: 1, last_page: 1, per_page: 25, total: 0, has_more: false },
                         loadingReturnableInvoices: false,
+                        loadingMoreReturnableInvoices: false,
+                        returnableSearchQuery: '',
+                        returnableFilterOnlyReturnable: true,
+                        returnableFilterDays: '',
+                        returnableFilterCurrency: '',
+                        returnableSearchTimer: null,
+                        returnableRequestSeq: 0,
+                        returnableCurrenciesSeen: {},
                         editModalOpen: false,
                         editForm: {
                             name: '',
@@ -6226,19 +6594,28 @@
                         },
 
                         openReturnableInvoicesSheet: function () {
-                            var self = this;
                             var serverId = this.resolvedServerCustomerId;
                             if (!serverId) {
                                 this.$store.ui.notify('يمكن تسجيل المرتجع بعد مزامنة بيانات البقالة مع الخادم.', 'warning');
                                 return;
                             }
+
+                            this.returnableSearchQuery = '';
+                            this.returnableFilterOnlyReturnable = true;
+                            this.returnableFilterDays = '';
+                            this.returnableFilterCurrency = '';
                             this.returnableInvoicesOpen = true;
 
                             // Seed immediately from cached statement/bootstrap entries for instant offline display
                             var localMap = {};
+                            var seenCurrencies = {};
                             var addCandidate = function (inv) {
                                 if (!inv || !inv.id || (window.JawasOffline && window.JawasOffline.isOfflineId(inv.id))) {
                                     return;
+                                }
+                                var cCode = String(inv.account_currency_code || inv.currency_code || '').toUpperCase();
+                                if (cCode) {
+                                    seenCurrencies[cCode] = true;
                                 }
                                 localMap[Number(inv.id)] = inv;
                             };
@@ -6254,21 +6631,291 @@
                                     }
                                 });
                             }
-                            this.returnableInvoices = Object.keys(localMap).map(function (k) { return localMap[k]; }).sort(function (a, b) {
-                                return Number(b.id) - Number(a.id);
-                            });
-
-                            if (!this.$store.ui.isOnline || !window.JawasApi || typeof window.JawasApi.getCustomerReturnableInvoices !== 'function') {
-                                return;
-                            }
-
-                            this.loadingReturnableInvoices = true;
-                            window.JawasApi.getCustomerReturnableInvoices(serverId).then(function (res) {
-                                self.loadingReturnableInvoices = false;
-                                if (res && res.ok && Array.isArray(res.data)) {
-                                    self.returnableInvoices = res.data;
+                            this.customerAccounts.forEach(function (acc) {
+                                var ac = String((acc && acc.currency_code) || '').toUpperCase();
+                                if (ac) {
+                                    seenCurrencies[ac] = true;
                                 }
                             });
+
+                            this.returnableCurrenciesSeen = seenCurrencies;
+                            var seeded = Object.keys(localMap).map(function (k) { return localMap[k]; }).sort(function (a, b) {
+                                return Number(b.id) - Number(a.id);
+                            });
+                            this.returnableInvoices = seeded;
+                            this.returnableMeta = {
+                                current_page: 1,
+                                last_page: 1,
+                                per_page: 25,
+                                total: seeded.length,
+                                has_more: false
+                            };
+
+                            if (this.$store.ui.isOnline && window.JawasApi && typeof window.JawasApi.getCustomerReturnableInvoices === 'function') {
+                                this.fetchReturnableInvoices(1, false);
+                            }
+                        },
+
+                        fetchReturnableInvoices: function (page, append) {
+                            var self = this;
+                            var serverId = this.resolvedServerCustomerId;
+                            if (!serverId || !this.$store.ui.isOnline || !window.JawasApi || typeof window.JawasApi.getCustomerReturnableInvoices !== 'function') {
+                                return Promise.resolve();
+                            }
+
+                            var targetPage = Math.max(1, Number(page) || 1);
+                            var seq = ++this.returnableRequestSeq;
+
+                            if (append) {
+                                this.loadingMoreReturnableInvoices = true;
+                            } else {
+                                this.loadingReturnableInvoices = true;
+                            }
+
+                            var params = {
+                                page: targetPage,
+                                per_page: 25,
+                                only_returnable: this.returnableFilterOnlyReturnable ? 1 : 0
+                            };
+                            var qClean = String(this.returnableSearchQuery || '').trim();
+                            if (qClean !== '') {
+                                params.q = qClean;
+                            }
+                            if (this.returnableFilterCurrency !== '') {
+                                params.currency = this.returnableFilterCurrency;
+                            }
+                            if (this.returnableFilterDays !== '') {
+                                params.days = Number(this.returnableFilterDays);
+                            }
+
+                            return window.JawasApi.getCustomerReturnableInvoices(serverId, params).then(function (res) {
+                                if (seq !== self.returnableRequestSeq) {
+                                    return;
+                                }
+                                self.loadingReturnableInvoices = false;
+                                self.loadingMoreReturnableInvoices = false;
+
+                                if (!res || !res.ok || !Array.isArray(res.data)) {
+                                    return;
+                                }
+
+                                var seen = Object.assign({}, self.returnableCurrenciesSeen);
+                                res.data.forEach(function (inv) {
+                                    var cCode = String((inv && (inv.account_currency_code || inv.currency_code)) || '').toUpperCase();
+                                    if (cCode) {
+                                        seen[cCode] = true;
+                                    }
+                                });
+                                self.returnableCurrenciesSeen = seen;
+
+                                if (append) {
+                                    var existingIds = {};
+                                    var merged = self.returnableInvoices.slice();
+                                    merged.forEach(function (inv) { existingIds[Number(inv.id)] = true; });
+                                    res.data.forEach(function (inv) {
+                                        if (!existingIds[Number(inv.id)]) {
+                                            existingIds[Number(inv.id)] = true;
+                                            merged.push(inv);
+                                        }
+                                    });
+                                    self.returnableInvoices = merged;
+                                } else {
+                                    self.returnableInvoices = res.data;
+                                }
+
+                                if (res.meta) {
+                                    self.returnableMeta = {
+                                        current_page: Number(res.meta.current_page) || targetPage,
+                                        last_page: Number(res.meta.last_page) || 1,
+                                        per_page: Number(res.meta.per_page) || 25,
+                                        total: Number(res.meta.total) || self.returnableInvoices.length,
+                                        has_more: Boolean(res.meta.has_more)
+                                    };
+                                } else {
+                                    self.returnableMeta = {
+                                        current_page: 1,
+                                        last_page: 1,
+                                        per_page: 25,
+                                        total: self.returnableInvoices.length,
+                                        has_more: false
+                                    };
+                                }
+                            });
+                        },
+
+                        loadMoreReturnableInvoices: function () {
+                            if (this.loadingMoreReturnableInvoices || !this.returnableMeta.has_more || !this.$store.ui.isOnline) {
+                                return;
+                            }
+                            this.fetchReturnableInvoices((Number(this.returnableMeta.current_page) || 1) + 1, true);
+                        },
+
+                        onReturnableSearchInput: function () {
+                            var self = this;
+                            if (this.returnableSearchTimer) {
+                                clearTimeout(this.returnableSearchTimer);
+                            }
+                            if (!this.$store.ui.isOnline) {
+                                return;
+                            }
+                            this.returnableSearchTimer = setTimeout(function () {
+                                self.fetchReturnableInvoices(1, false);
+                            }, 350);
+                        },
+
+                        clearReturnableSearch: function () {
+                            if (this.returnableSearchTimer) {
+                                clearTimeout(this.returnableSearchTimer);
+                            }
+                            this.returnableSearchQuery = '';
+                            if (this.$store.ui.isOnline) {
+                                this.fetchReturnableInvoices(1, false);
+                            }
+                        },
+
+                        toggleReturnableOnly: function () {
+                            this.returnableFilterOnlyReturnable = !this.returnableFilterOnlyReturnable;
+                            if (this.$store.ui.isOnline) {
+                                this.fetchReturnableInvoices(1, false);
+                            }
+                        },
+
+                        setReturnableDays: function (days) {
+                            this.returnableFilterDays = String(days || '');
+                            if (this.$store.ui.isOnline) {
+                                this.fetchReturnableInvoices(1, false);
+                            }
+                        },
+
+                        setReturnableCurrency: function (code) {
+                            this.returnableFilterCurrency = String(code || '').toUpperCase();
+                            if (this.$store.ui.isOnline) {
+                                this.fetchReturnableInvoices(1, false);
+                            }
+                        },
+
+                        resetReturnableFilters: function () {
+                            if (this.returnableSearchTimer) {
+                                clearTimeout(this.returnableSearchTimer);
+                            }
+                            this.returnableSearchQuery = '';
+                            this.returnableFilterOnlyReturnable = false;
+                            this.returnableFilterDays = '';
+                            this.returnableFilterCurrency = '';
+                            if (this.$store.ui.isOnline) {
+                                this.fetchReturnableInvoices(1, false);
+                            }
+                        },
+
+                        get returnableCurrencyOptions() {
+                            var order = { SAR: 0, YER: 1, USD: 2 };
+                            var map = this.returnableCurrenciesSeen || {};
+                            return Object.keys(map).filter(Boolean).sort(function (a, b) {
+                                var ia = order.hasOwnProperty(a) ? order[a] : 99;
+                                var ib = order.hasOwnProperty(b) ? order[b] : 99;
+                                return ia !== ib ? ia - ib : a.localeCompare(b);
+                            });
+                        },
+
+                        get hasActiveReturnableFilters() {
+                            return Boolean(
+                                String(this.returnableSearchQuery || '').trim() !== '' ||
+                                this.returnableFilterDays !== '' ||
+                                this.returnableFilterCurrency !== '' ||
+                                this.returnableFilterOnlyReturnable
+                            );
+                        },
+
+                        get filteredReturnableInvoices() {
+                            var self = this;
+                            var q = String(this.returnableSearchQuery || '').trim().toLowerCase();
+                            var qNum = q !== '' ? Number(q.replace(/[, ]/g, '')) : NaN;
+                            var hasNumericQ = q !== '' && !Number.isNaN(qNum);
+                            var daysNum = this.returnableFilterDays !== '' ? Number(this.returnableFilterDays) : 0;
+                            var cutoffMs = daysNum > 0 ? (Date.now() - (daysNum * 86400000)) : 0;
+                            var currFilter = String(this.returnableFilterCurrency || '').toUpperCase();
+
+                            return (this.returnableInvoices || []).filter(function (inv) {
+                                if (!inv) {
+                                    return false;
+                                }
+                                if (self.returnableFilterOnlyReturnable && self.$store.ui.isInvoiceFullyReturned(inv)) {
+                                    return false;
+                                }
+                                if (currFilter !== '') {
+                                    var invCurr = String(inv.account_currency_code || inv.currency_code || 'SAR').toUpperCase();
+                                    if (invCurr !== currFilter) {
+                                        return false;
+                                    }
+                                }
+                                if (cutoffMs > 0) {
+                                    var rawDate = inv.device_created_at || inv.created_at;
+                                    var parsedMs = rawDate ? Date.parse(rawDate) : NaN;
+                                    if (!Number.isNaN(parsedMs) && parsedMs < cutoffMs) {
+                                        return false;
+                                    }
+                                }
+                                if (q !== '') {
+                                    var invNum = String(inv.invoice_number || '').toLowerCase();
+                                    var refNum = String(inv.resolved_reference_number || '').toLowerCase();
+                                    var uuid = String(inv.client_uuid || '').toLowerCase();
+                                    var matchesHeader = invNum.indexOf(q) !== -1 || refNum.indexOf(q) !== -1 || uuid.indexOf(q) !== -1;
+                                    var matchesAmount = false;
+                                    if (hasNumericQ) {
+                                        var totOrig = Number(inv.grand_total_original != null ? inv.grand_total_original : inv.grand_total_base);
+                                        var totBase = Number(inv.grand_total_base != null ? inv.grand_total_base : totOrig);
+                                        matchesAmount = Math.abs(totOrig - qNum) < 0.01 || Math.abs(totBase - qNum) < 0.01;
+                                    }
+                                    var matchesItem = Array.isArray(inv.items) && inv.items.some(function (it) {
+                                        return String((it && (it.product_name || it.name)) || '').toLowerCase().indexOf(q) !== -1;
+                                    });
+                                    if (!matchesHeader && !matchesAmount && !matchesItem) {
+                                        return false;
+                                    }
+                                }
+                                return true;
+                            });
+                        },
+
+                        get returnableResultSummaryText() {
+                            var shown = this.filteredReturnableInvoices.length;
+                            if (shown === 0) {
+                                return 'لا توجد فواتير مطابقة';
+                            }
+                            if (this.$store.ui.isOnline && this.returnableMeta && Number(this.returnableMeta.total) > 0) {
+                                return 'عرض ' + shown + ' من ' + Number(this.returnableMeta.total) + ' فاتورة';
+                            }
+                            return 'عرض ' + shown + ' فاتورة';
+                        },
+
+                        formatInvoiceProductPreview: function (inv) {
+                            if (!inv || !Array.isArray(inv.items) || inv.items.length === 0) {
+                                return { tokens: [], extraCount: 0 };
+                            }
+                            var q = String(this.returnableSearchQuery || '').trim().toLowerCase();
+                            var seen = {};
+                            var names = [];
+                            inv.items.forEach(function (it) {
+                                var name = String((it && (it.product_name || it.name)) || '').trim();
+                                if (!name || seen[name]) {
+                                    return;
+                                }
+                                seen[name] = true;
+                                names.push({
+                                    name: name,
+                                    matched: q !== '' && name.toLowerCase().indexOf(q) !== -1
+                                });
+                            });
+                            if (q !== '') {
+                                names.sort(function (a, b) {
+                                    return (b.matched ? 1 : 0) - (a.matched ? 1 : 0);
+                                });
+                            }
+                            var maxShow = 3;
+                            return {
+                                tokens: names.slice(0, maxShow),
+                                extraCount: Math.max(0, names.length - maxShow)
+                            };
                         },
 
                         selectReturnableInvoiceForReturn: function (inv) {
@@ -6458,6 +7105,71 @@
                                 'العميل: ' + this.customerName + '\n' +
                                 'الرصيد الحالي: ' + window.JawasBalance.text(this.balance, curr);
                             window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+                        },
+
+                        openStatementShareDocument: function () {
+                            var self = this;
+                            var serverId = this.resolvedServerCustomerId;
+                            var accounts = (this.customerAccounts || []).map(function (a) {
+                                return {
+                                    id: a.id || null,
+                                    currency_code: String(a.currency_code || 'SAR').toUpperCase(),
+                                    current_balance: Number(a.current_balance) || 0
+                                };
+                            });
+                            if (accounts.length === 0) {
+                                accounts.push({
+                                    id: null,
+                                    currency_code: this.currentAccountCurrencyCode || 'SAR',
+                                    current_balance: Number(this.balance) || 0
+                                });
+                            }
+
+                            var seen = {};
+                            var combined = [];
+                            var pushEntry = function (entry) {
+                                if (!entry) { return; }
+                                var key = entry.id != null
+                                    ? ('id_' + String(entry.id))
+                                    : ((entry.client_uuid || '') + '_' + (entry.entry_type || '') + '_' + (entry.reference_number || ''));
+                                if (seen[key]) { return; }
+                                seen[key] = true;
+                                combined.push(entry);
+                            };
+
+                            (this.allPendingCustomerEntries || []).forEach(pushEntry);
+                            (this.serverEntries || []).forEach(pushEntry);
+
+                            if (serverId && window.JawasApi && typeof window.JawasApi.getCachedCustomerStatement === 'function') {
+                                accounts.forEach(function (acc) {
+                                    var cached = window.JawasApi.getCachedCustomerStatement(serverId, acc.id || acc.currency_code);
+                                    if (cached && Array.isArray(cached.entries)) {
+                                        cached.entries.forEach(pushEntry);
+                                    }
+                                });
+                                var cachedDefault = window.JawasApi.getCachedCustomerStatement(serverId);
+                                if (cachedDefault && Array.isArray(cachedDefault.entries)) {
+                                    cachedDefault.entries.forEach(pushEntry);
+                                }
+                            }
+
+                            if (this.liveCustomer && Array.isArray(this.liveCustomer.recent_ledger_entries)) {
+                                this.liveCustomer.recent_ledger_entries.forEach(pushEntry);
+                            }
+
+                            var locParts = [];
+                            if (this.customerRegionLabel) { locParts.push(this.customerRegionLabel); }
+                            if (this.customerAddress) { locParts.push(this.customerAddress); }
+                            if (this.customerPhoneLocal) { locParts.push(this.customerPhoneLocal); }
+
+                            this.$store.ui.openStatementShareModal({
+                                customer_id: serverId || null,
+                                customer_name: this.customerName,
+                                customer_meta: locParts.join(' • '),
+                                customer_whatsapp_phone: this.customerWhatsappPhone,
+                                accounts: accounts,
+                                entries: combined
+                            });
                         },
 
                         formatDateLabel: formatReceiptDateTime,

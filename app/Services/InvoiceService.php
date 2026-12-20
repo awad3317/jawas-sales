@@ -168,13 +168,6 @@ class InvoiceService
                 );
             }
 
-            if ($applyClearance && $cartonsQty <= 0) {
-                throw DomainValidationException::withMessage(
-                    "items.{$index}.apply_clearance",
-                    'عرض التصفية يطبق على الكراتين فقط (يجب أن تكون كمية الكراتين أكبر من صفر).'
-                );
-            }
-
             $normalizedItems[] = [
                 'original_index' => $index,
                 'product_id' => $productId,
@@ -369,6 +362,7 @@ class InvoiceService
                     $standardCartonPrice = round((float) $product->carton_price, 2);
                     $smallUnitPrice = round((float) $product->small_unit_price, 2);
                     $effectiveCartonPrice = $standardCartonPrice;
+                    $effectiveSmallUnitPrice = $smallUnitPrice;
                     $isClearance = false;
                     $clearanceDiscount = null;
                     $distributorClearance = null;
@@ -383,7 +377,7 @@ class InvoiceService
                             ->lockForUpdate()
                             ->first();
 
-                        if ($distributorClearance !== null && $distributorClearance->remainingCartons() <= 0) {
+                        if ($distributorClearance !== null && $distributorClearance->remainingBaseUnits($unitsPerCarton) <= 0) {
                             $distributorClearance->update([
                                 'is_active' => false,
                                 'deactivated_at' => $now,
@@ -392,20 +386,21 @@ class InvoiceService
                         }
 
                         if ($distributorClearance !== null) {
-                            $remainingDistCartons = $distributorClearance->remainingCartons();
-                            if ($cartonsQty > $remainingDistCartons) {
-                                $majorUnit = $product->majorUnitName();
+                            $remainingDistBase = $distributorClearance->remainingBaseUnits($unitsPerCarton);
+                            if ($baseUnitsQty > $remainingDistBase) {
+                                $remainingFormatted = $product->formatStock($remainingDistBase);
 
                                 throw DomainValidationException::withMessage(
                                     "items.{$origIndex}.apply_clearance",
-                                    "الكمية المطلوبة بسعر التصفية تتجاوز الحد المتبقي المسموح لك ({$remainingDistCartons} {$majorUnit}) للمنتج {$product->name}."
+                                    "الكمية المطلوبة بسعر التصفية تتجاوز الحد المتبقي المسموح لك ({$remainingFormatted}) للمنتج {$product->name}."
                                 );
                             }
 
                             $effectiveCartonPrice = round((float) $distributorClearance->clearance_price, 2);
+                            $effectiveSmallUnitPrice = $product->isCartonOnly()
+                                ? $smallUnitPrice
+                                : $distributorClearance->effectiveClearanceUnitPrice($product);
                             $isClearance = true;
-                            $perCartonDiscount = max(0.0, round($standardCartonPrice - $effectiveCartonPrice, 2));
-                            $lineDiscountOriginal = round($cartonsQty * $perCartonDiscount, 2);
                         } else {
                             $clearanceDiscount = ClearanceDiscount::query()
                                 ->where('product_id', $product->id)
@@ -432,6 +427,13 @@ class InvoiceService
                                 );
                             }
 
+                            if ($cartonsQty <= 0) {
+                                throw DomainValidationException::withMessage(
+                                    "items.{$origIndex}.apply_clearance",
+                                    'عرض التصفية يطبق على الكراتين فقط (يجب أن تكون كمية الكراتين أكبر من صفر).'
+                                );
+                            }
+
                             $clearanceBaseUnitsNeeded = $cartonsQty * $unitsPerCarton;
                             if ((int) $clearanceDiscount->max_base_units > 0 && $clearanceBaseUnitsNeeded > $clearanceDiscount->remainingBaseUnits()) {
                                 $remainingClearanceFormatted = $product->formatStock($clearanceDiscount->remainingBaseUnits());
@@ -444,13 +446,14 @@ class InvoiceService
 
                             $effectiveCartonPrice = round((float) $clearanceDiscount->clearance_carton_price, 2);
                             $isClearance = true;
-                            $perCartonDiscount = max(0.0, round($standardCartonPrice - $effectiveCartonPrice, 2));
-                            $lineDiscountOriginal = round($cartonsQty * $perCartonDiscount, 2);
                         }
                     }
 
                     $standardLineSubtotal = round(($cartonsQty * $standardCartonPrice) + ($smallUnitsQty * $smallUnitPrice), 2);
-                    $effectiveLineTotal = round(($cartonsQty * $effectiveCartonPrice) + ($smallUnitsQty * $smallUnitPrice), 2);
+                    $effectiveLineTotal = round(($cartonsQty * $effectiveCartonPrice) + ($smallUnitsQty * $effectiveSmallUnitPrice), 2);
+                    if ($isClearance) {
+                        $lineDiscountOriginal = max(0.0, round($standardLineSubtotal - $effectiveLineTotal, 2));
+                    }
 
                     $unitType = ($cartonsQty > 0 && $smallUnitsQty > 0)
                         ? 'mixed'
@@ -470,6 +473,7 @@ class InvoiceService
                         'units_per_carton' => $unitsPerCarton,
                         'base_units_qty' => $baseUnitsQty,
                         'effective_carton_price' => $effectiveCartonPrice,
+                        'effective_small_unit_price' => $effectiveSmallUnitPrice,
                         'small_unit_price' => $smallUnitPrice,
                         'is_clearance' => $isClearance,
                         'line_standard_original' => $standardLineSubtotal,
@@ -672,7 +676,7 @@ class InvoiceService
 
                         $primaryUnitSnapshot = $line['cartons_qty'] > 0
                             ? $line['effective_carton_price']
-                            : $line['small_unit_price'];
+                            : $line['effective_small_unit_price'];
 
                         InvoiceItem::query()->create([
                             'invoice_id' => $invoice->id,
@@ -684,7 +688,7 @@ class InvoiceService
                             'base_units_deducted' => $line['base_units_qty'],
                             'unit_price_snapshot' => number_format($primaryUnitSnapshot, 2, '.', ''),
                             'carton_price_snapshot' => number_format($line['effective_carton_price'], 2, '.', ''),
-                            'small_unit_price_snapshot' => number_format($line['small_unit_price'], 2, '.', ''),
+                            'small_unit_price_snapshot' => number_format($line['effective_small_unit_price'], 2, '.', ''),
                             'is_clearance' => $line['is_clearance'],
                             'clearance_discount_id' => $clearanceDiscount?->id,
                             'distributor_clearance_id' => $distributorClearance?->id,
@@ -712,9 +716,15 @@ class InvoiceService
                         ]);
 
                         if ($distributorClearance !== null) {
-                            $nextUsedCartons = (int) $distributorClearance->used_cartons + (int) $line['cartons_qty'];
-                            $updateAttrs = ['used_cartons' => $nextUsedCartons];
-                            if ($nextUsedCartons >= (int) $distributorClearance->max_cartons) {
+                            $upc = max(1, (int) $line['units_per_carton']);
+                            $maxBaseUnits = $distributorClearance->effectiveMaxBaseUnits($upc);
+                            $nextUsedBaseUnits = $distributorClearance->effectiveUsedBaseUnits($upc) + (int) $line['base_units_qty'];
+                            $nextUsedCartons = intdiv($nextUsedBaseUnits, $upc);
+                            $updateAttrs = [
+                                'used_base_units' => $nextUsedBaseUnits,
+                                'used_cartons' => $nextUsedCartons,
+                            ];
+                            if ($maxBaseUnits > 0 && $nextUsedBaseUnits >= $maxBaseUnits) {
                                 $updateAttrs['is_active'] = false;
                                 $updateAttrs['deactivated_at'] = $now;
                             }

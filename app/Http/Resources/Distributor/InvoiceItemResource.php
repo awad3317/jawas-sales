@@ -106,8 +106,10 @@ class InvoiceItemResource extends JsonResource
             'is_clearance' => (bool) $this->is_clearance,
             'clearance_discount_applied' => (bool) $this->is_clearance,
             'clearance_discount_id' => $this->clearance_discount_id,
+            'distributor_clearance_id' => $this->distributor_clearance_id,
             'discount_amount' => $this->discount_amount_base,
             'discount_amount_base' => $this->discount_amount_base,
+            'total_price' => $this->line_total_base,
             'line_total' => $this->line_total_base,
             'line_total_base' => $this->line_total_base,
         ];

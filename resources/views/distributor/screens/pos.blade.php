@@ -250,7 +250,7 @@
                             <template x-if="!isCartonOnlyProduct(product)">
                                 <span>
                                     •
-                                    <span class="font-bold text-light-on-surface dark:text-dark-on-surface" x-text="formatMoney(product.small_unit_price) + ' ' + product.currency_symbol"></span>
+                                    <span class="font-bold text-light-on-surface dark:text-dark-on-surface" x-text="formatMoney(effectiveSmallUnitPrice(product)) + ' ' + product.currency_symbol"></span>
                                     /<span x-text="product.small_unit_name"></span>
                                 </span>
                             </template>
@@ -289,7 +289,7 @@
                     </div>
                 </button>
 
-                {{-- Expanded Accordion Body: Dual Steppers + Carton Clearance Toggle + Line Summary --}}
+                {{-- Expanded Accordion Body: Dual Steppers + Clearance Toggle + Line Summary --}}
                 <div
                     x-cloak
                     x-show="expandedProductId === product.id"
@@ -353,7 +353,7 @@
                             <div class="flex items-center justify-between gap-1 text-[11px]">
                                 <span class="font-extrabold text-light-on-surface dark:text-dark-on-surface truncate" x-text="product.small_unit_name">باكت</span>
                                 <span class="font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
-                                    <span x-text="formatMoney(product.small_unit_price)"></span> <span x-text="product.currency_symbol"></span>
+                                    <span x-text="formatMoney(effectiveSmallUnitPrice(product))"></span> <span x-text="product.currency_symbol"></span>
                                 </span>
                             </div>
 
@@ -403,34 +403,34 @@
                         ⚠ الكمية المدخلة تتجاوز مخزون السيارة المتاح (<span x-text="product.stock_badge"></span>)
                     </div>
 
-                    {{-- Clearance Discount Checkbox (Major Units Only) --}}
+                    {{-- Clearance Discount Toggle --}}
                     <template x-if="product.has_clearance">
                         <div class="space-y-1.5">
                             <button
                                 type="button"
                                 @click="toggleClearance(product)"
                                 :disabled="submitting"
-                                :class="product.use_clearance && cartonsQty(product) > 0
+                                :class="product.use_clearance && totalEnteredBaseUnits(product) > 0
                                     ? 'bg-warning/25 border-warning ring-1 ring-warning text-light-warning-text dark:text-dark-warning-text'
                                     : 'bg-light-warning-bg dark:bg-dark-warning-bg border-warning/70 text-light-warning-text dark:text-dark-warning-text'"
                                 class="w-full px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center justify-between gap-2 transition"
                             >
                                 <span class="flex items-center gap-1.5 text-right min-w-0">
                                     <span>⚡</span>
-                                    <span class="truncate" x-text="product.clearance_label || ('تطبيق سعر التصفية (' + formatMoney(product.clearance_price) + ' ر.ي / ' + product.large_unit_name + ')')"></span>
+                                    <span class="truncate" x-text="product.clearance_label || ('تطبيق سعر التصفية (' + formatMoney(product.clearance_price > 0 ? product.clearance_price : product.clearance_unit_price) + ' ' + product.currency_symbol + ' / ' + (product.clearance_price > 0 ? product.large_unit_name : product.small_unit_name) + ')')"></span>
                                 </span>
                                 <span class="flex items-center gap-1.5 shrink-0">
-                                    <span x-show="cartonsQty(product) === 0" class="text-[10px] font-bold opacity-80" x-text="'(لـ ' + product.large_unit_name + ' فقط)'"></span>
+                                    <span x-show="!product.clearance_allows_small_units && cartonsQty(product) === 0" class="text-[10px] font-bold opacity-80" x-text="'(لـ ' + product.large_unit_name + ' فقط)'"></span>
                                     <span
                                         class="w-4 h-4 rounded border border-current flex items-center justify-center text-[10px]"
-                                        x-text="(product.use_clearance && cartonsQty(product) > 0) ? '✓' : ''"
+                                        x-text="(product.use_clearance && totalEnteredBaseUnits(product) > 0) ? '✓' : ''"
                                     ></span>
                                 </span>
                             </button>
                             <div
                                 x-show="exceedsClearanceCap(product)"
                                 class="rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger px-2.5 py-1.5 text-[11px] font-extrabold text-light-danger-text dark:text-dark-danger-text"
-                                x-text="'⚠ الحد المتاح بسعر التصفية هو ' + product.clearance_remaining_cartons + ' ' + product.large_unit_name + ' فقط.'"
+                                x-text="'⚠ الحد المتاح بسعر التصفية هو ' + formatClearanceRemainingText(product) + ' فقط.'"
                             ></div>
                         </div>
                     </template>

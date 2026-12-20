@@ -557,7 +557,7 @@ class AdminOperationalPolishV2Test extends TestCase
     public function test_two_decimal_exchange_rates_and_ui_contracts(): void
     {
         $adminHtml = (string) $this->get('/admin')->assertOk()->getContent();
-        $this->assertStringContainsString('assets/css/admin-overrides.css?v=21', $adminHtml);
+        $this->assertStringContainsString('assets/css/admin-overrides.css?v=22', $adminHtml);
         $this->assertStringContainsString('formatExchangeRate', $adminHtml);
         $this->assertStringContainsString('sm:grid-cols-12', $adminHtml);
         $this->assertStringContainsString('sm:col-span-7', $adminHtml);
@@ -566,7 +566,7 @@ class AdminOperationalPolishV2Test extends TestCase
         $this->assertStringContainsString('openDistributorClearanceModal', $adminHtml);
 
         $appHtml = (string) $this->get('/app')->assertOk()->getContent();
-        $this->assertStringContainsString('assets/css/distributor-overrides.css?v=25', $appHtml);
+        $this->assertStringContainsString('assets/css/distributor-overrides.css?v=26', $appHtml);
         $this->assertStringContainsString('formatExchangeRate', $appHtml);
 
         $posHtml = (string) $this->get('/app/pos')->assertOk()->getContent();
@@ -578,7 +578,7 @@ class AdminOperationalPolishV2Test extends TestCase
         $this->assertStringContainsString('createDistributorClearance', $adminApiJs);
         $this->assertStringContainsString('deleteDistributorClearance', $adminApiJs);
 
-        $this->assertStringContainsString('jawas-admin-pwa-v21', (string) $this->get('/admin/sw.js')->assertOk()->getContent());
-        $this->assertStringContainsString('jawas-distributor-pwa-v25', (string) file_get_contents(public_path('sw.js')));
+        $this->assertStringContainsString('jawas-admin-pwa-v22', (string) $this->get('/admin/sw.js')->assertOk()->getContent());
+        $this->assertStringContainsString('jawas-distributor-pwa-v26', (string) file_get_contents(public_path('sw.js')));
     }
 }

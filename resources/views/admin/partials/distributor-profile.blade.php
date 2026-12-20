@@ -251,10 +251,10 @@
                                     <div class="flex items-center gap-1.5 flex-wrap mt-1">
                                         <span x-show="isCartonOnlyItem(st)" class="inline-flex px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#313D4A] text-[10px] font-bold text-[#64748B] dark:text-slate-300" x-text="(st.major_unit_name || st.large_unit_name || 'كرتون') + ' فقط'"></span>
                                         <template x-if="st.active_clearance">
-                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[10.5px] font-extrabold border border-amber-200/70 dark:border-amber-500/30">
-                                                <span x-text="'سعر تصفية: ' + formatMoney(st.active_clearance.clearance_price) + ' ' + currencySymbol(st.currency_code || 'SAR')"></span>
-                                                <span x-text="'• متبقي ' + st.active_clearance.remaining_cartons + ' / ' + st.active_clearance.max_cartons + ' ' + (st.major_unit_name || st.large_unit_name || 'كرتون')"></span>
-                                            </span>
+                                            <span
+                                                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[10.5px] font-extrabold border border-amber-200/70 dark:border-amber-500/30"
+                                                x-text="formatAdminClearanceBadge(st)"
+                                            ></span>
                                         </template>
                                     </div>
                                     <div x-show="st.active_clearance && st.active_clearance.reason" class="text-[10.5px] font-semibold text-[#64748B] dark:text-[#94A3B8] mt-0.5" x-text="'السبب: ' + st.active_clearance.reason"></div>
@@ -274,7 +274,7 @@
                                         <button
                                             type="button"
                                             @click="openDistributorClearanceModal(st)"
-                                            :disabled="!isOnline || !distributorProfileData.active_cycle || Number(st.whole_cartons !== undefined ? st.whole_cartons : st.cartons_qty) < 1"
+                                            :disabled="!isOnline || !distributorProfileData.active_cycle || !hasAnyVanStock(st)"
                                             class="admin-tap px-2.5 h-8 rounded-lg bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-[#D97706] dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 text-[11px] font-extrabold disabled:opacity-45"
                                             x-text="st.active_clearance ? 'تعديل السعر' : 'سعر تصفية'"
                                         ></button>
@@ -298,7 +298,7 @@
                             <div class="text-left font-extrabold text-sm text-[#059669] dark:text-[#10B981] shrink-0" x-text="formatMoney(st.estimated_value != null ? st.estimated_value : (st.estimated_value_yer || 0)) + ' ' + currencySymbol(st.currency_code || 'SAR')"></div>
                         </div>
                         <div x-show="st.active_clearance" class="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 text-[11px] font-extrabold">
-                            <span x-text="st.active_clearance ? ('تصفية: ' + formatMoney(st.active_clearance.clearance_price) + ' ' + currencySymbol(st.currency_code || 'SAR') + ' • متبقي ' + st.active_clearance.remaining_cartons + ' / ' + st.active_clearance.max_cartons + ' ' + (st.major_unit_name || st.large_unit_name || 'كرتون')) : ''"></span>
+                            <span x-text="formatAdminClearanceBadge(st)"></span>
                         </div>
                         <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#2E3A47]">
                             <button
@@ -311,7 +311,7 @@
                             <button
                                 type="button"
                                 @click="openDistributorClearanceModal(st)"
-                                :disabled="!isOnline || !distributorProfileData.active_cycle || Number(st.whole_cartons !== undefined ? st.whole_cartons : st.cartons_qty) < 1"
+                                :disabled="!isOnline || !distributorProfileData.active_cycle || !hasAnyVanStock(st)"
                                 class="admin-tap px-3 h-8 rounded-lg bg-amber-50 dark:bg-amber-500/15 text-[#D97706] dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 text-[11px] font-extrabold disabled:opacity-45"
                                 x-text="st.active_clearance ? 'تعديل التصفية' : 'سعر تصفية'"
                             ></button>

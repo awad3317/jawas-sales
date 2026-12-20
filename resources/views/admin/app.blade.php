@@ -41,7 +41,7 @@
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=21">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=22">
     <script src="{{ asset('js/jawas-image.js') }}?v={{ $jawasImageVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
@@ -1509,47 +1509,134 @@
 
             <div x-show="distributorClearanceError !== ''" class="rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 px-3 py-2 text-xs font-extrabold text-[#E11D48] dark:text-rose-300" x-text="distributorClearanceError"></div>
 
-            <div x-show="distributorClearanceTargetStock" class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3 grid grid-cols-2 gap-2 text-xs tabular-nums">
+            <div x-show="distributorClearanceTargetStock" class="rounded-xl bg-[#F8FAFC] dark:bg-[#1A222C] border border-[#E2E8F0] dark:border-[#2E3A47] p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs tabular-nums">
                 <div>
                     <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">السعر الأساسي</div>
                     <div class="font-extrabold text-[#1C2434] dark:text-white mt-0.5" x-text="formatMoney(distributorClearanceTargetStock ? distributorClearanceTargetStock.standard_carton_price : 0) + ' ' + currencySymbol(distributorClearanceTargetStock ? (distributorClearanceTargetStock.currency_code || 'SAR') : 'SAR') + ' / ' + (distributorClearanceTargetStock ? distributorClearanceTargetStock.major_unit_name : 'كرتون')"></div>
+                    <div
+                        x-show="distributorClearanceTargetStock && !distributorClearanceTargetStock.is_carton_only"
+                        class="text-[10.5px] font-bold text-[#64748B] dark:text-[#94A3B8] mt-0.5"
+                        x-text="distributorClearanceTargetStock && !distributorClearanceTargetStock.is_carton_only ? (formatMoney(distributorClearanceTargetStock.standard_unit_price) + ' ' + currencySymbol(distributorClearanceTargetStock.currency_code || 'SAR') + ' / ' + distributorClearanceTargetStock.small_unit_name + ' • السعة ' + distributorClearanceTargetStock.units_per_carton) : ''"
+                    ></div>
                 </div>
                 <div>
-                    <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">المتوفر في السيارة</div>
-                    <div class="font-extrabold text-[#059669] dark:text-[#10B981] mt-0.5" x-text="distributorClearanceTargetStock ? (distributorClearanceTargetStock.whole_cartons + ' ' + distributorClearanceTargetStock.major_unit_name) : '0'"></div>
+                    <div class="text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">المتاح بالسيارة</div>
+                    <div
+                        class="font-extrabold text-[#059669] dark:text-[#10B981] mt-0.5"
+                        x-text="distributorClearanceTargetStock ? (distributorClearanceTargetStock.is_carton_only ? (distributorClearanceTargetStock.available_cartons + ' ' + distributorClearanceTargetStock.major_unit_name) : (distributorClearanceTargetStock.available_cartons + ' ' + distributorClearanceTargetStock.major_unit_name + ' و ' + distributorClearanceTargetStock.available_units + ' ' + distributorClearanceTargetStock.small_unit_name)) : '0'"
+                    ></div>
+                    <div
+                        x-show="distributorClearanceTargetStock && distributorClearanceTargetStock.active_clearance && Number(distributorClearanceTargetStock.active_clearance.used_base_units || 0) > 0"
+                        class="text-[10.5px] font-bold text-[#D97706] dark:text-amber-300 mt-0.5"
+                        x-text="distributorClearanceTargetStock && distributorClearanceTargetStock.active_clearance ? ('المُستهلك من العرض الحالي: ' + formatAdminClearanceQuota(Math.floor(Number(distributorClearanceTargetStock.active_clearance.used_base_units || 0) / Math.max(1, Number(distributorClearanceTargetStock.units_per_carton || 1))), Number(distributorClearanceTargetStock.active_clearance.used_base_units || 0) % Math.max(1, Number(distributorClearanceTargetStock.units_per_carton || 1)), distributorClearanceTargetStock.major_unit_name, distributorClearanceTargetStock.small_unit_name, distributorClearanceTargetStock.is_carton_only)) : ''"
+                    ></div>
                 </div>
             </div>
 
             <form @submit.prevent="submitDistributorClearance()" class="space-y-3.5">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div class="space-y-1">
-                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]" x-text="'سعر التصفية (' + currencySymbol(distributorClearanceTargetStock ? (distributorClearanceTargetStock.currency_code || 'SAR') : 'SAR') + ' / ' + (distributorClearanceTargetStock ? distributorClearanceTargetStock.major_unit_name : 'كرتون') + ')'"></label>
-                        <input
-                            type="number"
-                            min="1"
-                            step="0.01"
-                            inputmode="decimal"
-                            x-model="distributorClearanceForm.clearance_price"
-                            required
-                            placeholder="0.00"
-                            class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
-                        >
-                    </div>
+                {{-- Carton-Only Product Form --}}
+                <template x-if="!distributorClearanceTargetStock || distributorClearanceTargetStock.is_carton_only">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="space-y-1">
+                            <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]" x-text="'سعر التصفية (' + currencySymbol(distributorClearanceTargetStock ? (distributorClearanceTargetStock.currency_code || 'SAR') : 'SAR') + ' / ' + (distributorClearanceTargetStock ? distributorClearanceTargetStock.major_unit_name : 'كرتون') + ')'"></label>
+                            <input
+                                type="number"
+                                min="0.01"
+                                step="0.01"
+                                inputmode="decimal"
+                                x-model="distributorClearanceForm.clearance_price"
+                                placeholder="0.00"
+                                class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                            >
+                        </div>
 
-                    <div class="space-y-1">
-                        <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]" x-text="'سقف الكمية (' + (distributorClearanceTargetStock ? distributorClearanceTargetStock.major_unit_name : 'كرتون') + ')'"></label>
-                        <input
-                            type="number"
-                            min="1"
-                            :max="distributorClearanceTargetStock ? Math.max(1, Number(distributorClearanceTargetStock.whole_cartons || 1)) : 1"
-                            step="1"
-                            inputmode="numeric"
-                            x-model="distributorClearanceForm.max_cartons"
-                            required
-                            class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
-                        >
+                        <div class="space-y-1">
+                            <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]" x-text="'سقف الكمية (' + (distributorClearanceTargetStock ? distributorClearanceTargetStock.major_unit_name : 'كرتون') + ')'"></label>
+                            <input
+                                type="number"
+                                min="1"
+                                :max="distributorClearanceTargetStock ? Math.max(1, Number(distributorClearanceTargetStock.available_cartons || 1)) : 1"
+                                step="1"
+                                inputmode="numeric"
+                                x-model="distributorClearanceForm.max_cartons"
+                                class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                            >
+                        </div>
                     </div>
-                </div>
+                </template>
+
+                {{-- Dual-Unit Product Form (Cartons + Small Units / Packets) --}}
+                <template x-if="distributorClearanceTargetStock && !distributorClearanceTargetStock.is_carton_only">
+                    <div class="space-y-3.5">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div class="space-y-1">
+                                <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]" x-text="'سعر تصفية ' + distributorClearanceTargetStock.major_unit_name + ' (' + currencySymbol(distributorClearanceTargetStock.currency_code || 'SAR') + ')'"></label>
+                                <input
+                                    type="number"
+                                    min="0.01"
+                                    step="0.01"
+                                    inputmode="decimal"
+                                    x-ref="clearanceCartonPriceInput"
+                                    :value="distributorClearanceForm.clearance_price"
+                                    @input="onClearanceCartonPriceInput($event.target.value)"
+                                    placeholder="0.00"
+                                    class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                                >
+                            </div>
+
+                            <div class="space-y-1">
+                                <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]" x-text="'سعر تصفية ' + distributorClearanceTargetStock.small_unit_name + ' (' + currencySymbol(distributorClearanceTargetStock.currency_code || 'SAR') + ')'"></label>
+                                <input
+                                    type="number"
+                                    min="0.01"
+                                    step="0.01"
+                                    inputmode="decimal"
+                                    x-ref="clearanceUnitPriceInput"
+                                    :value="distributorClearanceForm.clearance_unit_price"
+                                    @input="onClearanceUnitPriceInput($event.target.value)"
+                                    placeholder="0.00"
+                                    :class="Number(distributorClearanceTargetStock.available_cartons || 0) === 0 ? 'border-amber-400 ring-1 ring-amber-400/50 dark:border-amber-400' : 'border-[#E2E8F0] dark:border-[#2E3A47]'"
+                                    class="w-full h-10 rounded-xl border bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                                >
+                            </div>
+                        </div>
+
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">الحد الأقصى للكمية</label>
+                                <button
+                                    type="button"
+                                    @click="fillFullAvailableClearanceQuota()"
+                                    class="admin-tap px-2.5 h-7 rounded-lg bg-[#EFF4FB] dark:bg-[#313D4A] hover:bg-[#E2E8F0] dark:hover:bg-[#3D4B5A] text-[10.5px] font-extrabold text-[#059669] dark:text-[#10B981] transition"
+                                >كامل المخزون المتاح</button>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div class="space-y-1">
+                                    <label class="block text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="distributorClearanceTargetStock.major_unit_name"></label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        step="1"
+                                        inputmode="numeric"
+                                        x-model="distributorClearanceForm.max_cartons"
+                                        class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                                    >
+                                </div>
+                                <div class="space-y-1">
+                                    <label class="block text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]" x-text="distributorClearanceTargetStock.small_unit_name"></label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        step="1"
+                                        inputmode="numeric"
+                                        x-model="distributorClearanceForm.max_units"
+                                        class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-[#F8FAFC] dark:bg-[#1A222C] px-3.5 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-[#F1F5F9] focus:outline-none focus:border-[#059669]"
+                                    >
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </template>
 
                 <div class="space-y-1">
                     <label class="block text-xs font-extrabold text-[#1C2434] dark:text-[#F1F5F9]">السبب / الملاحظة (اختياري)</label>
@@ -2563,7 +2650,7 @@
                 distributorClearanceSubmitting: false,
                 distributorClearanceError: '',
                 distributorClearanceTargetStock: null,
-                distributorClearanceForm: { clearance_price: '', max_cartons: 1, reason: '' },
+                distributorClearanceForm: { clearance_price: '', clearance_unit_price: '', max_cartons: 0, max_units: 0, reason: '' },
 
                 distributorProfileLoading: false,
                 distributorProfileOfflineMode: false,
@@ -7397,22 +7484,172 @@
                     }
                 },
 
-                openDistributorClearanceModal: function (stock) {
+                hasAnyVanStock: function (stock) {
                     if (!stock) {
+                        return false;
+                    }
+                    var base = Number(
+                        stock.quantity_in_base_units != null
+                            ? stock.quantity_in_base_units
+                            : (stock.quantity_base_units != null ? stock.quantity_base_units : stock.total_small_units)
+                    ) || 0;
+                    var cartons = Number(
+                        stock.cartons !== undefined
+                            ? stock.cartons
+                            : (stock.whole_cartons !== undefined ? stock.whole_cartons : stock.cartons_qty)
+                    ) || 0;
+                    var units = Number(
+                        stock.units !== undefined
+                            ? stock.units
+                            : stock.small_units_qty
+                    ) || 0;
+                    return base > 0 || cartons > 0 || units > 0;
+                },
+
+                formatAdminClearanceQuota: function (cartonsPart, unitsPart, majorUnit, smallUnit, isCartonOnly) {
+                    var c = Math.max(0, Math.floor(Number(cartonsPart) || 0));
+                    var u = isCartonOnly ? 0 : Math.max(0, Math.floor(Number(unitsPart) || 0));
+                    var lName = majorUnit || 'كرتون';
+                    var sName = smallUnit || 'باكت';
+                    if (c > 0 && u > 0) {
+                        return c + ' ' + lName + ' و ' + u + ' ' + sName;
+                    }
+                    if (c > 0) {
+                        return c + ' ' + lName;
+                    }
+                    if (u > 0) {
+                        return u + ' ' + sName;
+                    }
+                    return '0 ' + (isCartonOnly ? lName : sName);
+                },
+
+                formatAdminClearanceBadge: function (stock) {
+                    if (!stock || !stock.active_clearance) {
+                        return '';
+                    }
+                    var clr = stock.active_clearance;
+                    var sym = this.currencySymbol(stock.currency_code || 'SAR');
+                    var majorUnit = stock.major_unit_name || stock.large_unit_name || 'كرتون';
+                    var smallUnit = stock.small_unit_name || 'باكت';
+                    var upc = Math.max(1, Number(stock.units_per_carton) || 1);
+                    var isCartonOnly = this.isCartonOnlyItem(stock);
+
+                    var remCartons = clr.remaining_cartons_part !== undefined && clr.remaining_cartons_part !== null
+                        ? Number(clr.remaining_cartons_part)
+                        : (clr.remaining_base_units !== undefined && clr.remaining_base_units !== null
+                            ? Math.floor(Number(clr.remaining_base_units) / upc)
+                            : Number(clr.remaining_cartons || 0));
+                    var remUnits = isCartonOnly
+                        ? 0
+                        : (clr.remaining_units_part !== undefined && clr.remaining_units_part !== null
+                            ? Number(clr.remaining_units_part)
+                            : (clr.remaining_base_units !== undefined && clr.remaining_base_units !== null
+                                ? (Number(clr.remaining_base_units) % upc)
+                                : 0));
+                    var remText = this.formatAdminClearanceQuota(remCartons, remUnits, majorUnit, smallUnit, isCartonOnly);
+
+                    var priceText = '';
+                    if (isCartonOnly) {
+                        priceText = 'تصفية: ' + this.formatMoney(clr.clearance_price || 0) + ' ' + sym + '/' + majorUnit;
+                    } else {
+                        var hasUnitPrice = clr.clearance_unit_price !== null && clr.clearance_unit_price !== undefined && Number(clr.clearance_unit_price) > 0;
+                        var stockCartons = Number(stock.whole_cartons !== undefined ? stock.whole_cartons : (stock.cartons_qty !== undefined ? stock.cartons_qty : stock.cartons)) || 0;
+                        if ((remCartons <= 0 && remUnits > 0) || (stockCartons <= 0 && hasUnitPrice)) {
+                            var effUnit = hasUnitPrice ? Number(clr.clearance_unit_price) : (Math.round(((Number(clr.clearance_price || 0)) / upc) * 100) / 100);
+                            priceText = 'تصفية: ' + this.formatMoney(effUnit) + ' ' + sym + '/' + smallUnit;
+                        } else {
+                            priceText = 'تصفية: ' + this.formatMoney(clr.clearance_price || 0) + ' ' + sym + '/' + majorUnit;
+                            if (hasUnitPrice) {
+                                priceText += ' • ' + this.formatMoney(clr.clearance_unit_price) + ' ' + sym + '/' + smallUnit;
+                            }
+                        }
+                    }
+
+                    return priceText + ' • متبقي ' + remText;
+                },
+
+                onClearanceCartonPriceInput: function (rawValue) {
+                    this.distributorClearanceForm.clearance_price = rawValue;
+                    var target = this.distributorClearanceTargetStock;
+                    if (!target || target.is_carton_only) {
                         return;
                     }
-                    var wholeCartons = Math.max(0, Number(stock.whole_cartons !== undefined ? stock.whole_cartons : stock.cartons_qty) || 0);
-                    if (wholeCartons < 1) {
-                        this.notify('تخصيص سعر التصفية يتطلب وجود وحدة كبرى واحدة على الأقل في السيارة.', 'warning');
+                    var num = parseFloat(rawValue);
+                    if (Number.isFinite(num) && num > 0) {
+                        var upc = Math.max(1, Number(target.units_per_carton) || 1);
+                        this.distributorClearanceForm.clearance_unit_price = (Math.round((num / upc) * 100) / 100).toFixed(2);
+                    } else if (String(rawValue || '').trim() === '') {
+                        this.distributorClearanceForm.clearance_unit_price = '';
+                    }
+                },
+
+                onClearanceUnitPriceInput: function (rawValue) {
+                    this.distributorClearanceForm.clearance_unit_price = rawValue;
+                    var target = this.distributorClearanceTargetStock;
+                    if (!target || target.is_carton_only) {
+                        return;
+                    }
+                    var num = parseFloat(rawValue);
+                    if (Number.isFinite(num) && num > 0) {
+                        var upc = Math.max(1, Number(target.units_per_carton) || 1);
+                        this.distributorClearanceForm.clearance_price = (Math.round((num * upc) * 100) / 100).toFixed(2);
+                    } else if (String(rawValue || '').trim() === '') {
+                        this.distributorClearanceForm.clearance_price = '';
+                    }
+                },
+
+                fillFullAvailableClearanceQuota: function () {
+                    var target = this.distributorClearanceTargetStock;
+                    if (!target) {
+                        return;
+                    }
+                    this.distributorClearanceForm.max_cartons = Number(target.available_cartons || 0);
+                    this.distributorClearanceForm.max_units = target.is_carton_only ? 0 : Number(target.available_units || 0);
+                },
+
+                openDistributorClearanceModal: function (stock) {
+                    var self = this;
+                    if (!stock) {
                         return;
                     }
                     var prod = (this.products || []).find(function (p) {
                         return Number(p.id) === Number(stock.product_id);
                     });
+                    var isCartonOnly = this.isCartonOnlyItem(stock);
+                    var upc = isCartonOnly ? 1 : Math.max(1, Number(stock.units_per_carton || (prod && prod.units_per_carton)) || 1);
+                    var rawBase = stock.quantity_in_base_units != null
+                        ? Number(stock.quantity_in_base_units)
+                        : (stock.quantity_base_units != null ? Number(stock.quantity_base_units) : (stock.total_small_units != null ? Number(stock.total_small_units) : null));
+                    var rawCartons = Number(stock.whole_cartons !== undefined ? stock.whole_cartons : (stock.cartons_qty !== undefined ? stock.cartons_qty : stock.cartons)) || 0;
+                    var rawUnits = isCartonOnly ? 0 : (Number(stock.small_units_qty !== undefined ? stock.small_units_qty : stock.units) || 0);
+                    var availableBase = (rawBase !== null && Number.isFinite(rawBase))
+                        ? Math.max(0, Math.floor(rawBase))
+                        : Math.max(0, (Math.floor(rawCartons) * upc) + Math.floor(rawUnits));
+
+                    if (availableBase < 1) {
+                        this.notify('لا توجد كمية متاحة في سيارة الموزع لهذا الصنف.', 'warning');
+                        return;
+                    }
+
+                    var availableCartons = Math.floor(availableBase / upc);
+                    var availableUnits = isCartonOnly ? 0 : (availableBase % upc);
                     var majorUnit = stock.major_unit_name || stock.large_unit_name || (prod && (prod.major_unit_name || prod.large_unit_name)) || 'كرتون';
+                    var smallUnit = stock.small_unit_name || (prod && prod.small_unit_name) || 'باكت';
                     var currCode = String(stock.currency_code || (prod && prod.currency_code) || 'SAR').trim().toUpperCase();
                     var standardCartonPrice = Number(stock.carton_price || (prod && prod.carton_price) || 0);
+                    var standardUnitPrice = isCartonOnly ? standardCartonPrice : Number(stock.small_unit_price || (prod && prod.small_unit_price) || 0);
                     var existing = stock.active_clearance || null;
+
+                    var initialMaxCartons = availableCartons;
+                    var initialMaxUnits = availableUnits;
+                    if (existing) {
+                        var existingMaxBase = existing.max_base_units != null
+                            ? Number(existing.max_base_units)
+                            : (Number(existing.max_cartons || 0) * upc);
+                        var clampedBase = Math.min(availableBase, Math.max(1, existingMaxBase));
+                        initialMaxCartons = Math.floor(clampedBase / upc);
+                        initialMaxUnits = isCartonOnly ? 0 : (clampedBase % upc);
+                    }
 
                     this.distributorClearanceError = '';
                     this.distributorClearanceTargetStock = {
@@ -7420,16 +7657,33 @@
                         product_name: stock.product_name || (prod && prod.name) || '',
                         currency_code: currCode,
                         major_unit_name: majorUnit,
-                        whole_cartons: wholeCartons,
+                        small_unit_name: smallUnit,
+                        units_per_carton: upc,
+                        is_carton_only: isCartonOnly,
+                        whole_cartons: availableCartons,
+                        available_cartons: availableCartons,
+                        available_units: availableUnits,
+                        available_base_units: availableBase,
                         standard_carton_price: standardCartonPrice,
+                        standard_unit_price: standardUnitPrice,
                         active_clearance: existing
                     };
                     this.distributorClearanceForm = {
-                        clearance_price: existing ? String(existing.clearance_price) : '',
-                        max_cartons: existing ? Math.min(wholeCartons, Number(existing.max_cartons) || wholeCartons) : wholeCartons,
+                        clearance_price: existing && existing.clearance_price != null ? String(existing.clearance_price) : '',
+                        clearance_unit_price: !isCartonOnly && existing && existing.clearance_unit_price != null ? String(existing.clearance_unit_price) : '',
+                        max_cartons: initialMaxCartons,
+                        max_units: initialMaxUnits,
                         reason: existing && existing.reason ? String(existing.reason) : ''
                     };
                     this.distributorClearanceModalOpen = true;
+
+                    if (!isCartonOnly && availableCartons === 0) {
+                        this.$nextTick(function () {
+                            if (self.$refs && self.$refs.clearanceUnitPriceInput) {
+                                self.$refs.clearanceUnitPriceInput.focus();
+                            }
+                        });
+                    }
                 },
 
                 submitDistributorClearance: function () {
@@ -7444,29 +7698,102 @@
                     if (!distId || !target) {
                         return;
                     }
-                    var price = Number(this.distributorClearanceForm.clearance_price) || 0;
-                    var maxCartons = Math.floor(Number(this.distributorClearanceForm.max_cartons) || 0);
-                    if (price <= 0) {
-                        this.distributorClearanceError = 'سعر التصفية يجب أن يكون أكبر من صفر.';
-                        return;
-                    }
-                    if (target.standard_carton_price > 0 && price >= target.standard_carton_price) {
-                        this.distributorClearanceError = 'سعر التصفية يجب أن يكون أقل من السعر الأساسي (' + this.formatMoney(target.standard_carton_price) + ' ' + this.currencySymbol(target.currency_code || 'SAR') + ').';
-                        return;
-                    }
-                    if (maxCartons < 1 || maxCartons > Number(target.whole_cartons || 0)) {
-                        this.distributorClearanceError = 'الحد الأقصى للكمية يجب أن يكون بين 1 و ' + target.whole_cartons + ' ' + target.major_unit_name + '.';
-                        return;
+
+                    var sym = this.currencySymbol(target.currency_code || 'SAR');
+                    var reasonVal = String(this.distributorClearanceForm.reason || '').trim() || null;
+                    var payload = null;
+
+                    if (target.is_carton_only) {
+                        var price = Number(this.distributorClearanceForm.clearance_price) || 0;
+                        var maxCartons = Math.floor(Number(this.distributorClearanceForm.max_cartons) || 0);
+                        if (price <= 0) {
+                            this.distributorClearanceError = 'سعر التصفية يجب أن يكون أكبر من صفر.';
+                            return;
+                        }
+                        if (target.standard_carton_price > 0 && price >= target.standard_carton_price) {
+                            this.distributorClearanceError = 'سعر التصفية يجب أن يكون أقل من السعر الأساسي (' + this.formatMoney(target.standard_carton_price) + ' ' + sym + ').';
+                            return;
+                        }
+                        if (maxCartons < 1 || maxCartons > Number(target.available_cartons || 0)) {
+                            this.distributorClearanceError = 'الحد الأقصى للكمية يجب أن يكون بين 1 و ' + target.available_cartons + ' ' + target.major_unit_name + '.';
+                            return;
+                        }
+                        payload = {
+                            product_id: target.product_id,
+                            clearance_price: price,
+                            max_cartons: maxCartons,
+                            max_base_units: maxCartons,
+                            reason: reasonVal
+                        };
+                    } else {
+                        var upc = Math.max(1, Number(target.units_per_carton) || 1);
+                        var cartonRaw = String(this.distributorClearanceForm.clearance_price ?? '').trim();
+                        var unitRaw = String(this.distributorClearanceForm.clearance_unit_price ?? '').trim();
+                        var cartonPrice = cartonRaw !== '' ? (Number(cartonRaw) || 0) : 0;
+                        var unitPrice = unitRaw !== '' ? (Number(unitRaw) || 0) : 0;
+
+                        if (cartonPrice <= 0 && unitPrice <= 0) {
+                            this.distributorClearanceError = 'يرجى إدخال سعر تصفية ' + target.major_unit_name + ' أو سعر تصفية ' + target.small_unit_name + '.';
+                            return;
+                        }
+
+                        if (cartonRaw !== '' && unitRaw !== '') {
+                            if (cartonPrice <= 0 || (target.standard_carton_price > 0 && cartonPrice > target.standard_carton_price)) {
+                                this.distributorClearanceError = 'سعر تصفية ' + target.major_unit_name + ' يجب أن يكون أكبر من صفر ولا يتجاوز ' + this.formatMoney(target.standard_carton_price) + ' ' + sym + '.';
+                                return;
+                            }
+                            if (unitPrice <= 0 || (target.standard_unit_price > 0 && unitPrice > target.standard_unit_price)) {
+                                this.distributorClearanceError = 'سعر تصفية ' + target.small_unit_name + ' يجب أن يكون أكبر من صفر ولا يتجاوز ' + this.formatMoney(target.standard_unit_price) + ' ' + sym + '.';
+                                return;
+                            }
+                            var isCartonDisc = target.standard_carton_price <= 0 || cartonPrice < target.standard_carton_price;
+                            var isUnitDisc = target.standard_unit_price > 0 && unitPrice < target.standard_unit_price;
+                            if (!isCartonDisc && !isUnitDisc) {
+                                this.distributorClearanceError = 'يجب أن يكون سعر التصفية أقل من السعر الأساسي للوحدة الكبرى أو الصغرى على الأقل.';
+                                return;
+                            }
+                        } else if (unitRaw !== '') {
+                            if (target.standard_unit_price > 0 && unitPrice >= target.standard_unit_price) {
+                                this.distributorClearanceError = 'سعر تصفية ' + target.small_unit_name + ' يجب أن يكون أقل من السعر الأساسي (' + this.formatMoney(target.standard_unit_price) + ' ' + sym + ').';
+                                return;
+                            }
+                        } else if (target.standard_carton_price > 0 && cartonPrice >= target.standard_carton_price) {
+                            this.distributorClearanceError = 'سعر تصفية ' + target.major_unit_name + ' يجب أن يكون أقل من السعر الأساسي (' + this.formatMoney(target.standard_carton_price) + ' ' + sym + ').';
+                            return;
+                        }
+
+                        var maxC = Math.max(0, Math.floor(Number(this.distributorClearanceForm.max_cartons) || 0));
+                        var maxU = Math.max(0, Math.floor(Number(this.distributorClearanceForm.max_units) || 0));
+                        var totalBase = (maxC * upc) + maxU;
+                        if (totalBase < 1) {
+                            this.distributorClearanceError = 'الحد الأقصى للكمية يجب أن يكون وحدة واحدة على الأقل.';
+                            return;
+                        }
+                        if (totalBase > Number(target.available_base_units || 0)) {
+                            this.distributorClearanceError = 'الكمية المطلوبة تتجاوز المتاح بالسيارة (' + this.formatAdminClearanceQuota(target.available_cartons, target.available_units, target.major_unit_name, target.small_unit_name, false) + ').';
+                            return;
+                        }
+
+                        var usedBase = target.active_clearance ? (Number(target.active_clearance.used_base_units) || 0) : 0;
+                        if (usedBase > 0 && totalBase < usedBase) {
+                            this.distributorClearanceError = 'الحد الأقصى الجديد لا يمكن أن يقل عن الكمية المستهلكة بالفعل (' + this.formatAdminClearanceQuota(Math.floor(usedBase / upc), usedBase % upc, target.major_unit_name, target.small_unit_name, false) + ').';
+                            return;
+                        }
+
+                        payload = {
+                            product_id: target.product_id,
+                            clearance_price: cartonRaw !== '' ? cartonPrice : null,
+                            clearance_unit_price: unitRaw !== '' ? unitPrice : null,
+                            max_cartons: maxC,
+                            max_units: maxU,
+                            max_base_units: totalBase,
+                            reason: reasonVal
+                        };
                     }
 
                     this.distributorClearanceSubmitting = true;
                     this.distributorClearanceError = '';
-                    window.JawasAdminApi.createDistributorClearance(distId, {
-                        product_id: target.product_id,
-                        clearance_price: price,
-                        max_cartons: maxCartons,
-                        reason: String(this.distributorClearanceForm.reason || '').trim() || null
-                    }).then(function (res) {
+                    window.JawasAdminApi.createDistributorClearance(distId, payload).then(function (res) {
                         self.distributorClearanceSubmitting = false;
                         if (!res.ok) {
                             self.distributorClearanceError = res.message || 'تعذر حفظ سعر التصفية للموزع.';

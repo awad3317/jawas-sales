@@ -35,9 +35,15 @@ class ProductResource extends JsonResource
             'currency_code' => strtoupper(trim((string) ($this->currency_code ?: 'SAR'))),
             'effective_is_clearance_active' => $hasEffectiveClearance ? (bool) $attrs['effective_is_clearance_active'] : false,
             'effective_clearance_carton_price' => $hasEffectiveClearance ? $attrs['effective_clearance_carton_price'] : null,
+            'effective_clearance_unit_price' => $hasEffectiveClearance ? ($attrs['effective_clearance_unit_price'] ?? null) : null,
             'clearance_scope' => $hasEffectiveClearance ? ($attrs['clearance_scope'] ?? null) : null,
+            'clearance_allows_small_units' => $hasEffectiveClearance ? (bool) ($attrs['clearance_allows_small_units'] ?? false) : false,
             'clearance_max_cartons' => $hasEffectiveClearance ? ($attrs['clearance_max_cartons'] ?? null) : null,
             'clearance_remaining_cartons' => $hasEffectiveClearance ? ($attrs['clearance_remaining_cartons'] ?? null) : null,
+            'clearance_max_base_units' => $hasEffectiveClearance ? ($attrs['clearance_max_base_units'] ?? null) : null,
+            'clearance_remaining_base_units' => $hasEffectiveClearance ? ($attrs['clearance_remaining_base_units'] ?? null) : null,
+            'clearance_remaining_cartons_part' => $hasEffectiveClearance ? ($attrs['clearance_remaining_cartons_part'] ?? null) : null,
+            'clearance_remaining_units_part' => $hasEffectiveClearance ? ($attrs['clearance_remaining_units_part'] ?? null) : null,
             'clearance_reason' => $hasEffectiveClearance ? ($attrs['clearance_reason'] ?? null) : null,
             'clearance_discounts' => ClearanceDiscountResource::collection(
                 $this->whenLoaded('clearanceDiscounts')

@@ -350,7 +350,7 @@ class PerCurrencyReportingTest extends TestCase
             ->assertSee('expectedCashEntries', false)
             ->assertSee('marketCreditEntries', false)
             ->assertSee('صندوق:', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=25', false);
+            ->assertSee('assets/css/distributor-overrides.css?v=26', false);
 
         $this->get('/admin')
             ->assertOk()
@@ -367,7 +367,7 @@ class PerCurrencyReportingTest extends TestCase
             ->assertSee('currencyAccentHex', false)
             ->assertSee('currencyDebtTitle', false)
             ->assertSee('لا توجد مديونيات قائمة بهذه العملة', false)
-            ->assertSee('assets/css/admin-overrides.css?v=21', false)
+            ->assertSee('assets/css/admin-overrides.css?v=22', false)
             ->assertDontSee('PWA', false);
 
         $dashboardPartial = (string) file_get_contents(resource_path('views/admin/partials/dashboard.blade.php'));

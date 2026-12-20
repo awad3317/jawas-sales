@@ -48,7 +48,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=25">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=26">
     <script src="{{ asset('js/jawas-image.js') }}?v={{ $jawasImageJsVersion }}"></script>
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
@@ -1425,27 +1425,52 @@
                             });
                         });
 
-                        // Update clearance quota locally if any major-unit clearance was applied
+                        // Update clearance quota locally if any clearance (carton or base-unit) was applied
                         this.products = this.products.map(function (prod) {
                             var clrLine = deductedLines.find(function (l) {
-                                return Number(l.product_id) === Number(prod.id) && l.is_clearance && Number(l.cartons_qty) > 0;
+                                return Number(l.product_id) === Number(prod.id) &&
+                                    l.is_clearance &&
+                                    ((Number(l.base_units_qty) || 0) > 0 || (Number(l.cartons_qty) || 0) > 0);
                             });
                             if (!clrLine) {
                                 return prod;
                             }
                             var nextProd = Object.assign({}, prod);
+                            var upc = Math.max(1, Number(prod.units_per_carton) || 1);
                             var usedCartons = Number(clrLine.cartons_qty) || 0;
+                            var usedUnits = Number(clrLine.small_units_qty) || 0;
+                            var usedBase = Number(clrLine.base_units_qty) || ((usedCartons * upc) + usedUnits);
+                            var isCartonOnlyProd = Boolean(prod.is_carton_only) || upc === 1;
+                            var isPacketClearance = Boolean(
+                                clrLine.clearance_allows_small_units ||
+                                prod.clearance_allows_small_units ||
+                                (prod.clearance_scope === 'distributor' && !isCartonOnlyProd && (
+                                    prod.effective_clearance_unit_price !== undefined ||
+                                    prod.clearance_remaining_base_units !== undefined
+                                ))
+                            );
 
-                            if (prod.effective_is_clearance_active && prod.clearance_remaining_cartons != null) {
-                                var nextRemCartons = Math.max(0, Number(prod.clearance_remaining_cartons) - usedCartons);
-                                nextProd.clearance_remaining_cartons = nextRemCartons;
-                                if (nextRemCartons <= 0) {
-                                    nextProd.effective_is_clearance_active = false;
+                            if (prod.effective_is_clearance_active) {
+                                if (isPacketClearance && prod.clearance_remaining_base_units != null) {
+                                    var nextRemBase = Math.max(0, Number(prod.clearance_remaining_base_units) - usedBase);
+                                    nextProd.clearance_remaining_base_units = nextRemBase;
+                                    nextProd.clearance_remaining_cartons = Math.floor(nextRemBase / upc);
+                                    if (nextRemBase <= 0) {
+                                        nextProd.effective_is_clearance_active = false;
+                                    }
+                                } else if (prod.clearance_remaining_cartons != null) {
+                                    var nextRemCartons = Math.max(0, Number(prod.clearance_remaining_cartons) - usedCartons);
+                                    nextProd.clearance_remaining_cartons = nextRemCartons;
+                                    if (prod.clearance_remaining_base_units != null) {
+                                        nextProd.clearance_remaining_base_units = nextRemCartons * upc;
+                                    }
+                                    if (nextRemCartons <= 0) {
+                                        nextProd.effective_is_clearance_active = false;
+                                    }
                                 }
                             }
 
                             if (Array.isArray(prod.clearance_discounts) && prod.clearance_discounts.length > 0) {
-                                var upc = Math.max(1, Number(prod.units_per_carton) || 1);
                                 var consumed = usedCartons * upc;
                                 nextProd.clearance_discounts = prod.clearance_discounts.map(function (d, idx) {
                                     if (idx !== 0) {
@@ -5172,6 +5197,9 @@
                             return (fallbackProducts || []).map(function (fp, index) {
                                 var prev = prevMap[fp.id] || null;
                                 var availBase = fp.available_base_units != null ? Number(fp.available_base_units) : 48;
+                                var fpCurr = String(fp.currency_code || 'SAR').trim().toUpperCase();
+                                var fpUpc = Math.max(1, Number(fp.units_per_carton) || 12);
+                                var fpIsCartonOnly = Boolean(fp.is_carton_only) || fpUpc === 1;
                                 return {
                                     id: fp.id,
                                     sku: fp.sku || ('SKU-' + fp.id),
@@ -5179,9 +5207,11 @@
                                     norm_search: normalizeArabicText((fp.name || '') + ' ' + (fp.sku || '')),
                                     category_id: String(fp.category || 'الكل'),
                                     category_name: fp.category || 'الكل',
+                                    currency_code: fpCurr,
+                                    currency_symbol: window.currencySymbol(fpCurr),
                                     available_base_units: availBase,
-                                    units_per_carton: Math.max(1, Number(fp.units_per_carton) || 12),
-                                    is_carton_only: Boolean(fp.is_carton_only) || Number(fp.units_per_carton) === 1,
+                                    units_per_carton: fpUpc,
+                                    is_carton_only: fpIsCartonOnly,
                                     stock_badge: fp.stock_badge || 'متوفر',
                                     large_unit_name: fp.major_unit_name || fp.large_unit_name || 'كرتون',
                                     small_unit_name: fp.small_unit_name || 'باكت',
@@ -5189,6 +5219,10 @@
                                     small_unit_price: Number(fp.small_unit_price != null ? fp.small_unit_price : fp.packet_price) || 0,
                                     has_clearance: Boolean(fp.has_clearance),
                                     clearance_price: Number(fp.clearance_price) || 0,
+                                    clearance_unit_price: Number(fp.clearance_unit_price) || 0,
+                                    clearance_allows_small_units: Boolean(fp.clearance_allows_small_units) && !fpIsCartonOnly,
+                                    clearance_remaining_base_units: fp.clearance_remaining_base_units != null ? Number(fp.clearance_remaining_base_units) : null,
+                                    clearance_max_base_units: fp.clearance_max_base_units != null ? Number(fp.clearance_max_base_units) : null,
                                     clearance_label: fp.clearance_label || '',
                                     is_top_seller: fp.is_top_seller !== undefined ? Boolean(fp.is_top_seller) : index < 12,
                                     cartons_qty: prev ? prev.cartons_qty : (Number(fp.cartons_qty) || 0),
@@ -5236,26 +5270,111 @@
                             var largeName = p.major_unit_name || p.large_unit_name || 'كرتون';
                             var smallName = p.small_unit_name || 'باكت';
 
+                            var isCartonOnly = Boolean(p.is_carton_only) || upc === 1;
                             var activeDiscounts = Array.isArray(p.clearance_discounts)
                                 ? p.clearance_discounts.filter(function (d) {
                                     return d && (d.remaining_base_units === undefined || Number(d.remaining_base_units) > 0);
                                 })
                                 : [];
                             var discount = activeDiscounts.length > 0 ? activeDiscounts[0] : null;
-                            var hasEffectiveClearance = Boolean(p.effective_is_clearance_active) && Number(p.effective_clearance_carton_price) > 0;
+                            var effectiveCartonPriceRaw = Number(p.effective_clearance_carton_price) || 0;
+                            var effectiveUnitPriceRaw = Number(p.effective_clearance_unit_price) || 0;
+                            var hasEffectiveClearance = Boolean(p.effective_is_clearance_active) && (effectiveCartonPriceRaw > 0 || effectiveUnitPriceRaw > 0);
                             var clearancePriceVal = hasEffectiveClearance
-                                ? Number(p.effective_clearance_carton_price)
+                                ? effectiveCartonPriceRaw
                                 : (discount ? (Number(discount.clearance_carton_price) || 0) : 0);
                             var clearanceScope = hasEffectiveClearance ? (p.clearance_scope || 'global') : (discount ? 'global' : null);
+
+                            var clearanceAllowsSmallUnits = hasEffectiveClearance
+                                ? (p.clearance_allows_small_units !== undefined
+                                    ? (Boolean(p.clearance_allows_small_units) && !isCartonOnly)
+                                    : (clearanceScope === 'distributor' && !isCartonOnly && (p.effective_clearance_unit_price !== undefined || p.clearance_remaining_base_units !== undefined)))
+                                : false;
+
+                            var clearanceUnitPriceVal = 0;
+                            if (hasEffectiveClearance && !isCartonOnly && clearanceAllowsSmallUnits) {
+                                if (effectiveUnitPriceRaw > 0) {
+                                    clearanceUnitPriceVal = effectiveUnitPriceRaw;
+                                } else if (clearancePriceVal > 0) {
+                                    clearanceUnitPriceVal = Math.round((clearancePriceVal / upc) * 100) / 100;
+                                }
+                            }
+
+                            var clearanceRemBaseRaw = hasEffectiveClearance
+                                ? (p.clearance_remaining_base_units !== undefined && p.clearance_remaining_base_units !== null
+                                    ? Number(p.clearance_remaining_base_units)
+                                    : (p.clearance_remaining_cartons !== undefined && p.clearance_remaining_cartons !== null
+                                        ? Number(p.clearance_remaining_cartons) * upc
+                                        : null))
+                                : (discount && discount.remaining_base_units !== undefined && discount.remaining_base_units !== null
+                                    ? Number(discount.remaining_base_units)
+                                    : null);
+                            var clearanceRemBase = (clearanceRemBaseRaw !== null && Number.isFinite(clearanceRemBaseRaw))
+                                ? Math.max(0, Math.floor(clearanceRemBaseRaw))
+                                : null;
+
+                            var clearanceMaxBaseRaw = hasEffectiveClearance
+                                ? (p.clearance_max_base_units !== undefined && p.clearance_max_base_units !== null
+                                    ? Number(p.clearance_max_base_units)
+                                    : (p.clearance_max_cartons !== undefined && p.clearance_max_cartons !== null
+                                        ? Number(p.clearance_max_cartons) * upc
+                                        : null))
+                                : (discount && discount.max_base_units !== undefined && discount.max_base_units !== null
+                                    ? Number(discount.max_base_units)
+                                    : null);
+                            var clearanceMaxBase = (clearanceMaxBaseRaw !== null && Number.isFinite(clearanceMaxBaseRaw))
+                                ? Math.max(0, Math.floor(clearanceMaxBaseRaw))
+                                : null;
+
                             var clearanceRemCartons = hasEffectiveClearance
-                                ? (p.clearance_remaining_cartons != null ? Number(p.clearance_remaining_cartons) : null)
-                                : (discount && discount.remaining_base_units != null ? Math.floor(Number(discount.remaining_base_units) / upc) : null);
-                            var hasClearance = (hasEffectiveClearance || Boolean(discount)) && clearancePriceVal > 0 && (clearanceRemCartons === null || clearanceRemCartons > 0);
+                                ? (p.clearance_remaining_cartons !== undefined && p.clearance_remaining_cartons !== null
+                                    ? Number(p.clearance_remaining_cartons)
+                                    : (clearanceRemBase !== null ? Math.floor(clearanceRemBase / upc) : null))
+                                : (discount && discount.remaining_base_units != null
+                                    ? Math.floor(Number(discount.remaining_base_units) / upc)
+                                    : null);
+
+                            var clearanceMaxCartons = hasEffectiveClearance && p.clearance_max_cartons != null
+                                ? Number(p.clearance_max_cartons)
+                                : (clearanceMaxBase !== null ? Math.floor(clearanceMaxBase / upc) : null);
+
+                            var hasValidClearancePrice = clearancePriceVal > 0 || (clearanceAllowsSmallUnits && clearanceUnitPriceVal > 0);
+                            var hasClearance = (hasEffectiveClearance || Boolean(discount)) && hasValidClearancePrice && (
+                                clearanceAllowsSmallUnits
+                                    ? (clearanceRemBase === null || clearanceRemBase > 0)
+                                    : (clearanceRemCartons === null || clearanceRemCartons > 0)
+                            );
+
                             var prev = prevMap[p.id] || null;
                             var prevCartons = prev ? prev.cartons_qty : 0;
+                            var prevSmalls = prev ? prev.small_units_qty : 0;
+                            var prevTotalBase = (prevCartons * upc) + (isCartonOnly ? 0 : prevSmalls);
+                            var prevCanKeepClearance = clearanceAllowsSmallUnits
+                                ? (prevTotalBase > 0 && (clearanceRemBase === null || prevTotalBase <= clearanceRemBase))
+                                : (prevCartons > 0 && (clearanceRemCartons === null || prevCartons <= clearanceRemCartons));
 
                             var prodCurr = String(p.currency_code || 'SAR').trim().toUpperCase();
                             var prodSym = window.currencySymbol(prodCurr);
+
+                            var clearanceLabel = '';
+                            if (hasClearance) {
+                                var clrPriceParts = [];
+                                var isPacketOnlyRemaining = clearanceAllowsSmallUnits && clearanceRemBase !== null && clearanceRemBase > 0 && clearanceRemBase < upc;
+                                if (isPacketOnlyRemaining && clearanceUnitPriceVal > 0) {
+                                    clrPriceParts.push(formatMoney(clearanceUnitPriceVal) + ' ' + prodSym + ' / ' + smallName);
+                                } else {
+                                    if (clearancePriceVal > 0) {
+                                        clrPriceParts.push(formatMoney(clearancePriceVal) + ' ' + prodSym + '/' + largeName);
+                                    }
+                                    if (clearanceAllowsSmallUnits && clearanceUnitPriceVal > 0) {
+                                        clrPriceParts.push(formatMoney(clearanceUnitPriceVal) + ' ' + prodSym + '/' + smallName);
+                                    }
+                                }
+                                var clrRemText = clearanceRemBase !== null
+                                    ? formatStockArabic(clearanceRemBase, upc, largeName, smallName)
+                                    : (clearanceRemCartons !== null ? (clearanceRemCartons + ' ' + largeName) : '');
+                                clearanceLabel = 'تطبيق سعر التصفية (' + clrPriceParts.join(' • ') + (clrRemText ? (' • متبقي ' + clrRemText) : '') + ')';
+                            }
 
                             return {
                                 id: p.id,
@@ -5268,7 +5387,7 @@
                                 currency_symbol: prodSym,
                                 available_base_units: availBase,
                                 units_per_carton: upc,
-                                is_carton_only: Boolean(p.is_carton_only) || upc === 1,
+                                is_carton_only: isCartonOnly,
                                 stock_badge: availBase > 0
                                     ? (stock && stock.formatted ? stock.formatted : formatStockArabic(availBase, upc, largeName, smallName))
                                     : 'نفد (0)',
@@ -5279,18 +5398,19 @@
                                 small_unit_price: Number(p.small_unit_price) || 0,
                                 has_clearance: hasClearance,
                                 clearance_price: clearancePriceVal,
+                                clearance_unit_price: clearanceUnitPriceVal,
+                                clearance_allows_small_units: clearanceAllowsSmallUnits,
                                 clearance_scope: clearanceScope,
                                 clearance_remaining_cartons: clearanceRemCartons,
-                                clearance_max_cartons: hasEffectiveClearance && p.clearance_max_cartons != null ? Number(p.clearance_max_cartons) : null,
+                                clearance_max_cartons: clearanceMaxCartons,
                                 clearance_reason: hasEffectiveClearance ? (p.clearance_reason || '') : '',
-                                clearance_remaining_base_units: clearanceRemCartons !== null ? (clearanceRemCartons * upc) : 0,
-                                clearance_label: hasClearance
-                                    ? ('تطبيق سعر التصفية (' + formatMoney(clearancePriceVal) + ' ' + prodSym + ' / ' + largeName + (clearanceRemCartons !== null ? (' • متبقي ' + clearanceRemCartons) : '') + ')')
-                                    : '',
+                                clearance_remaining_base_units: clearanceRemBase,
+                                clearance_max_base_units: clearanceMaxBase,
+                                clearance_label: clearanceLabel,
                                 is_top_seller: Boolean(topSet[Number(p.id)]),
                                 cartons_qty: prevCartons,
-                                small_units_qty: prev ? prev.small_units_qty : 0,
-                                use_clearance: Boolean(hasClearance && prev && prev.use_clearance && prevCartons > 0 && (clearanceRemCartons === null || prevCartons <= clearanceRemCartons))
+                                small_units_qty: prevSmalls,
+                                use_clearance: Boolean(hasClearance && prev && prev.use_clearance && prevCanKeepClearance)
                             };
                         });
                     }
@@ -5637,6 +5757,26 @@
                             return (this.cartonsQty(product) * (Number(product.units_per_carton) || 1)) + this.smallUnitsQty(product);
                         },
 
+                        totalEnteredBaseUnits: function (product) {
+                            return this.requestedBaseUnits(product);
+                        },
+
+                        formatClearanceRemainingText: function (product) {
+                            if (!product) {
+                                return '';
+                            }
+                            var upc = Math.max(1, Number(product.units_per_carton) || 1);
+                            var lName = product.large_unit_name || 'كرتون';
+                            var sName = product.small_unit_name || 'باكت';
+                            if (product.clearance_remaining_base_units !== null && product.clearance_remaining_base_units !== undefined) {
+                                return formatStockArabic(product.clearance_remaining_base_units, upc, lName, sName);
+                            }
+                            if (product.clearance_remaining_cartons !== null && product.clearance_remaining_cartons !== undefined) {
+                                return product.clearance_remaining_cartons + ' ' + lName;
+                            }
+                            return '';
+                        },
+
                         exceedsVanStock: function (product) {
                             return this.requestedBaseUnits(product) > (Number(product.available_base_units) || 0);
                         },
@@ -5645,10 +5785,19 @@
                             if (!product || !product.has_clearance || !product.use_clearance) {
                                 return false;
                             }
-                            if (product.clearance_remaining_cartons === null || product.clearance_remaining_cartons === undefined) {
-                                return false;
+                            if (product.clearance_allows_small_units) {
+                                if (product.clearance_remaining_base_units === null || product.clearance_remaining_base_units === undefined) {
+                                    return false;
+                                }
+                                return this.totalEnteredBaseUnits(product) > Number(product.clearance_remaining_base_units);
                             }
-                            return this.cartonsQty(product) > Number(product.clearance_remaining_cartons);
+                            if (product.clearance_remaining_cartons !== null && product.clearance_remaining_cartons !== undefined) {
+                                return this.cartonsQty(product) > Number(product.clearance_remaining_cartons);
+                            }
+                            if (product.clearance_remaining_base_units !== null && product.clearance_remaining_base_units !== undefined) {
+                                return this.totalEnteredBaseUnits(product) > Number(product.clearance_remaining_base_units);
+                            }
+                            return false;
                         },
 
                         canIncrementCarton: function (product) {
@@ -5677,10 +5826,25 @@
                         },
 
                         effectiveCartonPrice: function (product) {
-                            if (product.has_clearance && product.use_clearance && this.cartonsQty(product) > 0) {
+                            if (product && product.has_clearance && product.use_clearance && this.cartonsQty(product) > 0 && Number(product.clearance_price) > 0) {
                                 return Number(product.clearance_price) || 0;
                             }
-                            return Number(product.carton_price) || 0;
+                            return Number(product ? product.carton_price : 0) || 0;
+                        },
+
+                        effectiveSmallUnitPrice: function (product) {
+                            if (
+                                product &&
+                                product.has_clearance &&
+                                product.use_clearance &&
+                                product.clearance_allows_small_units &&
+                                !this.isCartonOnlyProduct(product) &&
+                                this.smallUnitsQty(product) > 0 &&
+                                Number(product.clearance_unit_price) > 0
+                            ) {
+                                return Number(product.clearance_unit_price) || 0;
+                            }
+                            return Number(product ? product.small_unit_price : 0) || 0;
                         },
 
                         lineStandardSubtotal: function (product) {
@@ -5690,16 +5854,30 @@
                         },
 
                         lineDiscountAmount: function (product) {
-                            if (!product.has_clearance || !product.use_clearance || this.cartonsQty(product) <= 0) {
+                            if (!product || !product.has_clearance || !product.use_clearance || this.totalEnteredBaseUnits(product) <= 0) {
                                 return 0;
                             }
-                            var perCartonSave = Math.max(0, (Number(product.carton_price) || 0) - (Number(product.clearance_price) || 0));
-                            return Math.round((this.cartonsQty(product) * perCartonSave) * 100) / 100;
+                            var cartonSave = 0;
+                            if (this.cartonsQty(product) > 0 && Number(product.clearance_price) > 0) {
+                                var perCartonSave = Math.max(0, (Number(product.carton_price) || 0) - (Number(product.clearance_price) || 0));
+                                cartonSave = this.cartonsQty(product) * perCartonSave;
+                            }
+                            var smallSave = 0;
+                            if (
+                                product.clearance_allows_small_units &&
+                                !this.isCartonOnlyProduct(product) &&
+                                this.smallUnitsQty(product) > 0 &&
+                                Number(product.clearance_unit_price) > 0
+                            ) {
+                                var perSmallSave = Math.max(0, (Number(product.small_unit_price) || 0) - (Number(product.clearance_unit_price) || 0));
+                                smallSave = this.smallUnitsQty(product) * perSmallSave;
+                            }
+                            return Math.round((cartonSave + smallSave) * 100) / 100;
                         },
 
                         lineTotal: function (product) {
                             var cTotal = this.cartonsQty(product) * this.effectiveCartonPrice(product);
-                            var sTotal = this.smallUnitsQty(product) * (Number(product.small_unit_price) || 0);
+                            var sTotal = this.smallUnitsQty(product) * this.effectiveSmallUnitPrice(product);
                             return Math.round((cTotal + sTotal) * 100) / 100;
                         },
 
@@ -5718,7 +5896,11 @@
                         decrementCarton: function (product) {
                             var next = Math.max(0, this.cartonsQty(product) - 1);
                             product.cartons_qty = next;
-                            if (next === 0) {
+                            if (product.clearance_allows_small_units) {
+                                if (this.totalEnteredBaseUnits(product) === 0) {
+                                    product.use_clearance = false;
+                                }
+                            } else if (next === 0) {
                                 product.use_clearance = false;
                             }
                             this.syncGroupPaymentForCurrency(product.currency_code);
@@ -5728,11 +5910,17 @@
                             var parsed = Math.max(0, parseInt(toWesternDigits(product.cartons_qty), 10) || 0);
                             if (parsed > 0 && !this.ensureCustomerCanAddProduct(product)) {
                                 product.cartons_qty = 0;
-                                product.use_clearance = false;
+                                if (!product.clearance_allows_small_units || this.totalEnteredBaseUnits(product) === 0) {
+                                    product.use_clearance = false;
+                                }
                                 return;
                             }
                             product.cartons_qty = parsed;
-                            if (parsed === 0) {
+                            if (product.clearance_allows_small_units) {
+                                if (this.totalEnteredBaseUnits(product) === 0) {
+                                    product.use_clearance = false;
+                                }
+                            } else if (parsed === 0) {
                                 product.use_clearance = false;
                             }
                             this.syncGroupPaymentForCurrency(product.currency_code);
@@ -5760,6 +5948,9 @@
                                 return;
                             }
                             product.small_units_qty = Math.max(0, this.smallUnitsQty(product) - 1);
+                            if (this.totalEnteredBaseUnits(product) === 0) {
+                                product.use_clearance = false;
+                            }
                             this.syncGroupPaymentForCurrency(product.currency_code);
                         },
 
@@ -5772,9 +5963,15 @@
                             var parsed = Math.max(0, parseInt(toWesternDigits(product.small_units_qty), 10) || 0);
                             if (parsed > 0 && !this.ensureCustomerCanAddProduct(product)) {
                                 product.small_units_qty = 0;
+                                if (this.totalEnteredBaseUnits(product) === 0) {
+                                    product.use_clearance = false;
+                                }
                                 return;
                             }
                             product.small_units_qty = parsed;
+                            if (this.totalEnteredBaseUnits(product) === 0) {
+                                product.use_clearance = false;
+                            }
                             this.syncGroupPaymentForCurrency(product.currency_code);
                         },
 
@@ -5822,15 +6019,28 @@
                             if (!product.has_clearance) {
                                 return;
                             }
+                            var totalBase = this.totalEnteredBaseUnits(product);
                             var qty = this.cartonsQty(product);
-                            if (qty <= 0) {
-                                product.use_clearance = false;
-                                this.$store.ui.notify('سعر التصفية يطبق على الـ' + (product.large_unit_name || 'كرتون') + ' فقط — أضف وحدة واحدة على الأقل أولاً.', 'warning');
-                                return;
-                            }
-                            if (!product.use_clearance && product.clearance_remaining_cartons != null && qty > Number(product.clearance_remaining_cartons)) {
-                                this.$store.ui.notify('الحد المتاح للتصفية هو ' + product.clearance_remaining_cartons + ' ' + (product.large_unit_name || 'كرتون') + ' فقط.', 'warning');
-                                return;
+                            if (product.clearance_allows_small_units) {
+                                if (totalBase <= 0) {
+                                    product.use_clearance = false;
+                                    this.$store.ui.notify('أضف كمية واحدة على الأقل (كرتون أو ' + (product.small_unit_name || 'باكت') + ') لتطبيق سعر التصفية.', 'warning');
+                                    return;
+                                }
+                                if (!product.use_clearance && product.clearance_remaining_base_units != null && totalBase > Number(product.clearance_remaining_base_units)) {
+                                    this.$store.ui.notify('الحد المتاح للتصفية هو ' + this.formatClearanceRemainingText(product) + ' فقط.', 'warning');
+                                    return;
+                                }
+                            } else {
+                                if (qty <= 0) {
+                                    product.use_clearance = false;
+                                    this.$store.ui.notify('سعر التصفية يطبق على الـ' + (product.large_unit_name || 'كرتون') + ' فقط — أضف وحدة واحدة على الأقل أولاً.', 'warning');
+                                    return;
+                                }
+                                if (!product.use_clearance && product.clearance_remaining_cartons != null && qty > Number(product.clearance_remaining_cartons)) {
+                                    this.$store.ui.notify('الحد المتاح للتصفية هو ' + product.clearance_remaining_cartons + ' ' + (product.large_unit_name || 'كرتون') + ' فقط.', 'warning');
+                                    return;
+                                }
                             }
                             product.use_clearance = !product.use_clearance;
                             this.syncGroupPaymentForCurrency(product.currency_code);
@@ -6123,15 +6333,26 @@
                             var groups = this.cartGroups;
 
                             var apiItems = this.selectedProducts.map(function (p) {
+                                var shouldApplyClearance = Boolean(
+                                    p.has_clearance &&
+                                    p.use_clearance &&
+                                    (p.clearance_allows_small_units ? self.totalEnteredBaseUnits(p) > 0 : self.cartonsQty(p) > 0)
+                                );
                                 return {
                                     product_id: Number(p.id),
                                     cartons_qty: self.cartonsQty(p),
                                     small_units_qty: self.smallUnitsQty(p),
-                                    apply_clearance: Boolean(p.has_clearance && p.use_clearance && self.cartonsQty(p) > 0)
+                                    apply_clearance: shouldApplyClearance,
+                                    is_clearance: shouldApplyClearance
                                 };
                             });
 
                             var effectLines = this.selectedProducts.map(function (p) {
+                                var shouldApplyClearance = Boolean(
+                                    p.has_clearance &&
+                                    p.use_clearance &&
+                                    (p.clearance_allows_small_units ? self.totalEnteredBaseUnits(p) > 0 : self.cartonsQty(p) > 0)
+                                );
                                 return {
                                     product_id: Number(p.id),
                                     product_name: p.name,
@@ -6145,8 +6366,9 @@
                                     small_units_qty: self.smallUnitsQty(p),
                                     base_units_qty: self.requestedBaseUnits(p),
                                     carton_price_snapshot: self.effectiveCartonPrice(p),
-                                    small_unit_price_snapshot: Number(p.small_unit_price) || 0,
-                                    is_clearance: Boolean(p.has_clearance && p.use_clearance && self.cartonsQty(p) > 0),
+                                    small_unit_price_snapshot: self.effectiveSmallUnitPrice(p),
+                                    is_clearance: shouldApplyClearance,
+                                    clearance_allows_small_units: Boolean(p.clearance_allows_small_units),
                                     discount_amount_original: self.lineDiscountAmount(p),
                                     discount_amount_base: self.lineDiscountAmount(p),
                                     line_total_original: self.lineTotal(p),

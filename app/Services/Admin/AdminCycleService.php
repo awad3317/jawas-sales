@@ -1149,10 +1149,13 @@ class AdminCycleService
                 'large_unit_name' => $majorUnit,
                 'units_per_carton' => $unitsPerCarton,
                 'is_carton_only' => $product !== null ? $product->isCartonOnly() : ($unitsPerCarton === 1),
+                'carton_price' => round($cartonPrice, 2),
+                'small_unit_price' => round($smallUnitPrice, 2),
                 'cartons_qty' => $cartons,
                 'small_units_qty' => $smallUnits,
                 'total_small_units' => $totalSmallUnits,
                 'quantity_base_units' => $totalSmallUnits,
+                'quantity_in_base_units' => $totalSmallUnits,
                 'estimated_value' => $estimatedValue,
                 'estimated_value_yer' => $estimatedValue,
             ];

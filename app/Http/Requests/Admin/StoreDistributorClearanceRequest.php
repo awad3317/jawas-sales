@@ -15,15 +15,43 @@ class StoreDistributorClearanceRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $normalized = [];
+
+        foreach ([
+            'clearance_price',
+            'clearance_unit_price',
+            'max_cartons',
+            'max_units',
+            'max_small_units',
+            'max_base_units',
+            'clearance_id',
+        ] as $field) {
+            if ($this->has($field) && $this->input($field) === '') {
+                $normalized[$field] = null;
+            }
+        }
+
+        if ($normalized !== []) {
+            $this->merge($normalized);
+        }
+    }
+
     /**
      * @return array<string, array<int, ValidationRule|string>>
      */
     public function rules(): array
     {
         return [
+            'clearance_id' => ['nullable', 'integer', 'min:1'],
             'product_id' => ['required', 'integer', 'exists:products,id'],
-            'clearance_price' => ['required', 'numeric', 'gt:0'],
-            'max_cartons' => ['required', 'integer', 'min:1'],
+            'clearance_price' => ['nullable', 'numeric', 'gt:0'],
+            'clearance_unit_price' => ['nullable', 'numeric', 'gt:0'],
+            'max_cartons' => ['nullable', 'integer', 'min:0'],
+            'max_units' => ['nullable', 'integer', 'min:0'],
+            'max_small_units' => ['nullable', 'integer', 'min:0'],
+            'max_base_units' => ['nullable', 'integer', 'min:1'],
             'reason' => ['nullable', 'string', 'max:255'],
         ];
     }
@@ -36,12 +64,46 @@ class StoreDistributorClearanceRequest extends FormRequest
         return [
             'product_id.required' => 'تحديد المنتج مطلوب.',
             'product_id.exists' => 'المنتج المحدد غير موجود.',
-            'clearance_price.required' => 'سعر التصفية مطلوب.',
-            'clearance_price.gt' => 'سعر التصفية يجب أن يكون أكبر من صفر.',
-            'max_cartons.required' => 'الحد الأقصى للكمية مطلوب.',
-            'max_cartons.min' => 'الحد الأقصى للكمية يجب أن يكون 1 على الأقل.',
+            'clearance_price.numeric' => 'سعر تصفية الكرتون يجب أن يكون رقماً صالحاً.',
+            'clearance_price.gt' => 'سعر تصفية الكرتون يجب أن يكون أكبر من صفر.',
+            'clearance_unit_price.numeric' => 'سعر تصفية الوحدة الصغرى يجب أن يكون رقماً صالحاً.',
+            'clearance_unit_price.gt' => 'سعر تصفية الوحدة الصغرى يجب أن يكون أكبر من صفر.',
+            'max_cartons.integer' => 'عدد الكراتين يجب أن يكون رقماً صحيحاً.',
+            'max_cartons.min' => 'عدد الكراتين لا يمكن أن يكون سالباً.',
+            'max_units.integer' => 'عدد الوحدات الصغرى يجب أن يكون رقماً صحيحاً.',
+            'max_units.min' => 'عدد الوحدات الصغرى لا يمكن أن يكون سالباً.',
+            'max_small_units.integer' => 'عدد الوحدات الصغرى يجب أن يكون رقماً صحيحاً.',
+            'max_small_units.min' => 'عدد الوحدات الصغرى لا يمكن أن يكون سالباً.',
+            'max_base_units.integer' => 'إجمالي الوحدات الصغرى يجب أن يكون رقماً صحيحاً.',
+            'max_base_units.min' => 'الحد الأقصى للكمية يجب أن يكون وحدة واحدة على الأقل.',
             'reason.max' => 'السبب يجب ألا يتجاوز 255 حرفاً.',
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $hasCartonPrice = $this->input('clearance_price') !== null && $this->input('clearance_price') !== '';
+            $hasUnitPrice = $this->input('clearance_unit_price') !== null && $this->input('clearance_unit_price') !== '';
+
+            if (! $hasCartonPrice && ! $hasUnitPrice) {
+                $validator->errors()->add(
+                    'clearance_price',
+                    'سعر التصفية مطلوب (سعر الكرتون أو سعر الوحدة الصغرى).'
+                );
+            }
+
+            $hasBaseUnits = $this->input('max_base_units') !== null && $this->input('max_base_units') !== '';
+            $maxCartons = (int) ($this->input('max_cartons') ?? 0);
+            $maxUnits = (int) ($this->input('max_units') ?? $this->input('max_small_units') ?? 0);
+
+            if (! $hasBaseUnits && $maxCartons <= 0 && $maxUnits <= 0) {
+                $validator->errors()->add(
+                    'max_cartons',
+                    'الحد الأقصى للكمية يجب أن يكون وحدة واحدة على الأقل.'
+                );
+            }
+        });
     }
 
     protected function failedValidation(Validator $validator): void

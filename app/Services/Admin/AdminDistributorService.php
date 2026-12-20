@@ -506,19 +506,27 @@ class AdminDistributorService
             ->get();
         $vanSnapshot = $this->cycleService->buildVanStockSnapshot($vanStocksRows);
 
+        $productsById = $vanStocksRows
+            ->pluck('product')
+            ->filter()
+            ->keyBy('id');
+
         $activeClearancesByProduct = DistributorProductClearance::query()
             ->activeAvailable()
-            ->with('createdBy:id,name')
+            ->with(['createdBy:id,name', 'product:id,sku,major_unit_name,name,small_unit_name,large_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code'])
             ->where('distributor_id', $loadedDistributor->id)
             ->orderByDesc('id')
             ->get()
             ->keyBy('product_id');
 
-        $vanSnapshot['items'] = array_map(function (array $item) use ($activeClearancesByProduct): array {
+        $vanSnapshot['items'] = array_map(function (array $item) use ($activeClearancesByProduct, $productsById): array {
+            $pid = (int) ($item['product_id'] ?? 0);
             /** @var DistributorProductClearance|null $clearance */
-            $clearance = $activeClearancesByProduct->get((int) ($item['product_id'] ?? 0));
+            $clearance = $activeClearancesByProduct->get($pid);
+            /** @var Product|null $prod */
+            $prod = $productsById->get($pid) ?? ($clearance?->relationLoaded('product') ? $clearance->product : null);
             $item['whole_cartons'] = (int) ($item['cartons_qty'] ?? 0);
-            $item['active_clearance'] = $clearance !== null ? $this->formatDistributorClearance($clearance) : null;
+            $item['active_clearance'] = $clearance !== null ? $this->formatDistributorClearance($clearance, $prod) : null;
 
             return $item;
         }, $vanSnapshot['items']);
@@ -777,9 +785,9 @@ class AdminDistributorService
     }
 
     /**
-     * Assign or replace a distributor-specific product clearance price with strict quantity cap.
+     * Assign or update a distributor-specific product clearance price (supports cartons and small/base units).
      *
-     * @param  array{product_id: int|string, clearance_price: float|int|string, max_cartons: int|string, reason?: ?string}  $data
+     * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
     public function createDistributorClearance(User $admin, User $distributor, array $data): array
@@ -819,17 +827,26 @@ class AdminDistributorService
             }
 
             $majorUnit = $product->majorUnitName();
+            $smallUnit = $product->small_unit_name ?: 'باكت';
+            $isCartonOnly = $product->isCartonOnly();
+            $unitsPerCarton = $isCartonOnly ? 1 : max(1, (int) $product->units_per_carton);
             $productCurrency = strtoupper(trim((string) ($product->currency_code ?: 'SAR')));
             $currencySym = app(CurrencyExchangeService::class)->currencySymbol($productCurrency);
-            $regularPrice = round((float) $product->carton_price, 2);
-            $clearancePrice = round((float) $data['clearance_price'], 2);
+            $regularCartonPrice = round((float) $product->carton_price, 2);
+            $regularUnitPrice = round((float) $product->small_unit_price, 2);
 
-            if ($clearancePrice <= 0.0 || $clearancePrice >= $regularPrice) {
-                throw DomainValidationException::withMessage(
-                    'clearance_price',
-                    "سعر التصفية يجب أن يكون أكبر من صفر وأقل من سعر الـ {$majorUnit} الأساسي (".number_format($regularPrice, 2)." {$currencySym})."
-                );
-            }
+            $hasCartonPrice = array_key_exists('clearance_price', $data)
+                && $data['clearance_price'] !== null
+                && $data['clearance_price'] !== '';
+            $hasUnitPrice = array_key_exists('clearance_unit_price', $data)
+                && $data['clearance_unit_price'] !== null
+                && $data['clearance_unit_price'] !== '';
+
+            $maxCartonsInput = (int) ($data['max_cartons'] ?? 0);
+            $maxUnitsInput = (int) ($data['max_units'] ?? $data['max_small_units'] ?? 0);
+            $hasMaxBaseUnits = array_key_exists('max_base_units', $data)
+                && $data['max_base_units'] !== null
+                && $data['max_base_units'] !== '';
 
             $vanStock = VanStock::query()
                 ->where('distributor_id', $distributor->id)
@@ -837,52 +854,235 @@ class AdminDistributorService
                 ->lockForUpdate()
                 ->first();
 
-            $unitsPerCarton = max(1, (int) $product->units_per_carton);
-            $wholeCartons = $vanStock !== null
-                ? intdiv((int) $vanStock->quantity_base_units, $unitsPerCarton)
-                : 0;
-            $maxCartons = (int) $data['max_cartons'];
+            $availableBase = $vanStock !== null ? max(0, (int) $vanStock->quantity_base_units) : 0;
 
-            if ($wholeCartons <= 0) {
-                throw DomainValidationException::withMessage(
-                    'max_cartons',
-                    "لا توجد وحدات كبرى ({$majorUnit}) متاحة في سيارة الموزع لهذا الصنف."
-                );
-            }
+            if ($isCartonOnly) {
+                if ($hasUnitPrice || $maxUnitsInput > 0) {
+                    throw DomainValidationException::withMessage(
+                        'clearance_unit_price',
+                        "المنتج ({$product->name}) يُباع بالوحدة الكبرى ({$majorUnit}) فقط ولا يدعم تصفية الوحدات الصغرى."
+                    );
+                }
 
-            if ($maxCartons > $wholeCartons) {
-                throw DomainValidationException::withMessage(
-                    'max_cartons',
-                    "الحد الأقصى المطلوب ({$maxCartons} {$majorUnit}) يتجاوز المتوفر في سيارة الموزع ({$wholeCartons} {$majorUnit})."
-                );
+                if (! $hasCartonPrice) {
+                    throw DomainValidationException::withMessage(
+                        'clearance_price',
+                        "سعر تصفية {$majorUnit} مطلوب للمنتج {$product->name}."
+                    );
+                }
+
+                $clearancePrice = round((float) $data['clearance_price'], 2);
+                if ($clearancePrice <= 0.0 || $clearancePrice >= $regularCartonPrice) {
+                    throw DomainValidationException::withMessage(
+                        'clearance_price',
+                        "سعر التصفية يجب أن يكون أكبر من صفر وأقل من سعر الـ {$majorUnit} الأساسي (".number_format($regularCartonPrice, 2)." {$currencySym})."
+                    );
+                }
+
+                $clearanceUnitPrice = null;
+                $totalMaxBaseUnits = $hasMaxBaseUnits ? (int) $data['max_base_units'] : $maxCartonsInput;
+
+                if ($availableBase <= 0) {
+                    throw DomainValidationException::withMessage(
+                        'max_cartons',
+                        "لا توجد وحدات كبرى ({$majorUnit}) متاحة في سيارة الموزع لهذا الصنف."
+                    );
+                }
+
+                if ($totalMaxBaseUnits < 1) {
+                    throw DomainValidationException::withMessage(
+                        'max_cartons',
+                        'الحد الأقصى للكمية يجب أن يكون 1 على الأقل.'
+                    );
+                }
+
+                if ($totalMaxBaseUnits > $availableBase) {
+                    throw DomainValidationException::withMessage(
+                        'max_cartons',
+                        "الحد الأقصى المطلوب ({$totalMaxBaseUnits} {$majorUnit}) يتجاوز المتوفر في سيارة الموزع ({$availableBase} {$majorUnit})."
+                    );
+                }
+
+                $maxCartons = $totalMaxBaseUnits;
+            } else {
+                if (! $hasCartonPrice && ! $hasUnitPrice) {
+                    throw DomainValidationException::withMessage(
+                        'clearance_price',
+                        'سعر التصفية مطلوب (سعر الكرتون أو سعر الوحدة الصغرى).'
+                    );
+                }
+
+                if ($hasCartonPrice && $hasUnitPrice) {
+                    $clearancePrice = round((float) $data['clearance_price'], 2);
+                    $clearanceUnitPrice = round((float) $data['clearance_unit_price'], 2);
+
+                    if ($clearancePrice <= 0.0 || $clearancePrice > $regularCartonPrice) {
+                        throw DomainValidationException::withMessage(
+                            'clearance_price',
+                            "سعر تصفية {$majorUnit} يجب أن يكون أكبر من صفر ولا يتجاوز السعر الأساسي (".number_format($regularCartonPrice, 2)." {$currencySym})."
+                        );
+                    }
+
+                    if ($clearanceUnitPrice <= 0.0 || ($regularUnitPrice > 0.0 && $clearanceUnitPrice > $regularUnitPrice)) {
+                        throw DomainValidationException::withMessage(
+                            'clearance_unit_price',
+                            "سعر تصفية {$smallUnit} يجب أن يكون أكبر من صفر ولا يتجاوز السعر الأساسي (".number_format($regularUnitPrice, 2)." {$currencySym})."
+                        );
+                    }
+
+                    $isCartonDiscount = $clearancePrice < $regularCartonPrice;
+                    $isUnitDiscount = $regularUnitPrice > 0.0 && $clearanceUnitPrice < $regularUnitPrice;
+                    if (! $isCartonDiscount && ! $isUnitDiscount) {
+                        throw DomainValidationException::withMessage(
+                            'clearance_price',
+                            'يجب أن يكون سعر التصفية أقل من السعر الأساسي للوحدة الكبرى أو الصغرى على الأقل.'
+                        );
+                    }
+                } elseif ($hasUnitPrice) {
+                    $clearanceUnitPrice = round((float) $data['clearance_unit_price'], 2);
+                    if ($clearanceUnitPrice <= 0.0 || ($regularUnitPrice > 0.0 && $clearanceUnitPrice >= $regularUnitPrice)) {
+                        throw DomainValidationException::withMessage(
+                            'clearance_unit_price',
+                            "سعر تصفية {$smallUnit} يجب أن يكون أكبر من صفر وأقل من السعر الأساسي (".number_format($regularUnitPrice, 2)." {$currencySym})."
+                        );
+                    }
+
+                    $derivedCartonPrice = round($clearanceUnitPrice * $unitsPerCarton, 2);
+                    $clearancePrice = $regularCartonPrice > 0.0
+                        ? min($regularCartonPrice, $derivedCartonPrice)
+                        : $derivedCartonPrice;
+                } else {
+                    $clearancePrice = round((float) $data['clearance_price'], 2);
+                    if ($clearancePrice <= 0.0 || $clearancePrice >= $regularCartonPrice) {
+                        throw DomainValidationException::withMessage(
+                            'clearance_price',
+                            "سعر التصفية يجب أن يكون أكبر من صفر وأقل من سعر الـ {$majorUnit} الأساسي (".number_format($regularCartonPrice, 2)." {$currencySym})."
+                        );
+                    }
+
+                    $derivedUnitPrice = round($clearancePrice / $unitsPerCarton, 2);
+                    $clearanceUnitPrice = $regularUnitPrice > 0.0
+                        ? min($regularUnitPrice, $derivedUnitPrice)
+                        : $derivedUnitPrice;
+                }
+
+                $totalMaxBaseUnits = $hasMaxBaseUnits
+                    ? (int) $data['max_base_units']
+                    : (($maxCartonsInput * $unitsPerCarton) + $maxUnitsInput);
+
+                if ($availableBase <= 0) {
+                    throw DomainValidationException::withMessage(
+                        'max_cartons',
+                        'لا توجد كمية متاحة في سيارة الموزع لهذا الصنف.'
+                    );
+                }
+
+                if ($totalMaxBaseUnits < 1) {
+                    throw DomainValidationException::withMessage(
+                        'max_cartons',
+                        'الحد الأقصى للكمية يجب أن يكون وحدة واحدة على الأقل.'
+                    );
+                }
+
+                if ($totalMaxBaseUnits > $availableBase) {
+                    $reqFormatted = $product->formatStock($totalMaxBaseUnits);
+                    $availFormatted = $product->formatStock($availableBase);
+
+                    throw DomainValidationException::withMessage(
+                        'max_cartons',
+                        "الحد الأقصى المطلوب ({$reqFormatted}) يتجاوز المتوفر في سيارة الموزع ({$availFormatted})."
+                    );
+                }
+
+                $maxCartons = intdiv($totalMaxBaseUnits, $unitsPerCarton);
             }
 
             $reason = isset($data['reason']) && trim((string) $data['reason']) !== ''
                 ? trim((string) $data['reason'])
                 : null;
 
-            DistributorProductClearance::query()
+            $existingActiveRows = DistributorProductClearance::query()
                 ->where('distributor_id', $distributor->id)
                 ->where('product_id', $product->id)
                 ->where('is_active', true)
-                ->update([
-                    'is_active' => false,
-                    'deactivated_at' => $now,
-                ]);
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->get();
 
-            $clearance = DistributorProductClearance::query()->create([
-                'distributor_id' => $distributor->id,
-                'product_id' => $product->id,
-                'settlement_cycle_id' => $activeCycle->id,
-                'clearance_price' => number_format($clearancePrice, 2, '.', ''),
-                'max_cartons' => $maxCartons,
-                'used_cartons' => 0,
-                'reason' => $reason,
-                'is_active' => true,
-                'created_by' => $admin->id,
-                'deactivated_at' => null,
-            ]);
+            /** @var DistributorProductClearance|null $currentCycleActive */
+            $currentCycleActive = $existingActiveRows->first(
+                static fn (DistributorProductClearance $row): bool => (int) $row->settlement_cycle_id === (int) $activeCycle->id
+            );
+
+            $existingUsedBase = $currentCycleActive !== null
+                ? $currentCycleActive->effectiveUsedBaseUnits($unitsPerCarton)
+                : 0;
+
+            if ($currentCycleActive !== null && $existingUsedBase > 0) {
+                if ($totalMaxBaseUnits < $existingUsedBase) {
+                    $usedFormatted = $product->formatStock($existingUsedBase);
+
+                    throw DomainValidationException::withMessage(
+                        'max_base_units',
+                        "الحد الأقصى الجديد لا يمكن أن يقل عن الكمية المستهلكة بالفعل ({$usedFormatted})."
+                    );
+                }
+
+                foreach ($existingActiveRows as $row) {
+                    if ((int) $row->id !== (int) $currentCycleActive->id) {
+                        $row->update([
+                            'is_active' => false,
+                            'deactivated_at' => $now,
+                        ]);
+                    }
+                }
+
+                $isStillActive = $totalMaxBaseUnits > $existingUsedBase;
+                $currentCycleActive->update([
+                    'clearance_price' => number_format($clearancePrice, 2, '.', ''),
+                    'clearance_unit_price' => $clearanceUnitPrice !== null ? number_format($clearanceUnitPrice, 2, '.', '') : null,
+                    'max_cartons' => $maxCartons,
+                    'max_base_units' => $totalMaxBaseUnits,
+                    'used_cartons' => intdiv($existingUsedBase, $unitsPerCarton),
+                    'used_base_units' => $existingUsedBase,
+                    'reason' => $reason,
+                    'is_active' => $isStillActive,
+                    'created_by' => $admin->id,
+                    'deactivated_at' => $isStillActive ? null : $now,
+                ]);
+                $clearance = $currentCycleActive->fresh() ?? $currentCycleActive;
+            } else {
+                foreach ($existingActiveRows as $row) {
+                    $row->update([
+                        'is_active' => false,
+                        'deactivated_at' => $now,
+                    ]);
+                }
+
+                $clearance = DistributorProductClearance::query()->create([
+                    'distributor_id' => $distributor->id,
+                    'product_id' => $product->id,
+                    'settlement_cycle_id' => $activeCycle->id,
+                    'clearance_price' => number_format($clearancePrice, 2, '.', ''),
+                    'clearance_unit_price' => $clearanceUnitPrice !== null ? number_format($clearanceUnitPrice, 2, '.', '') : null,
+                    'max_cartons' => $maxCartons,
+                    'max_base_units' => $totalMaxBaseUnits,
+                    'used_cartons' => 0,
+                    'used_base_units' => 0,
+                    'reason' => $reason,
+                    'is_active' => true,
+                    'created_by' => $admin->id,
+                    'deactivated_at' => null,
+                ]);
+            }
+
             $clearance->setRelation('createdBy', $admin);
+            $clearance->setRelation('product', $product);
+
+            $quotaFormatted = $product->formatStock($totalMaxBaseUnits);
+            $summaryPrice = $clearanceUnitPrice !== null
+                ? number_format($clearancePrice, 2)." {$currencySym}/{$majorUnit} • ".number_format($clearanceUnitPrice, 2)." {$currencySym}/{$smallUnit}"
+                : number_format($clearancePrice, 2)." {$currencySym}/{$majorUnit}";
 
             AuditLog::query()->create([
                 'user_id' => $admin->id,
@@ -896,16 +1096,18 @@ class AdminDistributorService
                     'product_id' => $product->id,
                     'product_name' => $product->name,
                     'clearance_price' => $clearancePrice,
+                    'clearance_unit_price' => $clearanceUnitPrice,
                     'max_cartons' => $maxCartons,
+                    'max_base_units' => $totalMaxBaseUnits,
                     'reason' => $reason,
-                    'summary' => "تخصيص سعر تصفية للموزع {$distributor->name} — {$product->name}: ".number_format($clearancePrice, 2)." {$currencySym} / {$majorUnit} (سقف {$maxCartons} {$majorUnit})",
+                    'summary' => "تخصيص سعر تصفية للموزع {$distributor->name} — {$product->name}: {$summaryPrice} (سقف {$quotaFormatted})",
                 ],
                 'is_red_flag' => false,
                 'device_created_at' => $now,
                 'created_at' => $now,
             ]);
 
-            return $this->formatDistributorClearance($clearance);
+            return $this->formatDistributorClearance($clearance, $product);
         });
     }
 
@@ -921,7 +1123,7 @@ class AdminDistributorService
         return DB::transaction(function () use ($admin, $distributor, $clearance): array {
             /** @var DistributorProductClearance $locked */
             $locked = DistributorProductClearance::query()
-                ->with(['product:id,name,major_unit_name,large_unit_name', 'createdBy:id,name'])
+                ->with(['product:id,name,major_unit_name,large_unit_name,small_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code', 'createdBy:id,name'])
                 ->whereKey($clearance->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -956,24 +1158,55 @@ class AdminDistributorService
                 'created_at' => $now,
             ]);
 
-            return $this->formatDistributorClearance($locked->fresh(['createdBy:id,name']) ?? $locked);
+            $fresh = $locked->fresh(['product:id,name,major_unit_name,large_unit_name,small_unit_name,units_per_carton,is_carton_only,carton_price,small_unit_price,currency_code', 'createdBy:id,name']) ?? $locked;
+
+            return $this->formatDistributorClearance($fresh, $fresh->product);
         });
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function formatDistributorClearance(DistributorProductClearance $clearance): array
+    public function formatDistributorClearance(DistributorProductClearance $clearance, ?Product $product = null): array
     {
+        $prod = $product ?? ($clearance->relationLoaded('product') ? $clearance->product : null);
+        $upc = max(1, (int) ($prod?->units_per_carton ?? 1));
+        $isCartonOnly = $prod !== null ? $prod->isCartonOnly() : ($upc === 1);
+
+        $maxBase = $clearance->effectiveMaxBaseUnits($upc);
+        $usedBase = $clearance->effectiveUsedBaseUnits($upc);
+        $remBase = $clearance->remainingBaseUnits($upc);
+        $maxParts = $clearance->splitMaxUnits($upc);
+        $remParts = $clearance->splitRemainingUnits($upc);
+
+        $unitPrice = null;
+        if (! $isCartonOnly) {
+            if ($prod !== null) {
+                $unitPrice = number_format($clearance->effectiveClearanceUnitPrice($prod), 2, '.', '');
+            } elseif ($clearance->clearance_unit_price !== null) {
+                $unitPrice = number_format((float) $clearance->clearance_unit_price, 2, '.', '');
+            }
+        }
+
         return [
             'id' => (int) $clearance->id,
             'distributor_id' => (int) $clearance->distributor_id,
             'product_id' => (int) $clearance->product_id,
             'settlement_cycle_id' => $clearance->settlement_cycle_id !== null ? (int) $clearance->settlement_cycle_id : null,
             'clearance_price' => number_format((float) $clearance->clearance_price, 2, '.', ''),
+            'clearance_unit_price' => $unitPrice,
             'max_cartons' => (int) $clearance->max_cartons,
             'used_cartons' => (int) $clearance->used_cartons,
-            'remaining_cartons' => $clearance->remainingCartons(),
+            'remaining_cartons' => $clearance->remainingCartons($upc),
+            'max_base_units' => $maxBase,
+            'used_base_units' => $usedBase,
+            'remaining_base_units' => $remBase,
+            'max_cartons_part' => $maxParts['max_cartons_part'],
+            'max_units_part' => $maxParts['max_units_part'],
+            'remaining_cartons_part' => $remParts['remaining_cartons_part'],
+            'remaining_units_part' => $remParts['remaining_units_part'],
+            'formatted_max_quota' => $prod !== null ? $prod->formatStock($maxBase) : null,
+            'formatted_remaining_quota' => $prod !== null ? $prod->formatStock($remBase) : null,
             'reason' => $clearance->reason,
             'is_active' => (bool) $clearance->is_active,
             'created_by_name' => $clearance->relationLoaded('createdBy') ? $clearance->createdBy?->name : null,

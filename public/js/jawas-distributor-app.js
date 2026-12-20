@@ -524,6 +524,17 @@
 
                 this.syncNewStoreDefaultRegion(true);
 
+                try {
+                    var flashRaw = sessionStorage.getItem('jawas_flash_toast');
+                    if (flashRaw) {
+                        sessionStorage.removeItem('jawas_flash_toast');
+                        var flashObj = JSON.parse(flashRaw);
+                        if (flashObj && flashObj.message) {
+                            this.notify(flashObj.message, flashObj.type || 'success');
+                        }
+                    }
+                } catch (err) {}
+
                 if (window.JawasApi && window.JawasApi.getToken() && window.location.pathname !== window.JawasApi.LOGIN_PATH) {
                     // Never block initial paint on IndexedDB or empty outbox sync
                     Promise.resolve(outboxReady)
@@ -1267,6 +1278,27 @@
                 }
 
                 this.persistOptimisticSnapshot();
+                this.invalidateCustomerStatementCache(effect.customer_id);
+                window.dispatchEvent(new CustomEvent('jawas:invoice-saved', { detail: effect }));
+            },
+
+            invalidateCustomerStatementCache: function (customerId) {
+                if (!customerId) {
+                    return;
+                }
+                var prefix = 'jawas_statement_v1_' + String(customerId);
+                try {
+                    var toRemove = [];
+                    for (var i = 0; i < localStorage.length; i++) {
+                        var k = localStorage.key(i);
+                        if (k === prefix || (k && k.indexOf(prefix + '_acc_') === 0)) {
+                            toRemove.push(k);
+                        }
+                    }
+                    toRemove.forEach(function (k) {
+                        localStorage.removeItem(k);
+                    });
+                } catch (err) {}
             },
 
             /**
@@ -1328,6 +1360,7 @@
                 }
 
                 this.persistOptimisticSnapshot();
+                this.invalidateCustomerStatementCache(effect.customer_id);
             },
 
             // --- Thermal Receipt Modal Helpers ---
@@ -2534,7 +2567,9 @@
                 var cust = this.customerByAnyId(resolvedCustId) || customerFallback || null;
                 var invCurr = String(workingInvoice.account_currency_code || workingInvoice.currency_code || 'SAR').toUpperCase();
                 var builtRows = this.buildReturnModalRows(workingInvoice);
-                var needsServerRefresh = !this.hasCompleteReturnableItems(workingInvoice) || builtRows.length === 0;
+                var hasCompleteCached = this.hasCompleteReturnableItems(workingInvoice);
+                var needsServerRefresh = !hasCompleteCached || builtRows.length === 0;
+                var shouldRefreshFromServer = Boolean(this.isOnline && window.JawasApi);
 
                 if (needsServerRefresh && !this.isOnline && builtRows.length === 0) {
                     this.notify('لا تتوفر تفاصيل هذه الفاتورة محلياً حالياً — يرجى الاتصال بالإنترنت للمتابعة.', 'warning');
@@ -2562,68 +2597,107 @@
                     errorMessage: ''
                 };
 
-                if (needsServerRefresh && this.isOnline && window.JawasApi) {
-                    this.returnModal.loading = true;
-                    var applyFetchedInvoice = function (fetchedInv) {
-                        self.returnModal.loading = false;
-                        if (!fetchedInv) {
-                            return;
-                        }
-                        var rows = self.buildReturnModalRows(fetchedInv);
-                        self.returnModal.items = rows;
-                        if (fetchedInv.invoice_number) {
-                            self.returnModal.invoice_number = fetchedInv.invoice_number;
-                        }
-                        if (fetchedInv.currency_code) {
-                            self.returnModal.currency_code = String(fetchedInv.currency_code).toUpperCase();
-                        }
-                        if (!self.returnModal.customer_account_id && fetchedInv.customer_account_id) {
-                            self.returnModal.customer_account_id = Number(fetchedInv.customer_account_id);
-                        }
-                        if (!self.returnModal.customer_id && fetchedInv.customer_id) {
-                            self.returnModal.customer_id = Number(fetchedInv.customer_id);
-                        }
-                        if ((!self.returnModal.customer_name || self.returnModal.customer_name === 'عميل') && fetchedInv.customer_name) {
-                            self.returnModal.customer_name = fetchedInv.customer_name;
-                        }
-                        if (fetchedInv.device_created_at || fetchedInv.created_at) {
-                            self.returnModal.invoice_date_label = formatReceiptDateTime(fetchedInv.device_created_at || fetchedInv.created_at);
-                        }
-                    };
-
-                    var fetchViaInvoiceEndpoint = function () {
-                        return window.JawasApi.getInvoice(invoiceIdNum).then(function (res) {
-                            if (res && res.ok && res.data) {
-                                applyFetchedInvoice(res.data);
-                            } else {
-                                self.returnModal.loading = false;
-                                if (self.returnModal.items.length === 0) {
-                                    self.returnModal.errorMessage = (res && res.message) || 'تعذر تحميل أصناف الفاتورة للإرجاع.';
-                                }
-                            }
-                        });
-                    };
-
-                    if (this.returnModal.customer_id && typeof window.JawasApi.getCustomerReturnableInvoices === 'function') {
-                        window.JawasApi.getCustomerReturnableInvoices(this.returnModal.customer_id, {
-                            q: this.returnModal.invoice_number,
-                            per_page: 25
-                        }).then(function (res) {
-                            if (res && res.ok && Array.isArray(res.data)) {
-                                var match = res.data.find(function (cand) {
-                                    return Number(cand.id) === invoiceIdNum;
-                                });
-                                if (match) {
-                                    applyFetchedInvoice(match);
-                                    return;
-                                }
-                            }
-                            fetchViaInvoiceEndpoint();
-                        });
-                    } else {
-                        fetchViaInvoiceEndpoint();
+                if (shouldRefreshFromServer) {
+                    if (builtRows.length === 0) {
+                        this.returnModal.loading = true;
                     }
+                    this.refreshReturnModalFromServer(invoiceIdNum, false);
                 }
+            },
+
+            patchCachedInvoiceItems: function (invoiceId, fetchedInv) {
+                if (!invoiceId || !fetchedInv || !Array.isArray(fetchedInv.items)) {
+                    return;
+                }
+                var targetInvId = Number(invoiceId);
+                this.customers = (this.customers || []).map(function (c) {
+                    if (!c || !Array.isArray(c.recent_ledger_entries)) {
+                        return c;
+                    }
+                    var changed = false;
+                    var nextEntries = c.recent_ledger_entries.map(function (entry) {
+                        if (!entry || entry.entry_type !== 'invoice' || !entry.invoice || Number(entry.invoice.id) !== targetInvId) {
+                            return entry;
+                        }
+                        changed = true;
+                        return Object.assign({}, entry, {
+                            invoice: Object.assign({}, entry.invoice, { items: fetchedInv.items })
+                        });
+                    });
+                    return changed ? Object.assign({}, c, { recent_ledger_entries: nextEntries }) : c;
+                });
+                this.persistOptimisticSnapshot();
+            },
+
+            refreshReturnModalFromServer: function (invoiceIdNum, preserveErrorMessage) {
+                var self = this;
+                if (!this.isOnline || !window.JawasApi || !invoiceIdNum) {
+                    return Promise.resolve();
+                }
+
+                var applyFetchedInvoice = function (fetchedInv) {
+                    self.returnModal.loading = false;
+                    if (!fetchedInv) {
+                        return;
+                    }
+                    self.patchCachedInvoiceItems(invoiceIdNum, fetchedInv);
+                    var rows = self.buildReturnModalRows(fetchedInv);
+                    self.returnModal.items = rows;
+                    if (fetchedInv.invoice_number) {
+                        self.returnModal.invoice_number = fetchedInv.invoice_number;
+                    }
+                    if (fetchedInv.currency_code) {
+                        self.returnModal.currency_code = String(fetchedInv.currency_code).toUpperCase();
+                    }
+                    if (!self.returnModal.customer_account_id && fetchedInv.customer_account_id) {
+                        self.returnModal.customer_account_id = Number(fetchedInv.customer_account_id);
+                    }
+                    if (!self.returnModal.customer_id && fetchedInv.customer_id) {
+                        self.returnModal.customer_id = Number(fetchedInv.customer_id);
+                    }
+                    if ((!self.returnModal.customer_name || self.returnModal.customer_name === 'عميل') && fetchedInv.customer_name) {
+                        self.returnModal.customer_name = fetchedInv.customer_name;
+                    }
+                    if (fetchedInv.device_created_at || fetchedInv.created_at) {
+                        self.returnModal.invoice_date_label = formatReceiptDateTime(fetchedInv.device_created_at || fetchedInv.created_at);
+                    }
+                    if (rows.length === 0 && !preserveErrorMessage) {
+                        self.returnModal.errorMessage = 'تم إرجاع كامل كميات هذه الفاتورة مسبقاً — لا توجد أصناف متاحة للإرجاع.';
+                    }
+                };
+
+                var fetchViaInvoiceEndpoint = function () {
+                    return window.JawasApi.getInvoice(invoiceIdNum).then(function (res) {
+                        if (res && res.ok && res.data) {
+                            applyFetchedInvoice(res.data);
+                        } else {
+                            self.returnModal.loading = false;
+                            if (self.returnModal.items.length === 0 && !preserveErrorMessage) {
+                                self.returnModal.errorMessage = (res && res.message) || 'تعذر تحميل أصناف الفاتورة للإرجاع.';
+                            }
+                        }
+                    });
+                };
+
+                if (this.returnModal.customer_id && typeof window.JawasApi.getCustomerReturnableInvoices === 'function') {
+                    return window.JawasApi.getCustomerReturnableInvoices(this.returnModal.customer_id, {
+                        q: this.returnModal.invoice_number,
+                        per_page: 25
+                    }).then(function (res) {
+                        if (res && res.ok && Array.isArray(res.data)) {
+                            var match = res.data.find(function (cand) {
+                                return Number(cand.id) === invoiceIdNum;
+                            });
+                            if (match) {
+                                applyFetchedInvoice(match);
+                                return;
+                            }
+                        }
+                        return fetchViaInvoiceEndpoint();
+                    });
+                }
+
+                return fetchViaInvoiceEndpoint();
             },
 
             closeSalesReturnModal: function () {
@@ -2894,12 +2968,16 @@
                 }
 
                 this.persistOptimisticSnapshot();
+                this.invalidateCustomerStatementCache(effect.customer_id);
                 window.dispatchEvent(new CustomEvent('jawas:sales-return-saved', { detail: effect }));
             },
 
             submitSalesReturn: function () {
                 var self = this;
                 var m = this.returnModal;
+                if (m.submitting) {
+                    return;
+                }
                 m.errorMessage = '';
 
                 if (!this.hasOpenCycle) {
@@ -3054,6 +3132,10 @@
                             self.refreshData(true);
                         }
                         m.errorMessage = res.message || 'تعذر تسجيل المرتجع، يرجى المراجعة والمحاولة.';
+                        if (res.status === 422) {
+                            self.invalidateCustomerStatementCache(m.customer_id);
+                            self.refreshReturnModalFromServer(Number(m.invoice_id), true);
+                        }
                         return;
                     }
                     var resData = res.data || {};
@@ -5034,10 +5116,12 @@
                                     metaSnapshot
                                 );
                                 self.resetCustodyForm();
-                                self.$store.ui.notify(
-                                    'تم حفظ العهدة #' + normalizedPaperNumber + ' محلياً وتحديث جرد السيارة — ستتم المزامنة تلقائياً عند عودة الإنترنت',
-                                    'warning'
-                                );
+                                var offlineToastMsg = 'تم حفظ العهدة #' + normalizedPaperNumber + ' محلياً وتحديث جرد السيارة — ستتم المزامنة تلقائياً عند عودة الإنترنت';
+                                try {
+                                    sessionStorage.setItem('jawas_flash_toast', JSON.stringify({ message: offlineToastMsg, type: 'warning' }));
+                                } catch (e) {}
+                                self.$store.ui.notify(offlineToastMsg, 'warning');
+                                window.location.href = '/app';
                             })
                             .catch(function () {
                                 self.submitting = false;
@@ -5082,22 +5166,19 @@
 
                         window.jawasHaptic(15);
                         self.lastSubmittedCustody = res.data;
+                        self.$store.ui.applyOptimisticCustodyStock(displayItems);
 
-                        if (res.data && res.data.is_matched) {
-                            self.$store.ui.notify(
-                                'تم اعتماد وقفل العهدة #' + res.data.paper_invoice_number + ' (مطابقة للفاتورة الورقية) ✓',
-                                'success'
-                            );
-                        } else {
-                            self.$store.ui.notify(
-                                'تم اعتماد العهدة #' + (res.data ? res.data.paper_invoice_number : '') + ' مع تسجيل فارق للمراجعة.',
-                                'warning'
-                            );
-                        }
+                        var onlineToastType = (res.data && res.data.is_matched) ? 'success' : 'warning';
+                        var onlineToastMsg = (res.data && res.data.is_matched)
+                            ? ('تم اعتماد وقفل العهدة #' + res.data.paper_invoice_number + ' (مطابقة للفاتورة الورقية) ✓')
+                            : ('تم اعتماد العهدة #' + (res.data ? res.data.paper_invoice_number : '') + ' مع تسجيل فارق للمراجعة.');
 
+                        self.$store.ui.notify(onlineToastMsg, onlineToastType);
                         self.resetCustodyForm();
-                        self.$store.ui.refreshData(true);
-                        self.loadHistory(true);
+                        try {
+                            sessionStorage.setItem('jawas_flash_toast', JSON.stringify({ message: onlineToastMsg, type: onlineToastType }));
+                        } catch (e) {}
+                        window.location.href = '/app';
                     });
                 },
 
@@ -5501,6 +5582,8 @@
                 requestedCustomerKey: urlCustomerParam || String((config.store && config.store.id) || 1),
                 selectedAccountId: null,
                 selectedAccountCurrency: '',
+                userSelectedAccountTab: false,
+                autoSelectedCurrencyOnce: false,
                 filterType: '',
                 loadingStatement: false,
                 loadingEntryId: null,
@@ -5544,11 +5627,12 @@
                         initialAcc = availTabs.find(function (t) {
                             return String(t.currency_code).toUpperCase() === String(queryAccount).toUpperCase() || String(t.id) === String(queryAccount);
                         }) || null;
+                        if (initialAcc) {
+                            this.userSelectedAccountTab = true;
+                        }
                     }
                     if (!initialAcc && availTabs.length > 0) {
-                        initialAcc = availTabs.find(function (t) { return (Number(t.balance) || 0) > 0.009; })
-                            || availTabs.find(function (t) { return t.currency_code === 'SAR'; })
-                            || availTabs[0];
+                        initialAcc = this.pickSmartDefaultTab(availTabs);
                     }
                     if (initialAcc) {
                         this.selectedAccountId = initialAcc.id;
@@ -5571,6 +5655,11 @@
                     });
 
                     window.addEventListener('jawas:payment-saved', function () {
+                        self.refreshPendingOutboxEntries();
+                        self.loadStatement();
+                    });
+
+                    window.addEventListener('jawas:invoice-saved', function () {
                         self.refreshPendingOutboxEntries();
                         self.loadStatement();
                     });
@@ -5670,10 +5759,162 @@
                     return [];
                 },
 
+                get movementMetaByCurrency() {
+                    var counts = {};
+                    var latestByCurr = {};
+                    var latestOverallCurr = '';
+                    var latestOverallTs = -1;
+
+                    var recordEntry = function (codeRaw, tsRaw, fallbackId) {
+                        var code = String(codeRaw || '').trim().toUpperCase();
+                        if (!code) {
+                            return;
+                        }
+                        counts[code] = (counts[code] || 0) + 1;
+                        var ts = 0;
+                        if (tsRaw) {
+                            var parsed = Date.parse(tsRaw);
+                            if (isFinite(parsed)) {
+                                ts = parsed;
+                            }
+                        }
+                        if (ts === 0 && fallbackId) {
+                            ts = Number(fallbackId) || 0;
+                        }
+                        if (latestByCurr[code] === undefined || ts >= latestByCurr[code]) {
+                            latestByCurr[code] = ts;
+                        }
+                        if (ts >= latestOverallTs) {
+                            latestOverallTs = ts;
+                            latestOverallCurr = code;
+                        }
+                    };
+
+                    var custEntries = (this.liveCustomer && Array.isArray(this.liveCustomer.recent_ledger_entries))
+                        ? this.liveCustomer.recent_ledger_entries
+                        : [];
+                    custEntries.forEach(function (entry) {
+                        if (!entry) {
+                            return;
+                        }
+                        recordEntry(entry.currency_code || (entry.invoice && entry.invoice.currency_code) || 'SAR', entry.device_created_at || entry.created_at, entry.id);
+                    });
+
+                    // Incorporate server-aggregated per-account counts & latest timestamps (handles >30 movements)
+                    var accList = this.customerAccounts;
+                    if (Array.isArray(accList)) {
+                        accList.forEach(function (acc) {
+                            if (!acc) {
+                                return;
+                            }
+                            var aCode = String(acc.currency_code || '').trim().toUpperCase();
+                            if (!aCode) {
+                                return;
+                            }
+                            if (acc.entries_count != null && Number(acc.entries_count) > (counts[aCode] || 0)) {
+                                counts[aCode] = Number(acc.entries_count);
+                            }
+                            if (acc.last_entry_at) {
+                                var parsedAccTs = Date.parse(acc.last_entry_at);
+                                if (isFinite(parsedAccTs)) {
+                                    if (latestByCurr[aCode] === undefined || parsedAccTs >= latestByCurr[aCode]) {
+                                        latestByCurr[aCode] = parsedAccTs;
+                                    }
+                                    if (parsedAccTs >= latestOverallTs) {
+                                        latestOverallTs = parsedAccTs;
+                                        latestOverallCurr = aCode;
+                                    }
+                                }
+                            }
+                        });
+                    }
+
+                    var selectedCurr = String(this.selectedAccountCurrency || '').toUpperCase();
+                    if (selectedCurr && this.apiStatement && Array.isArray(this.apiStatement.entries) && this.apiStatement.entries.length > 0) {
+                        var loadedCount = this.apiStatement.summary && this.apiStatement.summary.entries_count != null
+                            ? Number(this.apiStatement.summary.entries_count)
+                            : this.apiStatement.entries.length;
+                        if ((counts[selectedCurr] || 0) < loadedCount) {
+                            counts[selectedCurr] = loadedCount;
+                        }
+                        if (latestByCurr[selectedCurr] === undefined) {
+                            var newestLoaded = this.apiStatement.entries[this.apiStatement.entries.length - 1];
+                            recordEntry(selectedCurr, newestLoaded && (newestLoaded.device_created_at || newestLoaded.created_at), newestLoaded && newestLoaded.id);
+                            counts[selectedCurr] = Math.max(counts[selectedCurr] || 0, loadedCount);
+                        }
+                    }
+
+                    // Also include queued offline outbox items for this customer
+                    var serverId = this.resolvedServerCustomerId;
+                    var custUuid = (this.liveCustomer && this.liveCustomer.client_uuid)
+                        ? String(this.liveCustomer.client_uuid).toLowerCase()
+                        : '';
+                    var outboxItems = (this.$store.ui && Array.isArray(this.$store.ui.outboxItems)) ? this.$store.ui.outboxItems : [];
+                    outboxItems.forEach(function (item) {
+                        if (!item || (item.entity_type !== 'invoice' && item.entity_type !== 'payment' && item.entity_type !== 'return')) {
+                            return;
+                        }
+                        var p = item.payload || {};
+                        var m = item.meta || {};
+                        var matchId = serverId && (Number(p.customer_id) === Number(serverId) || Number(m.customer_id) === Number(serverId));
+                        var matchUuid = custUuid && (String(p.customer_client_uuid || '').toLowerCase() === custUuid || String(m.customer_client_uuid || '').toLowerCase() === custUuid);
+                        if (!matchId && !matchUuid) {
+                            return;
+                        }
+                        recordEntry(p.account_currency_code || m.account_currency_code || p.currency_code || m.currency_code || 'SAR', item.created_at || m.device_created_at, 0);
+                    });
+
+                    return {
+                        counts: counts,
+                        latestByCurr: latestByCurr,
+                        latestOverallCurr: latestOverallCurr
+                    };
+                },
+
+                pickSmartDefaultTab: function (tabs) {
+                    if (!Array.isArray(tabs) || tabs.length === 0) {
+                        return null;
+                    }
+                    // Priority 1: Non-zero balance account
+                    var nonZero = tabs.find(function (t) {
+                        return Math.abs(Number(t.balance) || 0) > 0.009;
+                    });
+                    if (nonZero) {
+                        return nonZero;
+                    }
+                    // Priority 2: Most recent ledger entry currency among tabs with movements
+                    var meta = this.movementMetaByCurrency;
+                    var withMovements = tabs.filter(function (t) {
+                        return (Number(t.entries_count) || Number(meta.counts[t.currency_code]) || 0) > 0;
+                    });
+                    if (withMovements.length > 0) {
+                        if (meta.latestOverallCurr) {
+                            var latestMatch = withMovements.find(function (t) {
+                                return t.currency_code === meta.latestOverallCurr;
+                            });
+                            if (latestMatch) {
+                                return latestMatch;
+                            }
+                        }
+                        withMovements.sort(function (a, b) {
+                            var tsA = meta.latestByCurr[a.currency_code] || 0;
+                            var tsB = meta.latestByCurr[b.currency_code] || 0;
+                            if (tsB !== tsA) {
+                                return tsB - tsA;
+                            }
+                            return (Number(b.entries_count) || 0) - (Number(a.entries_count) || 0);
+                        });
+                        return withMovements[0];
+                    }
+                    // Priority 3: Fall back to SAR when zero entries exist across every currency
+                    return tabs.find(function (t) { return t.currency_code === 'SAR'; }) || tabs[0];
+                },
+
                 get visibleAccountTabs() {
                     var accs = this.customerAccounts;
+                    var moveCounts = this.movementMetaByCurrency.counts || {};
                     if (!Array.isArray(accs) || accs.length === 0) {
-                        return [{ id: null, currency_code: 'SAR', label: 'دفتر السعودي', symbol: 'ر.س', balance: 0 }];
+                        return [{ id: null, currency_code: 'SAR', label: 'دفتر السعودي', symbol: 'ر.س', balance: 0, entries_count: Number(moveCounts.SAR) || 0 }];
                     }
                     var tabs = [];
                     ['SAR', 'YER', 'USD'].forEach(function (code) {
@@ -5684,24 +5925,28 @@
                             return;
                         }
                         var lbl = code === 'SAR' ? 'دفتر السعودي' : (code === 'YER' ? 'دفتر اليمني' : 'دفتر الدولار');
+                        var countVal = Number(found.entries_count != null ? found.entries_count : moveCounts[code]) || 0;
                         tabs.push({
                             id: found.id || null,
                             currency_code: code,
                             label: lbl,
                             symbol: window.currencySymbol(code),
                             balance: Number(found.current_balance) || 0,
+                            entries_count: countVal,
                             is_active: found.is_active !== false
                         });
                     });
                     accs.forEach(function (a) {
                         var code = String(a && a.currency_code || '').toUpperCase();
                         if (code && ['SAR', 'YER', 'USD'].indexOf(code) === -1) {
+                            var extraCount = Number(a.entries_count != null ? a.entries_count : moveCounts[code]) || 0;
                             tabs.push({
                                 id: a.id || null,
                                 currency_code: code,
                                 label: 'دفتر ' + code,
                                 symbol: window.currencySymbol(code),
                                 balance: Number(a.current_balance) || 0,
+                                entries_count: extraCount,
                                 is_active: a.is_active !== false
                             });
                         }
@@ -5742,6 +5987,7 @@
                     if (!tab) {
                         return;
                     }
+                    this.userSelectedAccountTab = true;
                     this.selectedAccountId = tab.id || null;
                     this.selectedAccountCurrency = String(tab.currency_code || 'SAR').toUpperCase();
                     this.pendingOutboxLoaded = false;
@@ -6078,6 +6324,22 @@
                             }
                             if (res.data.customer) {
                                 self.$store.ui.syncCustomerRecord(res.data.customer);
+                            }
+                            if (!self.userSelectedAccountTab && !self.autoSelectedCurrencyOnce) {
+                                var curTab = self.activeAccountTab;
+                                var curEmpty = !curTab || (Math.abs(Number(curTab.balance) || 0) <= 0.009 && (Number(res.data.summary && res.data.summary.entries_count) || 0) === 0);
+                                if (curEmpty) {
+                                    var smartTab = self.pickSmartDefaultTab(self.visibleAccountTabs);
+                                    if (smartTab && smartTab.currency_code !== self.selectedAccountCurrency && ((Math.abs(Number(smartTab.balance) || 0) > 0.009) || (Number(smartTab.entries_count) || 0) > 0)) {
+                                        self.autoSelectedCurrencyOnce = true;
+                                        self.selectedAccountId = smartTab.id || null;
+                                        self.selectedAccountCurrency = String(smartTab.currency_code || 'SAR').toUpperCase();
+                                        self.refreshPendingOutboxEntries();
+                                        self.loadStatement();
+                                        return;
+                                    }
+                                }
+                                self.autoSelectedCurrencyOnce = true;
                             }
                         }
                     });

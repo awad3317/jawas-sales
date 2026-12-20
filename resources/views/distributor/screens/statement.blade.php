@@ -133,6 +133,12 @@
                         :class="currentAccountCurrencyCode === tab.currency_code ? 'bg-white/20 text-white' : $store.ui.balance.badgeClass(tab.balance)"
                         x-text="Math.abs(Number(tab.balance) || 0) <= 0.009 ? 'خالص' : $store.ui.balance.absFormatted(tab.balance) + ' ' + tab.symbol"
                     ></span>
+                    <span
+                        x-cloak
+                        x-show="(Number(tab.entries_count) || 0) > 0"
+                        class="text-[10px] font-extrabold opacity-85"
+                        x-text="'• ' + tab.entries_count"
+                    ></span>
                 </button>
             </template>
         </div>

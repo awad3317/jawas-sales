@@ -41,11 +41,11 @@
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=25">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=26">
     <script src="{{ asset('js/jawas-image.js') }}?v={{ $jawasImageVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
-    <script defer src="{{ asset('js/jawas-admin-app.js') }}?v=25"></script>
+    <script defer src="{{ asset('js/jawas-admin-app.js') }}?v=26"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
 </head>
 <body class="bg-[#F1F5F9] dark:bg-[#1A222C] text-[#1C2434] dark:text-[#F1F5F9] antialiased selection:bg-[#059669] selection:text-white">
@@ -2393,7 +2393,7 @@
                         </div>
                         <div class="rounded-lg border border-[#CBD5E1] p-2.5">
                             <div class="text-[#64748B] font-bold">الكاش المتوقع</div>
-                            <div class="font-extrabold mt-1 space-y-0.5" x-html="formatCurrencyBreakdownHtml((printDocument.data.financial_summary && printDocument.data.financial_summary.expected_cash_by_currency) ? printDocument.data.financial_summary.expected_cash_by_currency : (printDocument.data.cycle ? printDocument.data.cycle.expected_cash_by_currency : null))"></div>
+                            <div class="font-extrabold mt-1 space-y-0.5" x-html="formatCurrencyBreakdownHtml((printDocument.data.financial_summary && printDocument.data.financial_summary.expected_cash_by_currency) ? printDocument.data.financial_summary.expected_cash_by_currency : (printDocument.data.cycle ? printDocument.data.cycle.expected_cash_by_currency : null), '0', true)"></div>
                         </div>
                         <div class="rounded-lg border border-[#CBD5E1] p-2.5">
                             <div class="text-[#64748B] font-bold">النقد المُسلّم</div>
@@ -2425,6 +2425,51 @@
                                         <td class="py-1.5 px-3 border-l border-[#CBD5E1] text-center font-bold" x-text="formatMoney(pb.expected_amount) + ' ' + currencySymbol(pb.currency_code)"></td>
                                         <td class="py-1.5 px-3 border-l border-[#CBD5E1] text-center font-bold text-[#059669]" x-text="printDocument.data.cycle && printDocument.data.cycle.status === 'closed' ? (formatMoney(pb.delivered_amount) + ' ' + currencySymbol(pb.currency_code)) : 'قيد التصفية'"></td>
                                         <td class="py-1.5 px-3 text-left font-extrabold" x-text="formatSingleVariance(pb.variance, pb.currency_code)"></td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div x-show="((printDocument.data.sales_returns && printDocument.data.sales_returns.length > 0) || hasAnyCurrencyEntries((printDocument.data.returns_summary && printDocument.data.returns_summary.total_returns_by_currency) || printDocument.data.total_returns_by_currency))" class="space-y-2 a4-avoid-break">
+                        <div class="flex items-center justify-between gap-2 text-xs font-extrabold">
+                            <span>مرتجعات المبيعات في الدورة</span>
+                            <span class="tabular-nums text-[11px] font-bold text-[#475569]" x-text="'العدد: ' + ((printDocument.data.sales_returns && printDocument.data.sales_returns.length) || (printDocument.data.returns_summary && printDocument.data.returns_summary.returns_count) || 0)"></span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 text-[11px] tabular-nums">
+                            <div class="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-2">
+                                <div class="font-bold text-[#475569]">خصم مديونية</div>
+                                <div class="font-extrabold mt-0.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((printDocument.data.returns_summary && printDocument.data.returns_summary.credit_returns_by_currency) || printDocument.data.credit_returns_by_currency, '0')"></div>
+                            </div>
+                            <div class="rounded-lg border border-[#CBD5E1] bg-[#FFF1F2] p-2">
+                                <div class="font-bold text-[#9F1239]">رد كاش (يُخصم من الصندوق)</div>
+                                <div class="font-extrabold text-[#9F1239] mt-0.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((printDocument.data.returns_summary && printDocument.data.returns_summary.cash_returns_by_currency) || printDocument.data.cash_returns_by_currency, '0')"></div>
+                            </div>
+                            <div class="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-2">
+                                <div class="font-bold text-[#1E293B]">إجمالي المرتجعات</div>
+                                <div class="font-extrabold mt-0.5 space-y-0.5" x-html="formatCurrencyBreakdownHtml((printDocument.data.returns_summary && printDocument.data.returns_summary.total_returns_by_currency) || printDocument.data.total_returns_by_currency, '0')"></div>
+                            </div>
+                        </div>
+                        <table x-show="printDocument.data.sales_returns && printDocument.data.sales_returns.length > 0" class="w-full text-right text-[11px] border border-[#CBD5E1] tabular-nums">
+                            <thead>
+                                <tr class="bg-[#F1F5F9] border-b border-[#CBD5E1] font-extrabold">
+                                    <th class="py-1.5 px-2.5 border-l border-[#CBD5E1]">رقم المرتجع</th>
+                                    <th class="py-1.5 px-2.5 border-l border-[#CBD5E1]">الفاتورة الأصلية</th>
+                                    <th class="py-1.5 px-2.5 border-l border-[#CBD5E1]">البقالة</th>
+                                    <th class="py-1.5 px-2.5 border-l border-[#CBD5E1] text-center">التسوية</th>
+                                    <th class="py-1.5 px-2.5 border-l border-[#CBD5E1]">الأصناف</th>
+                                    <th class="py-1.5 px-2.5 text-left">الإجمالي</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-[#CBD5E1]">
+                                <template x-for="pr in (printDocument.data.sales_returns || [])" :key="'pret-' + (pr.id || pr.return_number)">
+                                    <tr class="odd:bg-white even:bg-[#F8FAFC]">
+                                        <td class="py-1.5 px-2.5 border-l border-[#CBD5E1] font-extrabold whitespace-nowrap" dir="ltr" x-text="pr.return_number"></td>
+                                        <td class="py-1.5 px-2.5 border-l border-[#CBD5E1] whitespace-nowrap" dir="ltr" x-text="pr.invoice_number || ('#' + (pr.invoice_id || ''))"></td>
+                                        <td class="py-1.5 px-2.5 border-l border-[#CBD5E1] font-bold" x-text="pr.customer_name || '—'"></td>
+                                        <td class="py-1.5 px-2.5 border-l border-[#CBD5E1] text-center font-extrabold whitespace-nowrap" x-text="formatReturnSettlementLabel(pr.settlement_type)"></td>
+                                        <td class="py-1.5 px-2.5 border-l border-[#CBD5E1]" x-text="formatReturnItemsSummary(pr)"></td>
+                                        <td class="py-1.5 px-2.5 text-left font-extrabold whitespace-nowrap" x-text="formatMoney(pr.total_amount || 0) + ' ' + currencySymbol(pr.currency_code || 'SAR')"></td>
                                     </tr>
                                 </template>
                             </tbody>

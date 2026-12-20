@@ -261,13 +261,30 @@ class StatementService
 
         self::hydrateLedgerEntriesRelations($entries);
 
-        $accountsPayload = $customer->accounts->map(static fn (CustomerAccount $acc): array => [
-            'id' => (int) $acc->id,
-            'currency_code' => (string) $acc->currency_code,
-            'opening_balance' => number_format((float) $acc->opening_balance, 2, '.', ''),
-            'current_balance' => number_format((float) $acc->current_balance, 2, '.', ''),
-            'is_active' => (bool) $acc->is_active,
-        ])->values()->all();
+        $accountEntryStats = CustomerLedgerEntry::query()
+            ->where('customer_id', $customer->id)
+            ->selectRaw('customer_account_id, COUNT(*) as cnt, MAX(created_at) as last_entry_at')
+            ->groupBy('customer_account_id')
+            ->get()
+            ->keyBy('customer_account_id');
+
+        $accountsPayload = $customer->accounts->map(static function (CustomerAccount $acc) use ($accountEntryStats): array {
+            $stat = $accountEntryStats->get($acc->id);
+
+            return [
+                'id' => (int) $acc->id,
+                'currency_code' => (string) $acc->currency_code,
+                'opening_balance' => number_format((float) $acc->opening_balance, 2, '.', ''),
+                'current_balance' => number_format((float) $acc->current_balance, 2, '.', ''),
+                'entries_count' => (int) ($stat?->cnt ?? 0),
+                'last_entry_at' => $stat?->last_entry_at !== null
+                    ? Carbon::parse((string) $stat->last_entry_at, (string) config('app.timezone', 'Asia/Aden'))
+                        ->setTimezone('Asia/Aden')
+                        ->toIso8601String()
+                    : null,
+                'is_active' => (bool) $acc->is_active,
+            ];
+        })->values()->all();
 
         $summaryCurrentBalance = $selectedAccount !== null
             ? number_format((float) $selectedAccount->current_balance, 2, '.', '')

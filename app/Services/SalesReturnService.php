@@ -175,7 +175,7 @@ class SalesReturnService
                     ->whereColumn('ii.invoice_id', 'invoices.id')
                     ->whereRaw(
                         '(CASE WHEN COALESCE(ii.base_units_deducted, 0) > 0 THEN ii.base_units_deducted '
-                        .'ELSE (COALESCE(ii.cartons_qty, 0) * CASE WHEN COALESCE(p.is_carton_only, 0) = 1 THEN 1 ELSE (CASE WHEN COALESCE(p.units_per_carton, 1) > 1 THEN p.units_per_carton ELSE 1 END) END + COALESCE(ii.small_units_qty, 0)) END) '
+                        .'ELSE (COALESCE(ii.cartons_qty, 0) * (CASE WHEN COALESCE(p.units_per_carton, 1) > 1 THEN p.units_per_carton ELSE 1 END) + COALESCE(ii.small_units_qty, 0)) END) '
                         .'> COALESCE((SELECT SUM(sri.total_base_units) FROM sales_return_items as sri WHERE sri.invoice_item_id = ii.id), 0)'
                     );
             });
@@ -810,7 +810,7 @@ class SalesReturnService
     {
         $prod = $product ?? ($invoiceItem->relationLoaded('product') ? $invoiceItem->product : null);
         $isCartonOnly = $prod !== null ? $prod->isCartonOnly() : ((int) ($prod?->units_per_carton ?? 1) === 1);
-        $upc = $isCartonOnly ? 1 : max(1, (int) ($prod?->units_per_carton ?? 1));
+        $upc = max(1, (int) ($prod?->units_per_carton ?? 1));
 
         $soldCartons = (int) $invoiceItem->cartons_qty;
         $soldSmalls = (int) $invoiceItem->small_units_qty;
@@ -854,7 +854,9 @@ class SalesReturnService
         }
 
         if ($isCartonOnly && $effectiveCartonPrice > 0.0) {
-            $effectiveSmallPrice = $effectiveCartonPrice;
+            $effectiveSmallPrice = $upc === 1
+                ? $effectiveCartonPrice
+                : round($effectiveCartonPrice / $upc, 2);
         }
 
         $currencyCode = strtoupper(trim((string) ($prod?->currency_code ?: $fallbackCurrency)));

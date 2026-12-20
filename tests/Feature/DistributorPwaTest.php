@@ -37,8 +37,8 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=31', false)
-            ->assertSee('js/jawas-distributor-app.js?v=31', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=32', false)
+            ->assertSee('js/jawas-distributor-app.js?v=32', false)
             ->assertSee('defer src=', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('apple-touch-icon.png', false)
@@ -195,7 +195,7 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v31', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v32', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-192.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-512.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-maskable-512.png', $swContents);
@@ -292,8 +292,8 @@ class DistributorPwaTest extends TestCase
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
-        $this->assertStringContainsString('?v=31', $layoutContents);
-        $this->assertStringContainsString("asset('js/jawas-distributor-app.js') }}?v=31", $layoutContents);
+        $this->assertStringContainsString('?v=32', $layoutContents);
+        $this->assertStringContainsString("asset('js/jawas-distributor-app.js') }}?v=32", $layoutContents);
         $this->assertStringContainsString('apple-touch-icon.png', $layoutContents);
 
         $distributorAppJs = (string) file_get_contents(public_path('js/jawas-distributor-app.js'));
@@ -448,5 +448,27 @@ class DistributorPwaTest extends TestCase
             ->assertSee('واتساب (نص)', false)
             ->assertSee('طباعة / PDF', false)
             ->assertSee('شكراً لتعاملكم مع شركة جواس — كشف حساب للمراجعة والمطابقة', false);
+    }
+
+    public function test_custody_redirect_statement_auto_currency_and_return_sync_ux_contracts(): void
+    {
+        $distributorAppJs = (string) file_get_contents(public_path('js/jawas-distributor-app.js'));
+        $statementView = (string) file_get_contents(resource_path('views/distributor/screens/statement.blade.php'));
+
+        // Fix 1: custody commit redirects to /app with flash toast (online & offline)
+        $this->assertStringContainsString("sessionStorage.setItem('jawas_flash_toast'", $distributorAppJs);
+        $this->assertSame(2, substr_count($distributorAppJs, "window.location.href = '/app';"));
+
+        // Fix 2: smart default currency selection + movement counts + cache invalidation
+        $this->assertStringContainsString('pickSmartDefaultTab', $distributorAppJs);
+        $this->assertStringContainsString('movementMetaByCurrency', $distributorAppJs);
+        $this->assertStringContainsString('userSelectedAccountTab', $distributorAppJs);
+        $this->assertStringContainsString('invalidateCustomerStatementCache', $distributorAppJs);
+        $this->assertStringContainsString('jawas:invoice-saved', $distributorAppJs);
+        $this->assertStringContainsString('tab.entries_count', $statementView);
+
+        // Fix 3: live refresh on return modal open + double-tap guard + 422 refresh
+        $this->assertStringContainsString('refreshReturnModalFromServer', $distributorAppJs);
+        $this->assertStringContainsString('if (m.submitting)', $distributorAppJs);
     }
 }

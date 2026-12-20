@@ -875,7 +875,7 @@ class AdminDistributorService
             $majorUnit = $product->majorUnitName();
             $smallUnit = $product->small_unit_name ?: 'باكت';
             $isCartonOnly = $product->isCartonOnly();
-            $unitsPerCarton = $isCartonOnly ? 1 : max(1, (int) $product->units_per_carton);
+            $unitsPerCarton = max(1, (int) $product->units_per_carton);
             $productCurrency = strtoupper(trim((string) ($product->currency_code ?: 'SAR')));
             $currencySym = app(CurrencyExchangeService::class)->currencySymbol($productCurrency);
             $regularCartonPrice = round((float) $product->carton_price, 2);
@@ -926,16 +926,20 @@ class AdminDistributorService
                 }
 
                 $clearanceUnitPrice = null;
-                $totalMaxBaseUnits = $hasMaxBaseUnits ? (int) $data['max_base_units'] : $maxCartonsInput;
+                $availableCartons = intdiv($availableBase, $unitsPerCarton);
+                $totalMaxBaseUnits = $hasMaxBaseUnits
+                    ? (int) $data['max_base_units']
+                    : ($maxCartonsInput * $unitsPerCarton);
+                $requestedCartons = intdiv($totalMaxBaseUnits, $unitsPerCarton);
 
-                if ($availableBase <= 0) {
+                if ($availableCartons <= 0) {
                     throw DomainValidationException::withMessage(
                         'max_cartons',
                         "لا توجد وحدات كبرى ({$majorUnit}) متاحة في سيارة الموزع لهذا الصنف."
                     );
                 }
 
-                if ($totalMaxBaseUnits < 1) {
+                if ($totalMaxBaseUnits < 1 || ($unitsPerCarton > 1 && $requestedCartons < 1)) {
                     throw DomainValidationException::withMessage(
                         'max_cartons',
                         'الحد الأقصى للكمية يجب أن يكون 1 على الأقل.'
@@ -945,11 +949,11 @@ class AdminDistributorService
                 if ($totalMaxBaseUnits > $availableBase) {
                     throw DomainValidationException::withMessage(
                         'max_cartons',
-                        "الحد الأقصى المطلوب ({$totalMaxBaseUnits} {$majorUnit}) يتجاوز المتوفر في سيارة الموزع ({$availableBase} {$majorUnit})."
+                        "الحد الأقصى المطلوب ({$requestedCartons} {$majorUnit}) يتجاوز المتوفر في سيارة الموزع ({$availableCartons} {$majorUnit})."
                     );
                 }
 
-                $maxCartons = $totalMaxBaseUnits;
+                $maxCartons = $requestedCartons;
             } else {
                 if (! $hasCartonPrice && ! $hasUnitPrice) {
                     throw DomainValidationException::withMessage(

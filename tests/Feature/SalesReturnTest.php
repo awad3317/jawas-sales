@@ -919,4 +919,144 @@ class SalesReturnTest extends TestCase
         $this->assertSame($totalCount, (int) $lastPage->json('meta.current_page'));
         $this->assertFalse((bool) $lastPage->json('meta.has_more'));
     }
+
+    public function test_clearance_carton_only_products_return_full_carton_with_upc_1_and_upc_12(): void
+    {
+        $ctx = $this->seedActors();
+        $distributor = $ctx['distributor'];
+        $customer = $ctx['customer'];
+        $category = $ctx['category'];
+
+        // Product A: is_carton_only = true, units_per_carton = 1, clearance = 500 YER/carton
+        $productUpc1 = $this->createProduct($category, [
+            'name' => 'بسكويت اوريو كرتون مفرد',
+            'units_per_carton' => 1,
+            'is_carton_only' => true,
+            'carton_price' => '700.00',
+            'small_unit_price' => '700.00',
+            'currency_code' => 'YER',
+        ]);
+        // Product B: is_carton_only = true, units_per_carton = 12 (preserved pack size), clearance = 500 YER/carton
+        $productUpc12 = $this->createProduct($category, [
+            'name' => 'بسكويت اوريو شد 12',
+            'units_per_carton' => 12,
+            'is_carton_only' => true,
+            'carton_price' => '700.00',
+            'small_unit_price' => '60.00',
+            'currency_code' => 'YER',
+        ]);
+
+        VanStock::query()->updateOrCreate(
+            ['distributor_id' => $distributor->id, 'product_id' => $productUpc1->id],
+            ['quantity_base_units' => 1]
+        );
+        VanStock::query()->updateOrCreate(
+            ['distributor_id' => $distributor->id, 'product_id' => $productUpc12->id],
+            ['quantity_base_units' => 24]
+        );
+
+        // Assign active distributor clearances at 500 YER/carton
+        $this->actAs($ctx['admin']);
+        $this->postJson("/api/v1/admin/distributors/{$distributor->id}/clearances", [
+            'product_id' => $productUpc1->id,
+            'clearance_price' => 500,
+            'max_cartons' => 1,
+        ])->assertStatus(201);
+
+        $this->postJson("/api/v1/admin/distributors/{$distributor->id}/clearances", [
+            'product_id' => $productUpc12->id,
+            'clearance_price' => 500,
+            'max_cartons' => 2,
+        ])->assertStatus(201);
+
+        $this->actAs($distributor);
+        $customer->openCurrencyAccount('YER', 0.0);
+
+        $cases = [
+            ['product' => $productUpc1, 'expectedUpc' => 1, 'expectedStockBefore' => 1],
+            ['product' => $productUpc12, 'expectedUpc' => 12, 'expectedStockBefore' => 24],
+        ];
+
+        foreach ($cases as $case) {
+            /** @var Product $prod */
+            $prod = $case['product'];
+            $expectedUpc = $case['expectedUpc'];
+
+            // Sell 1 carton at clearance price (500 YER cash)
+            $invRes = $this->postJson('/api/v1/distributor/invoices', [
+                'client_uuid' => (string) Str::uuid(),
+                'customer_id' => $customer->id,
+                'currency_code' => 'YER',
+                'paid_amount' => 500,
+                'items' => [[
+                    'product_id' => $prod->id,
+                    'cartons_qty' => 1,
+                    'small_units_qty' => 0,
+                    'apply_clearance' => true,
+                ]],
+                'device_created_at' => now('Asia/Aden')->toIso8601String(),
+            ])->assertStatus(201);
+
+            $invoiceId = (int) $invRes->json('data.id');
+            $invoiceNumber = (string) $invRes->json('data.invoice_number');
+            $invoiceShow = $this->getJson("/api/v1/distributor/invoices/{$invoiceId}")->assertOk();
+            $showItem = $invoiceShow->json('data.items.0');
+
+            $this->assertSame($expectedUpc, (int) $showItem['units_per_carton']);
+            $this->assertSame($expectedUpc, (int) $showItem['remaining_returnable_base_units']);
+            $this->assertTrue((bool) $showItem['is_carton_only']);
+            $this->assertSame('500.00', (string) $showItem['effective_carton_price']);
+
+            // Confirm returnable-invoices matches InvoiceItemResource 100%
+            $returnableRes = $this->getJson("/api/v1/distributor/customers/{$customer->id}/returnable-invoices?q=".urlencode($invoiceNumber))
+                ->assertOk();
+            $retItem = collect($returnableRes->json('data'))->firstWhere('id', $invoiceId)['items'][0];
+            $this->assertSame($expectedUpc, (int) $retItem['units_per_carton']);
+            $this->assertSame($expectedUpc, (int) $retItem['remaining_returnable_base_units']);
+            $this->assertSame(1, (int) $retItem['remaining_cartons_part']);
+            $this->assertSame(0, (int) $retItem['remaining_units_part']);
+
+            // Submit cash sales return of 1 carton -> 201 with 500.00 YER refunded & full van stock restored
+            $returnRes = $this->postJson('/api/v1/distributor/returns', [
+                'client_uuid' => (string) Str::uuid(),
+                'invoice_id' => $invoiceId,
+                'settlement_type' => 'cash',
+                'items' => [[
+                    'invoice_item_id' => (int) $showItem['id'],
+                    'cartons_qty' => 1,
+                    'small_units_qty' => 0,
+                ]],
+            ])->assertStatus(201);
+
+            $this->assertSame('500.00', (string) $returnRes->json('data.total_amount'));
+            $this->assertSame('YER', (string) $returnRes->json('data.currency_code'));
+
+            $restoredQty = (int) VanStock::query()
+                ->where('distributor_id', $distributor->id)
+                ->where('product_id', $prod->id)
+                ->value('quantity_base_units');
+            $this->assertSame($case['expectedStockBefore'], $restoredQty);
+
+            // Second return attempt MUST cleanly fail with 422 (0 remaining)
+            $this->postJson('/api/v1/distributor/returns', [
+                'client_uuid' => (string) Str::uuid(),
+                'invoice_id' => $invoiceId,
+                'settlement_type' => 'cash',
+                'items' => [[
+                    'invoice_item_id' => (int) $showItem['id'],
+                    'cartons_qty' => 1,
+                    'small_units_qty' => 0,
+                ]],
+            ])->assertStatus(422)
+                ->assertJsonPath('success', false);
+        }
+
+        // Verify statement endpoint returns per-account entries_count & last_entry_at
+        $stmtRes = $this->getJson("/api/v1/distributor/customers/{$customer->id}/statement")
+            ->assertOk();
+        $yerAcc = collect($stmtRes->json('data.accounts'))->firstWhere('currency_code', 'YER');
+        $this->assertNotNull($yerAcc);
+        $this->assertGreaterThan(0, (int) $yerAcc['entries_count']);
+        $this->assertNotEmpty($yerAcc['last_entry_at']);
+    }
 }

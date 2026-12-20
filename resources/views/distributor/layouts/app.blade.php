@@ -50,7 +50,7 @@
         $jawasStatementImageJsVersion = is_file($jawasStatementImageJsPath) ? filemtime($jawasStatementImageJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=31">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=32">
     <script src="{{ asset('js/jawas-image.js') }}?v={{ $jawasImageJsVersion }}"></script>
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
@@ -62,7 +62,7 @@
             }
         </script>
     @endunless
-    <script defer src="{{ asset('js/jawas-distributor-app.js') }}?v=31"></script>
+    <script defer src="{{ asset('js/jawas-distributor-app.js') }}?v=32"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
 </head>
 <body class="bg-slate-200 dark:bg-slate-950 text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-primary selection:text-on-primary">

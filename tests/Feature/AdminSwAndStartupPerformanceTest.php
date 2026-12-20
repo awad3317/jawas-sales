@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class AdminSwAndStartupPerformanceTest extends TestCase
@@ -30,7 +31,7 @@ class AdminSwAndStartupPerformanceTest extends TestCase
         $this->assertSame('/admin/', $swRes->headers->get('Service-Worker-Allowed'));
 
         $adminSwBody = (string) $swRes->getContent();
-        $this->assertStringContainsString('jawas-admin-pwa-v24', $adminSwBody);
+        $this->assertStringContainsString('jawas-admin-pwa-v25', $adminSwBody);
         $this->assertStringContainsString('/js/jawas-admin-app.js', $adminSwBody);
         $this->assertStringContainsString('handleStaleWhileRevalidate', $adminSwBody);
         $this->assertStringContainsString("url.pathname.startsWith('/api/')", $adminSwBody);
@@ -55,8 +56,8 @@ class AdminSwAndStartupPerformanceTest extends TestCase
         $this->assertStringContainsString('getSnapshot()', $adminAppJs);
 
         $html = (string) $this->get('/admin')->assertOk()->getContent();
-        $this->assertStringContainsString('js/jawas-admin-app.js?v=24', $html);
-        $this->assertStringContainsString('assets/css/admin-overrides.css?v=24', $html);
+        $this->assertStringContainsString('js/jawas-admin-app.js?v=25', $html);
+        $this->assertStringContainsString('assets/css/admin-overrides.css?v=25', $html);
         $this->assertStringNotContainsString("document.addEventListener('alpine:init'", $html);
 
         // Inactive heavy tabs are wrapped in <template x-if="...">
@@ -67,6 +68,64 @@ class AdminSwAndStartupPerformanceTest extends TestCase
         // Closed heavy modals are wrapped in <template x-if="...">
         foreach (['regionModalOpen', 'distributorModalOpen', 'outboxModalOpen', 'productModalOpen', 'currencyModalOpen', 'openCycleModalOpen', 'distributorClearanceModalOpen', 'photoLightboxOpen', 'customerModalOpen', 'openAccountModalOpen', 'officePaymentModalOpen', 'archiveDetailModalOpen'] as $modalFlag) {
             $this->assertStringContainsString('<template x-if="'.$modalFlag.'">', $html);
+        }
+    }
+
+    public function test_distributor_js_is_externalized_precached_and_uses_non_blocking_boot_with_composite_indexes(): void
+    {
+        $appJsPath = public_path('js/jawas-distributor-app.js');
+        $this->assertFileExists($appJsPath);
+        $appJs = (string) File::get($appJsPath);
+
+        $this->assertStringContainsString("document.addEventListener('alpine:init'", $appJs);
+        $this->assertStringContainsString('hasPendingOutbox', $appJs);
+        $this->assertStringContainsString('outboxReady', $appJs);
+
+        $html = (string) $this->get('/app')->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<script\s+defer\s+src="[^"]*js\/jawas-distributor-app\.js\?v=31"><\/script>/', $html);
+        $this->assertStringContainsString('assets/css/distributor-overrides.css?v=31', $html);
+        $this->assertStringNotContainsString("document.addEventListener('alpine:init'", $html);
+        $this->assertLessThan(30 * 1024, filesize(resource_path('views/distributor/layouts/app.blade.php')), 'Externalized distributor layout must stay lean (<30 KB).');
+        $this->assertLessThan(200 * 1024, strlen($html), 'Externalized /app HTML response must drop dramatically from ~600 KB.');
+
+        $swBody = (string) File::get(public_path('sw.js'));
+        $this->assertStringContainsString('jawas-distributor-pwa-v31', $swBody);
+        $this->assertStringContainsString("'/js/jawas-distributor-app.js'", $swBody);
+        $this->assertStringContainsString('handleStaleWhileRevalidate', $swBody);
+        $this->assertStringContainsString('cacheFirst', $swBody);
+        $this->assertStringContainsString("url.pathname.startsWith('/api/')", $swBody);
+        $this->assertStringContainsString("!key.startsWith('jawas-admin-pwa-')", $swBody);
+
+        // Verify composite indexes were safely created for existing columns
+        $expectedIndexes = [
+            'invoices' => [
+                'invoices_customer_created_idx',
+                'invoices_cycle_created_idx',
+                'invoices_distributor_created_idx',
+            ],
+            'invoice_items' => [
+                'invoice_items_invoice_product_idx',
+            ],
+            'payments' => [
+                'payments_customer_created_idx',
+                'payments_cycle_created_idx',
+            ],
+            'sales_returns' => [
+                'sr_cycle_returned_idx',
+            ],
+            'customer_ledger_entries' => [
+                'cle_customer_type_created_idx',
+            ],
+        ];
+
+        foreach ($expectedIndexes as $table => $names) {
+            $indexNames = array_map(
+                static fn (array $index): string => strtolower((string) $index['name']),
+                Schema::getIndexes($table)
+            );
+            foreach ($names as $name) {
+                $this->assertContains(strtolower($name), $indexNames, "Missing index {$name} on {$table}");
+            }
         }
     }
 }

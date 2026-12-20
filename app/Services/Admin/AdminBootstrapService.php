@@ -290,28 +290,15 @@ class AdminBootstrapService
             ->groupBy('settlement_cycle_id')
             ->pluck('cnt', 'settlement_cycle_id');
 
-        $invoiceAggregates = Invoice::query()
-            ->selectRaw('settlement_cycle_id, COUNT(*) as cnt, SUM(grand_total_base) as total_sales')
-            ->whereIn('settlement_cycle_id', $openCycleIds)
-            ->groupBy('settlement_cycle_id')
-            ->get()
-            ->keyBy('settlement_cycle_id');
-
-        $paymentTotals = Payment::query()
-            ->selectRaw('settlement_cycle_id, SUM(amount_base) as total_collections')
-            ->whereIn('settlement_cycle_id', $openCycleIds)
-            ->groupBy('settlement_cycle_id')
-            ->pluck('total_collections', 'settlement_cycle_id');
-
         $invoiceByCycleCurr = Invoice::query()
-            ->selectRaw("settlement_cycle_id, COALESCE(NULLIF(currency_code, ''), 'SAR') as curr, COALESCE(SUM(grand_total_original), 0) as total_sales")
+            ->selectRaw("settlement_cycle_id, COALESCE(NULLIF(currency_code, ''), 'SAR') as curr, COUNT(*) as cnt, COALESCE(SUM(grand_total_base), 0) as total_sales_base, COALESCE(SUM(grand_total_original), 0) as total_sales")
             ->whereIn('settlement_cycle_id', $openCycleIds)
             ->groupBy('settlement_cycle_id', 'curr')
             ->get()
             ->groupBy('settlement_cycle_id');
 
         $paymentByCycleCurr = Payment::query()
-            ->selectRaw("settlement_cycle_id, CASE WHEN paid_amount IS NOT NULL AND COALESCE(paid_currency_code, '') != '' THEN paid_currency_code ELSE currency_code END as curr, COALESCE(SUM(COALESCE(paid_amount, amount_original)), 0) as total_paid")
+            ->selectRaw("settlement_cycle_id, CASE WHEN paid_amount IS NOT NULL AND COALESCE(paid_currency_code, '') != '' THEN paid_currency_code ELSE currency_code END as curr, COALESCE(SUM(amount_base), 0) as total_collections_base, COALESCE(SUM(COALESCE(paid_amount, amount_original)), 0) as total_paid")
             ->whereIn('settlement_cycle_id', $openCycleIds)
             ->groupBy('settlement_cycle_id', 'curr')
             ->get()
@@ -326,8 +313,6 @@ class AdminBootstrapService
             $now,
             $regionMap,
             $custodyCounts,
-            $invoiceAggregates,
-            $paymentTotals,
             $invoiceByCycleCurr,
             $paymentByCycleCurr,
             $cashBoxesByCycle,
@@ -357,16 +342,20 @@ class AdminBootstrapService
             $hoursOpen = $totalHoursOpen % 24;
             $severity = $daysOpen >= 5 ? 'danger' : ($daysOpen >= 2 ? 'warning' : 'normal');
 
-            $invoiceStats = $invoiceAggregates->get($cycle->id);
-
+            $invoicesCount = 0;
+            $totalSalesBase = 0.0;
             $salesMap = [];
             foreach ($invoiceByCycleCurr->get($cycle->id, collect()) as $row) {
+                $invoicesCount += (int) $row->cnt;
+                $totalSalesBase += (float) $row->total_sales_base;
                 $salesMap[(string) $row->curr] = (float) $row->total_sales;
             }
             $salesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($salesMap);
 
+            $totalCollectionsBase = 0.0;
             $collectionsMap = [];
             foreach ($paymentByCycleCurr->get($cycle->id, collect()) as $row) {
+                $totalCollectionsBase += (float) $row->total_collections_base;
                 $collectionsMap[(string) $row->curr] = (float) $row->total_paid;
             }
             $collectionsByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($collectionsMap);
@@ -392,9 +381,9 @@ class AdminBootstrapService
                 'total_hours_open' => $totalHoursOpen,
                 'severity' => $severity,
                 'custodies_count' => (int) ($custodyCounts->get($cycle->id) ?? 0),
-                'invoices_count' => (int) ($invoiceStats?->cnt ?? 0),
-                'total_sales_yer' => round((float) ($invoiceStats?->total_sales ?? 0.0), 2),
-                'total_collections_yer' => round((float) ($paymentTotals->get($cycle->id) ?? 0.0), 2),
+                'invoices_count' => $invoicesCount,
+                'total_sales_yer' => round($totalSalesBase, 2),
+                'total_collections_yer' => round($totalCollectionsBase, 2),
                 'sales_by_currency' => $salesByCurrency,
                 'collections_by_currency' => $collectionsByCurrency,
                 'expected_cash_by_currency' => $expectedCashByCurrency,

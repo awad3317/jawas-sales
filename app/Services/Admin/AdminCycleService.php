@@ -895,27 +895,6 @@ class AdminCycleService
 
         $cycleIds = $cycles->pluck('id')->all();
 
-        $custodyAggs = Custody::query()
-            ->selectRaw('settlement_cycle_id, COUNT(*) as cnt, SUM(CASE WHEN is_matched = 0 THEN 1 ELSE 0 END) as unmatched_cnt, SUM(calculated_total) as total_val')
-            ->whereIn('settlement_cycle_id', $cycleIds)
-            ->groupBy('settlement_cycle_id')
-            ->get()
-            ->keyBy('settlement_cycle_id');
-
-        $invoiceAggs = Invoice::query()
-            ->selectRaw('settlement_cycle_id, COUNT(*) as cnt, SUM(grand_total_base) as total_sales, SUM(paid_amount_base) as paid_sales')
-            ->whereIn('settlement_cycle_id', $cycleIds)
-            ->groupBy('settlement_cycle_id')
-            ->get()
-            ->keyBy('settlement_cycle_id');
-
-        $paymentAggs = Payment::query()
-            ->selectRaw('settlement_cycle_id, COUNT(*) as cnt, SUM(amount_base) as total_payments, SUM(CASE WHEN invoice_id IS NOT NULL THEN amount_base ELSE 0 END) as linked_payments, SUM(CASE WHEN invoice_id IS NULL THEN amount_base ELSE 0 END) as standalone_payments')
-            ->whereIn('settlement_cycle_id', $cycleIds)
-            ->groupBy('settlement_cycle_id')
-            ->get()
-            ->keyBy('settlement_cycle_id');
-
         $cashBoxesByCycle = CycleCashBox::query()
             ->whereIn('settlement_cycle_id', $cycleIds)
             ->orderBy('id')
@@ -923,21 +902,21 @@ class AdminCycleService
             ->groupBy('settlement_cycle_id');
 
         $custodyCurrAggs = Custody::query()
-            ->selectRaw("settlement_cycle_id, COALESCE(NULLIF(currency_code, ''), 'SAR') as curr, SUM(calculated_total) as total_val")
+            ->selectRaw("settlement_cycle_id, COALESCE(NULLIF(currency_code, ''), 'SAR') as curr, COUNT(*) as cnt, SUM(CASE WHEN is_matched = 0 THEN 1 ELSE 0 END) as unmatched_cnt, SUM(calculated_total) as total_val")
             ->whereIn('settlement_cycle_id', $cycleIds)
             ->groupBy('settlement_cycle_id', 'curr')
             ->get()
             ->groupBy('settlement_cycle_id');
 
         $invoiceCurrAggs = Invoice::query()
-            ->selectRaw("settlement_cycle_id, COALESCE(NULLIF(currency_code, ''), 'SAR') as curr, COALESCE(SUM(grand_total_original), 0) as total_sales, COALESCE(SUM(paid_amount_original), 0) as paid_sales, COALESCE(SUM(CASE WHEN grand_total_original > paid_amount_original THEN grand_total_original - paid_amount_original ELSE 0 END), 0) as credit_sales")
+            ->selectRaw("settlement_cycle_id, COALESCE(NULLIF(currency_code, ''), 'SAR') as curr, COUNT(*) as cnt, COALESCE(SUM(grand_total_base), 0) as total_sales_base, COALESCE(SUM(paid_amount_base), 0) as paid_sales_base, COALESCE(SUM(grand_total_original), 0) as total_sales, COALESCE(SUM(paid_amount_original), 0) as paid_sales, COALESCE(SUM(CASE WHEN grand_total_original > paid_amount_original THEN grand_total_original - paid_amount_original ELSE 0 END), 0) as credit_sales")
             ->whereIn('settlement_cycle_id', $cycleIds)
             ->groupBy('settlement_cycle_id', 'curr')
             ->get()
             ->groupBy('settlement_cycle_id');
 
         $paymentCurrAggs = Payment::query()
-            ->selectRaw("settlement_cycle_id, CASE WHEN paid_amount IS NOT NULL AND COALESCE(paid_currency_code, '') != '' THEN paid_currency_code ELSE currency_code END as curr, COUNT(*) as cnt, COALESCE(SUM(COALESCE(paid_amount, amount_original)), 0) as total_paid")
+            ->selectRaw("settlement_cycle_id, CASE WHEN paid_amount IS NOT NULL AND COALESCE(paid_currency_code, '') != '' THEN paid_currency_code ELSE currency_code END as curr, COUNT(*) as cnt, COALESCE(SUM(amount_base), 0) as total_payments_base, COALESCE(SUM(CASE WHEN invoice_id IS NOT NULL THEN amount_base ELSE 0 END), 0) as linked_payments_base, COALESCE(SUM(CASE WHEN invoice_id IS NULL THEN amount_base ELSE 0 END), 0) as standalone_payments_base, COALESCE(SUM(COALESCE(paid_amount, amount_original)), 0) as total_paid")
             ->whereIn('settlement_cycle_id', $cycleIds)
             ->groupBy('settlement_cycle_id', 'curr')
             ->get()
@@ -971,9 +950,6 @@ class AdminCycleService
 
         return $cycles->map(function (SettlementCycle $cycle) use (
             $now,
-            $custodyAggs,
-            $invoiceAggs,
-            $paymentAggs,
             $cashBoxesByCycle,
             $custodyCurrAggs,
             $invoiceCurrAggs,
@@ -1007,14 +983,54 @@ class AdminCycleService
                 ? 'normal'
                 : ($daysOpen >= 5 ? 'danger' : ($daysOpen >= 2 ? 'warning' : 'normal'));
 
-            $custodyStats = $custodyAggs->get($cycle->id);
-            $invStats = $invoiceAggs->get($cycle->id);
-            $payStats = $paymentAggs->get($cycle->id);
+            $custodiesCount = 0;
+            $unmatchedCustodiesCount = 0;
+            $totalCustodiesValue = 0.0;
+            $cusCurrMap = [];
+            foreach ($custodyCurrAggs->get($cycle->id, collect()) as $row) {
+                $custodiesCount += (int) $row->cnt;
+                $unmatchedCustodiesCount += (int) $row->unmatched_cnt;
+                $totalCustodiesValue += (float) $row->total_val;
+                $cusCurrMap[(string) $row->curr] = (float) $row->total_val;
+            }
+            $custodiesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($cusCurrMap);
 
-            $totalSales = round((float) ($invStats?->total_sales ?? 0.0), 2);
-            $paidSales = (float) ($invStats?->paid_sales ?? 0.0);
-            $linkedPayments = (float) ($payStats?->linked_payments ?? 0.0);
-            $standalonePayments = (float) ($payStats?->standalone_payments ?? 0.0);
+            $invoicesCount = 0;
+            $totalSalesBase = 0.0;
+            $paidSales = 0.0;
+            $salesCurrMap = [];
+            $cashSalesCurrMap = [];
+            $creditSalesCurrMap = [];
+            foreach ($invoiceCurrAggs->get($cycle->id, collect()) as $row) {
+                $curr = (string) $row->curr;
+                $invoicesCount += (int) $row->cnt;
+                $totalSalesBase += (float) $row->total_sales_base;
+                $paidSales += (float) $row->paid_sales_base;
+                $salesCurrMap[$curr] = (float) $row->total_sales;
+                $cashSalesCurrMap[$curr] = (float) $row->paid_sales;
+                $creditSalesCurrMap[$curr] = (float) $row->credit_sales;
+            }
+            $salesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($salesCurrMap);
+            $cashSalesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($cashSalesCurrMap);
+            $creditSalesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($creditSalesCurrMap);
+
+            $paymentsCount = 0;
+            $linkedPayments = 0.0;
+            $standalonePayments = 0.0;
+            $collectionsCurrMap = [];
+            $collectionCountsMap = [];
+            foreach ($paymentCurrAggs->get($cycle->id, collect()) as $row) {
+                $curr = (string) $row->curr;
+                $paymentsCount += (int) $row->cnt;
+                $linkedPayments += (float) $row->linked_payments_base;
+                $standalonePayments += (float) $row->standalone_payments_base;
+                $collectionsCurrMap[$curr] = (float) $row->total_paid;
+                $collectionCountsMap[$curr] = (int) $row->cnt;
+            }
+            $collectionsByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($collectionsCurrMap);
+            $collectionCountsByCurrency = CurrencyExchangeService::sortCurrencyCounts($collectionCountsMap);
+
+            $totalSales = round($totalSalesBase, 2);
             $totalCollections = round(max($paidSales, $linkedPayments) + $standalonePayments, 2);
 
             $cycleReturnsSummary = $returnsByCycle[(int) $cycle->id] ?? [
@@ -1040,35 +1056,6 @@ class AdminCycleService
                 'delivered_amount' => round((float) $box->delivered_amount, 2),
                 'variance' => $isClosed ? round((float) $box->delivered_amount - (float) $box->expected_amount, 2) : null,
             ])->values()->all();
-
-            $cusCurrMap = [];
-            foreach ($custodyCurrAggs->get($cycle->id, collect()) as $row) {
-                $cusCurrMap[(string) $row->curr] = (float) $row->total_val;
-            }
-            $custodiesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($cusCurrMap);
-
-            $salesCurrMap = [];
-            $cashSalesCurrMap = [];
-            $creditSalesCurrMap = [];
-            foreach ($invoiceCurrAggs->get($cycle->id, collect()) as $row) {
-                $curr = (string) $row->curr;
-                $salesCurrMap[$curr] = (float) $row->total_sales;
-                $cashSalesCurrMap[$curr] = (float) $row->paid_sales;
-                $creditSalesCurrMap[$curr] = (float) $row->credit_sales;
-            }
-            $salesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($salesCurrMap);
-            $cashSalesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($cashSalesCurrMap);
-            $creditSalesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($creditSalesCurrMap);
-
-            $collectionsCurrMap = [];
-            $collectionCountsMap = [];
-            foreach ($paymentCurrAggs->get($cycle->id, collect()) as $row) {
-                $curr = (string) $row->curr;
-                $collectionsCurrMap[$curr] = (float) $row->total_paid;
-                $collectionCountsMap[$curr] = (int) $row->cnt;
-            }
-            $collectionsByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($collectionsCurrMap);
-            $collectionCountsByCurrency = CurrencyExchangeService::sortCurrencyCounts($collectionCountsMap);
 
             $expectedBoxMap = [];
             $deliveredBoxMap = [];
@@ -1141,12 +1128,12 @@ class AdminCycleService
                 'hours_open' => $hoursOpen,
                 'total_hours_open' => $totalHoursOpen,
                 'severity' => $severity,
-                'custodies_count' => (int) ($custodyStats?->cnt ?? 0),
-                'unmatched_custodies_count' => (int) ($custodyStats?->unmatched_cnt ?? 0),
-                'total_custodies_value_yer' => round((float) ($custodyStats?->total_val ?? 0.0), 2),
+                'custodies_count' => $custodiesCount,
+                'unmatched_custodies_count' => $unmatchedCustodiesCount,
+                'total_custodies_value_yer' => round($totalCustodiesValue, 2),
                 'custodies_by_currency' => $custodiesByCurrency,
-                'invoices_count' => (int) ($invStats?->cnt ?? 0),
-                'payments_count' => (int) ($payStats?->cnt ?? 0),
+                'invoices_count' => $invoicesCount,
+                'payments_count' => $paymentsCount,
                 'returns_count' => (int) $cycleReturnsSummary['returns_count'],
                 'credit_returns_by_currency' => $cycleReturnsSummary['credit_returns_by_currency'],
                 'cash_returns_by_currency' => $cycleReturnsSummary['cash_returns_by_currency'],

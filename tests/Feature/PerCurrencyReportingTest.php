@@ -350,7 +350,7 @@ class PerCurrencyReportingTest extends TestCase
             ->assertSee('expectedCashEntries', false)
             ->assertSee('marketCreditEntries', false)
             ->assertSee('صندوق:', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=30', false);
+            ->assertSee('assets/css/distributor-overrides.css?v=31', false);
 
         $this->get('/admin')
             ->assertOk()
@@ -364,8 +364,8 @@ class PerCurrencyReportingTest extends TestCase
             ->assertSee('currencyBadgeClasses', false)
             ->assertSee('currencyDebtTitle', false)
             ->assertSee('لا توجد مديونيات قائمة بهذه العملة', false)
-            ->assertSee('assets/css/admin-overrides.css?v=24', false)
-            ->assertSee('js/jawas-admin-app.js?v=24', false)
+            ->assertSee('assets/css/admin-overrides.css?v=25', false)
+            ->assertSee('js/jawas-admin-app.js?v=25', false)
             ->assertDontSee('PWA', false);
 
         $adminAppJs = (string) file_get_contents(public_path('js/jawas-admin-app.js'));

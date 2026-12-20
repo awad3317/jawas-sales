@@ -95,9 +95,12 @@ class DistributorCustodyHistoryUiAndPhotoTest extends TestCase
     {
         $this->get('/app')
             ->assertOk()
-            ->assertSee('getCustodyPhotoBlob', false)
-            ->assertSee('URL.revokeObjectURL', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=30', false);
+            ->assertSee('js/jawas-distributor-app.js?v=31', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=31', false);
+
+        $distributorAppJs = (string) file_get_contents(public_path('js/jawas-distributor-app.js'));
+        $this->assertStringContainsString('getCustodyPhotoBlob', $distributorAppJs);
+        $this->assertStringContainsString('URL.revokeObjectURL', $distributorAppJs);
 
         $this->get('/app/custody')
             ->assertOk()
@@ -107,7 +110,8 @@ class DistributorCustodyHistoryUiAndPhotoTest extends TestCase
             ->assertSee('photoModalOpen', false)
             ->assertSee('detailModalOpen', false)
             ->assertSee('صورة سند فاتورة #', false)
-            ->assertSee('المنتجات والبضاعة المستلمة', false)
-            ->assertSee('تعذر تحميل الصورة في وضع عدم الاتصال', false);
+            ->assertSee('المنتجات والبضاعة المستلمة', false);
+
+        $this->assertStringContainsString('تعذر تحميل الصورة في وضع عدم الاتصال', $distributorAppJs);
     }
 }

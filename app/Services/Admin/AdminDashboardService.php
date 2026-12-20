@@ -72,36 +72,40 @@ class AdminDashboardService
         $todayStart = $now->copy()->startOfDay()->setTimezone($appTimezone);
         $todayEnd = $now->copy()->endOfDay()->setTimezone($appTimezone);
 
-        // Today scalars (preserved for existing contracts)
-        $todaySalesYer = (float) Invoice::query()
+        // Single-pass today sales aggregate (both legacy base scalar and exact per-currency totals)
+        $todaySalesRows = Invoice::query()
+            ->selectRaw("COALESCE(NULLIF(currency_code, ''), 'SAR') as curr, COALESCE(SUM(grand_total_original), 0) as total_amount, COALESCE(SUM(grand_total_base), 0) as total_base")
             ->whereBetween('created_at', [$todayStart, $todayEnd])
-            ->sum('grand_total_base');
+            ->groupBy('curr')
+            ->get();
 
-        $todayCollectionsYer = (float) Payment::query()
+        $todaySalesYer = 0.0;
+        $todaySalesRaw = [];
+        foreach ($todaySalesRows as $row) {
+            $todaySalesYer += (float) $row->total_base;
+            $todaySalesRaw[(string) $row->curr] = $row->total_amount;
+        }
+        $todaySalesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($todaySalesRaw);
+
+        // Single-pass today collections aggregate (both legacy base scalar and exact per-currency totals)
+        $todayCollectionsRows = Payment::query()
+            ->selectRaw("CASE WHEN paid_amount IS NOT NULL AND COALESCE(paid_currency_code, '') != '' THEN paid_currency_code ELSE currency_code END as curr, COALESCE(SUM(COALESCE(paid_amount, amount_original)), 0) as total_amount, COALESCE(SUM(amount_base), 0) as total_base")
             ->whereBetween('created_at', [$todayStart, $todayEnd])
-            ->sum('amount_base');
+            ->groupBy('curr')
+            ->get();
+
+        $todayCollectionsYer = 0.0;
+        $todayCollectionsRaw = [];
+        foreach ($todayCollectionsRows as $row) {
+            $todayCollectionsYer += (float) $row->total_base;
+            $todayCollectionsRaw[(string) $row->curr] = $row->total_amount;
+        }
+        $todayCollectionsByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($todayCollectionsRaw);
 
         $totalCustomerDebtYer = (float) Customer::query()
             ->where('is_active', true)
             ->where('current_balance', '>', 0)
             ->sum('current_balance');
-
-        // Exact today sales & collections by currency
-        $todaySalesRaw = Invoice::query()
-            ->selectRaw("COALESCE(NULLIF(currency_code, ''), 'SAR') as curr, COALESCE(SUM(grand_total_original), 0) as total_amount")
-            ->whereBetween('created_at', [$todayStart, $todayEnd])
-            ->groupBy('curr')
-            ->pluck('total_amount', 'curr')
-            ->all();
-        $todaySalesByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($todaySalesRaw);
-
-        $todayCollectionsRaw = Payment::query()
-            ->selectRaw("CASE WHEN paid_amount IS NOT NULL AND COALESCE(paid_currency_code, '') != '' THEN paid_currency_code ELSE currency_code END as curr, COALESCE(SUM(COALESCE(paid_amount, amount_original)), 0) as total_amount")
-            ->whereBetween('created_at', [$todayStart, $todayEnd])
-            ->groupBy('curr')
-            ->pluck('total_amount', 'curr')
-            ->all();
-        $todayCollectionsByCurrency = CurrencyExchangeService::normalizeCurrencyTotals($todayCollectionsRaw);
 
         // Exact overall sales & cash collections in hand by currency
         $allSalesRaw = Invoice::query()

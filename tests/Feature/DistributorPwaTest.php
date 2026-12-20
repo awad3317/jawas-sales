@@ -37,10 +37,11 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=30', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=31', false)
+            ->assertSee('js/jawas-distributor-app.js?v=31', false)
+            ->assertSee('defer src=', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('apple-touch-icon.png', false)
-            ->assertSee('jawasHaptic', false)
             ->assertSee('jawas-status-pill', false)
             ->assertSee('jawas-skeleton', false)
             ->assertSee('promptInstall', false)
@@ -51,9 +52,6 @@ class DistributorPwaTest extends TestCase
             ->assertSee('pb-28', false)
             ->assertSee('jawas-home-list', false)
             ->assertSee('jawas-fab-stack', false)
-            ->assertSee('JawasBalance', false)
-            ->assertSee('sortCustomersArabic', false)
-            ->assertSee('printThermalReceiptElement', false)
             ->assertSee('+ بقالة جديدة')
             ->assertSee('بانتظار المزامنة')
             ->assertSee('صندوق المزامنة الموحد')
@@ -71,6 +69,12 @@ class DistributorPwaTest extends TestCase
             ->assertSee('تحديث البيانات')
             ->assertSee('شركة جواس • v1.0.0 PWA')
             ->assertSee('إضافة بقالة جديدة');
+
+        $distributorAppJs = (string) file_get_contents(public_path('js/jawas-distributor-app.js'));
+        $this->assertStringContainsString('JawasBalance', $distributorAppJs);
+        $this->assertStringContainsString('jawasHaptic', $distributorAppJs);
+        $this->assertStringContainsString('sortCustomersArabic', $distributorAppJs);
+        $this->assertStringContainsString('printThermalReceiptElement', $distributorAppJs);
 
         $homeHtml = (string) $response->getContent();
         $this->assertSame(
@@ -191,14 +195,17 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v30', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v31', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-192.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-512.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-maskable-512.png', $swContents);
         $this->assertStringContainsString('/assets/icons/apple-touch-icon.png', $swContents);
         $this->assertStringContainsString('/assets/css/distributor-overrides.css', $swContents);
         $this->assertStringContainsString('/js/jawas-offline.js', $swContents);
-        $this->assertStringContainsString('networkFirst', $swContents);
+        $this->assertStringContainsString('/js/jawas-distributor-app.js', $swContents);
+        $this->assertStringContainsString('handleStaleWhileRevalidate', $swContents);
+        $this->assertStringContainsString('cacheFirst', $swContents);
+        $this->assertStringContainsString("url.pathname === '/sw.js'", $swContents);
 
         $iconFiles = [
             public_path('assets/icons/icon-192.png') => [192, 192],
@@ -285,22 +292,25 @@ class DistributorPwaTest extends TestCase
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
-        $this->assertStringContainsString('?v=30', $layoutContents);
-        $this->assertStringContainsString('filteredLines', $layoutContents);
-        $this->assertStringContainsString('enteredCount', $layoutContents);
-        $this->assertStringContainsString('sanitizeLineQty', $layoutContents);
-        $this->assertStringContainsString('focusSmallUnitInput', $layoutContents);
-        $this->assertStringContainsString('handleSmallUnitEnter', $layoutContents);
-        $this->assertStringContainsString('this.$store.ui.hasOpenCycle', $layoutContents);
-        $this->assertStringContainsString('!this.hasOpenCycle', $layoutContents);
-        $this->assertStringContainsString('getCachedCustomerStatement', $layoutContents);
-        $this->assertStringContainsString('fetchCustomerStatement', $layoutContents);
-        $this->assertStringContainsString('getPendingCustomerEntries', $layoutContents);
-        $this->assertStringContainsString('jawasHaptic', $layoutContents);
-        $this->assertStringContainsString('beforeinstallprompt', $layoutContents);
+        $this->assertStringContainsString('?v=31', $layoutContents);
+        $this->assertStringContainsString("asset('js/jawas-distributor-app.js') }}?v=31", $layoutContents);
         $this->assertStringContainsString('apple-touch-icon.png', $layoutContents);
-        $this->assertStringContainsString('border-bottom: 1px dashed #4b5563', $layoutContents);
-        $this->assertStringNotContainsString('border-style: dashed !important', $layoutContents);
+
+        $distributorAppJs = (string) file_get_contents(public_path('js/jawas-distributor-app.js'));
+        $this->assertStringContainsString('filteredLines', $distributorAppJs);
+        $this->assertStringContainsString('enteredCount', $distributorAppJs);
+        $this->assertStringContainsString('sanitizeLineQty', $distributorAppJs);
+        $this->assertStringContainsString('focusSmallUnitInput', $distributorAppJs);
+        $this->assertStringContainsString('handleSmallUnitEnter', $distributorAppJs);
+        $this->assertStringContainsString('this.$store.ui.hasOpenCycle', $distributorAppJs);
+        $this->assertStringContainsString('!this.hasOpenCycle', $distributorAppJs);
+        $this->assertStringContainsString('getCachedCustomerStatement', $distributorAppJs);
+        $this->assertStringContainsString('fetchCustomerStatement', $distributorAppJs);
+        $this->assertStringContainsString('getPendingCustomerEntries', $distributorAppJs);
+        $this->assertStringContainsString('jawasHaptic', $distributorAppJs);
+        $this->assertStringContainsString('beforeinstallprompt', $distributorAppJs);
+        $this->assertStringContainsString('border-bottom: 1px dashed #4b5563', $distributorAppJs);
+        $this->assertStringNotContainsString('border-style: dashed !important', $distributorAppJs);
 
         $statementView = (string) file_get_contents(resource_path('views/distributor/screens/statement.blade.php'));
         $this->assertStringNotContainsString('سجل الحركات (محمي)', $statementView);
@@ -360,11 +370,11 @@ class DistributorPwaTest extends TestCase
         $this->assertStringContainsString('displayedProducts', $posScreen);
         $this->assertStringContainsString('عرض المزيد (+20)', $posScreen);
         $this->assertStringContainsString('missingAccountConflicts', $posScreen);
-        $this->assertStringContainsString('ensureCustomerCanAddProduct', $layoutContents);
-        $this->assertStringContainsString('payments_by_currency', $layoutContents);
-        $this->assertStringContainsString('roundYerCashHalfDown', $layoutContents);
-        $this->assertStringContainsString('customerCurrencyBadges', $layoutContents);
-        $this->assertStringContainsString('split_receipts', $layoutContents);
+        $this->assertStringContainsString('ensureCustomerCanAddProduct', $distributorAppJs);
+        $this->assertStringContainsString('payments_by_currency', $distributorAppJs);
+        $this->assertStringContainsString('roundYerCashHalfDown', $distributorAppJs);
+        $this->assertStringContainsString('customerCurrencyBadges', $distributorAppJs);
+        $this->assertStringContainsString('split_receipts', $distributorAppJs);
         $this->assertStringContainsString('visibleAccountTabs', $statementView);
         $this->assertStringContainsString('shareReceiptWhatsApp', $receiptModal);
 
@@ -372,7 +382,7 @@ class DistributorPwaTest extends TestCase
         $addStoreModal = (string) file_get_contents(resource_path('views/distributor/partials/add-store-modal.blade.php'));
         $this->assertStringContainsString('activeAddStoreRegions', $addStoreModal);
         $this->assertStringContainsString('لم يتم تعيين خط سير لحسابك بعد — تواصل مع الإدارة لتعيين منطقتك ثم اضغط تحديث.', $addStoreModal);
-        $this->assertStringContainsString('syncNewStoreDefaultRegion', $layoutContents);
+        $this->assertStringContainsString('syncNewStoreDefaultRegion', $distributorAppJs);
     }
 
     public function test_sales_return_receipt_modal_print_whatsapp_and_redesigned_return_sheet(): void

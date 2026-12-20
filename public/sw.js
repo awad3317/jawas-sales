@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jawas-distributor-pwa-v30';
+const CACHE_NAME = 'jawas-distributor-pwa-v31';
 
 const PRECACHE_URLS = [
   '/app',
@@ -19,6 +19,7 @@ const PRECACHE_URLS = [
   '/js/jawas-api.js',
   '/js/jawas-offline.js',
   '/js/jawas-statement-image.js',
+  '/js/jawas-distributor-app.js',
   '/assets/css/distributor.css',
   '/assets/css/distributor-overrides.css',
   '/assets/js/alpine.min.js'
@@ -37,30 +38,63 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
       .then((keys) => Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+        keys
+          .filter((key) => !key.startsWith('jawas-admin-pwa-') && key !== CACHE_NAME)
+          .map((key) => caches.delete(key))
       ))
       .then(() => self.clients.claim())
   );
 });
 
 /**
- * Network-First strategy for HTML, CSS, and JS assets:
- * Always attempts live network first (bypassing stale HTTP cache) and falls back to Cache Storage when offline.
+ * Stale-While-Revalidate strategy for /app shell navigations:
+ * Returns cached shell immediately and refreshes Cache Storage silently in the background.
  */
-function networkFirst(request, offlineFallbackUrl) {
-  return fetch(request, { cache: 'no-store' })
-    .then((response) => {
-      if (response && response.status === 200 && response.type === 'basic') {
-        const clone = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-      }
-      return response;
+function handleStaleWhileRevalidate(event, request, offlineFallbackUrl) {
+  event.respondWith(
+    caches.open(CACHE_NAME).then((cache) => {
+      return cache.match(request)
+        .then((cached) => cached || cache.match(request, { ignoreSearch: true }))
+        .then((cached) => {
+          const networkFetch = fetch(request, { cache: 'no-store' })
+            .then((response) => {
+              if (response && response.status === 200 && response.type === 'basic') {
+                cache.put(request, response.clone());
+              }
+              return response;
+            })
+            .catch(() => cached || (offlineFallbackUrl ? cache.match(offlineFallbackUrl) : undefined));
+
+          if (cached) {
+            event.waitUntil(networkFetch.catch(() => undefined));
+            return cached;
+          }
+
+          return networkFetch;
+        });
     })
-    .catch(() =>
-      caches.match(request)
-        .then((cached) => cached || caches.match(request, { ignoreSearch: true }))
-        .then((cached) => cached || (offlineFallbackUrl ? caches.match(offlineFallbackUrl) : undefined))
-    );
+  );
+}
+
+/**
+ * Cache-First strategy for static CSS, JS, fonts, icons, and manifest assets.
+ */
+function cacheFirst(request) {
+  return caches.match(request)
+    .then((cached) => cached || caches.match(request, { ignoreSearch: true }))
+    .then((cached) => {
+      if (cached) {
+        return cached;
+      }
+
+      return fetch(request).then((response) => {
+        if (response && response.status === 200 && response.type === 'basic') {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+        }
+        return response;
+      });
+    });
 }
 
 self.addEventListener('fetch', (event) => {
@@ -86,6 +120,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Always let the browser check /sw.js updates directly from network
+  if (url.pathname === '/sw.js') {
+    return;
+  }
+
   // Keep /api/* strictly network-only
   if (url.pathname.startsWith('/api/')) {
     return;
@@ -99,11 +138,11 @@ self.addEventListener('fetch', (event) => {
     url.pathname === '/favicon.svg';
 
   if (isStaticAsset) {
-    event.respondWith(networkFirst(request, null));
+    event.respondWith(cacheFirst(request));
     return;
   }
 
   if (request.mode === 'navigate' || url.pathname.startsWith('/app')) {
-    event.respondWith(networkFirst(request, '/app'));
+    handleStaleWhileRevalidate(event, request, '/app');
   }
 });

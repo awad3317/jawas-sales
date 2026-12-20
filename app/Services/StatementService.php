@@ -230,9 +230,12 @@ class StatementService
             $baseQuery->where('created_at', '<=', $to);
         }
 
-        // Compute summary totals across the customer's full period ledger regardless of row type filter
-        $totalDebit = number_format((float) (clone $baseQuery)->sum('debit'), 2, '.', '');
-        $totalCredit = number_format((float) (clone $baseQuery)->sum('credit'), 2, '.', '');
+        // Compute summary totals across the customer's full period ledger in a single aggregate query
+        $periodTotals = (clone $baseQuery)
+            ->selectRaw('COALESCE(SUM(debit), 0) as total_debit, COALESCE(SUM(credit), 0) as total_credit')
+            ->first();
+        $totalDebit = number_format((float) ($periodTotals?->total_debit ?? 0), 2, '.', '');
+        $totalCredit = number_format((float) ($periodTotals?->total_credit ?? 0), 2, '.', '');
 
         if (! empty($filters['type']) && is_string($filters['type'])) {
             $type = strtolower(trim($filters['type']));

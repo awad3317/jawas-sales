@@ -48,7 +48,7 @@
         $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=26">
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=27">
     <script src="{{ asset('js/jawas-image.js') }}?v={{ $jawasImageJsVersion }}"></script>
     <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
     <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
@@ -80,6 +80,8 @@
             ])
 
             @include('distributor.partials.payment-modal')
+
+            @include('distributor.partials.sales-return-modal')
 
             {{-- Offline Outbox Inspector & Unified Batch Sync Bottom Sheet Modal --}}
             <div
@@ -732,6 +734,7 @@
                     products: cachedSnap && Array.isArray(cachedSnap.products) ? cachedSnap.products : [],
                     vanStocks: cachedSnap && Array.isArray(cachedSnap.van_stocks) ? cachedSnap.van_stocks : [],
                     customers: window.sortCustomersArabic(cachedSnap && Array.isArray(cachedSnap.customers) ? cachedSnap.customers : []),
+                    salesReturns: cachedSnap && Array.isArray(cachedSnap.sales_returns) ? cachedSnap.sales_returns : [],
 
                     toast: {
                         show: false,
@@ -759,6 +762,24 @@
                         amount: '',
                         is_full_settlement: false,
                         notes: '',
+                        submitting: false,
+                        errorMessage: ''
+                    },
+
+                    returnModal: {
+                        open: false,
+                        loading: false,
+                        invoice_id: null,
+                        invoice_client_uuid: null,
+                        invoice_number: '',
+                        invoice_date_label: '',
+                        customer_id: null,
+                        customer_account_id: null,
+                        customer_name: '',
+                        currency_code: 'SAR',
+                        settlement_type: 'credit',
+                        notes: '',
+                        items: [],
                         submitting: false,
                         errorMessage: ''
                     },
@@ -852,6 +873,7 @@
                         snap.products = this.products;
                         snap.van_stocks = this.vanStocks;
                         snap.customers = this.customers;
+                        snap.sales_returns = this.salesReturns;
                         window.JawasApi.setBootstrap(snap);
                     },
 
@@ -971,7 +993,7 @@
                         var order = { SAR: 0, YER: 1, USD: 2 };
                         return this.settlementCycle.cash_boxes
                             .filter(function (b) {
-                                return b && b.currency_code && (Number(b.expected_amount) || 0) >= 0.01;
+                                return b && b.currency_code && Math.abs(Number(b.expected_amount) || 0) >= 0.01;
                             })
                             .slice()
                             .sort(function (a, b) {
@@ -1251,6 +1273,7 @@
                             custody: 'استلام عهدة بضاعة',
                             invoice: 'فاتورة مبيعات ميدانية',
                             payment: 'سند تحصيل دفعة',
+                            return: 'مرتجع مبيعات',
                             print: 'توثيق طباعة إيصال'
                         };
                         return labels[entityType] || entityType;
@@ -1259,6 +1282,9 @@
                     outboxItemTitle: function (item) {
                         if (item.meta && item.meta.title) {
                             return item.meta.title;
+                        }
+                        if (item.entity_type === 'return' && item.meta && item.meta.invoice_number) {
+                            return 'مرتجع — ' + item.meta.invoice_number;
                         }
                         if (item.payload && item.payload.name) {
                             return item.payload.name;
@@ -1350,6 +1376,7 @@
                         this.products = Array.isArray(data.products) ? data.products : [];
                         this.vanStocks = Array.isArray(data.van_stocks) ? data.van_stocks : [];
                         this.customers = window.sortCustomersArabic(Array.isArray(data.customers) ? data.customers : []);
+                        this.salesReturns = Array.isArray(data.sales_returns) ? data.sales_returns : [];
                         this.lastSyncTime = window.JawasApi ? window.JawasApi.getLastSyncLabel() : 'الآن';
 
                         this.syncNewStoreDefaultRegion(true);
@@ -1847,7 +1874,8 @@
                             customer_balance: resolvedBalance,
                             customer_balance_currency: invCurrCode,
                             print_count: Number(invoiceData.print_count) || 0,
-                            items: mappedItems
+                            items: mappedItems,
+                            raw_invoice: invoiceData
                         };
                     },
 
@@ -2521,6 +2549,694 @@
                         });
                     },
 
+                    computeInvoiceRemainingReturnable: function (invoice) {
+                        if (!invoice) {
+                            return 0;
+                        }
+                        if (Array.isArray(invoice.items) && invoice.items.length > 0) {
+                            return invoice.items.reduce(function (sum, it) {
+                                var upc = Math.max(1, Number(it.units_per_carton) || 12);
+                                var soldBase = Number(
+                                    it.base_units_qty != null
+                                        ? it.base_units_qty
+                                        : (it.base_units_deducted != null
+                                            ? it.base_units_deducted
+                                            : (((Number(it.cartons_qty) || 0) * upc) + (Number(it.small_units_qty) || 0)))
+                                ) || 0;
+                                var returned = Math.max(0, Number(it.returned_base_units) || 0);
+                                var rem = it.remaining_returnable_base_units != null
+                                    ? Math.max(0, Number(it.remaining_returnable_base_units) || 0)
+                                    : Math.max(0, soldBase - returned);
+                                return sum + rem;
+                            }, 0);
+                        }
+                        if (invoice.has_returnable_items === false) {
+                            return 0;
+                        }
+                        return null;
+                    },
+
+                    isInvoiceFullyReturned: function (invoice) {
+                        if (!invoice || invoice.is_offline || invoice.pending_sync || invoice.sync_failed) {
+                            return false;
+                        }
+                        if (invoice.has_returnable_items === false) {
+                            return true;
+                        }
+                        if (Array.isArray(invoice.items) && invoice.items.length > 0) {
+                            return this.computeInvoiceRemainingReturnable(invoice) === 0;
+                        }
+                        return false;
+                    },
+
+                    canReturnInvoice: function (invoice) {
+                        if (!invoice) {
+                            return false;
+                        }
+                        var rawId = invoice.server_id != null ? invoice.server_id : invoice.id;
+                        var isOff = Boolean(
+                            invoice.is_offline ||
+                            invoice.pending_sync ||
+                            invoice.sync_failed ||
+                            !rawId ||
+                            (window.JawasOffline && window.JawasOffline.isOfflineId(rawId))
+                        );
+                        if (isOff) {
+                            return false;
+                        }
+                        if (this.isInvoiceFullyReturned(invoice)) {
+                            return false;
+                        }
+                        return true;
+                    },
+
+                    get canReturnActiveReceipt() {
+                        if (!this.activeReceipt || this.activeReceipt.type !== 'invoice' || this.activeReceipt.is_offline) {
+                            return false;
+                        }
+                        return this.canReturnInvoice(this.activeReceipt.raw_invoice || this.activeReceipt);
+                    },
+
+                    get isActiveReceiptFullyReturned() {
+                        if (!this.activeReceipt || this.activeReceipt.type !== 'invoice' || this.activeReceipt.is_offline) {
+                            return false;
+                        }
+                        return this.isInvoiceFullyReturned(this.activeReceipt.raw_invoice || this.activeReceipt);
+                    },
+
+                    get cycleReturnsSummary() {
+                        var sum = (this.settlementCycle && this.settlementCycle.returns_summary) || {};
+                        var creditMap = (sum.credit_returns_by_currency && !Array.isArray(sum.credit_returns_by_currency)) ? sum.credit_returns_by_currency : {};
+                        var cashMap = (sum.cash_returns_by_currency && !Array.isArray(sum.cash_returns_by_currency)) ? sum.cash_returns_by_currency : {};
+                        var totalMap = (sum.total_returns_by_currency && !Array.isArray(sum.total_returns_by_currency)) ? sum.total_returns_by_currency : {};
+                        return {
+                            credit_returns_by_currency: creditMap,
+                            cash_returns_by_currency: cashMap,
+                            total_returns_by_currency: totalMap,
+                            returns_count: Number(sum.returns_count) || 0
+                        };
+                    },
+
+                    get cycleReturnsCount() {
+                        var serverCount = this.cycleReturnsSummary.returns_count;
+                        var pendingCount = (this.outboxItems || []).filter(function (i) {
+                            return i && i.entity_type === 'return';
+                        }).length;
+                        return serverCount + pendingCount;
+                    },
+
+                    formatReturnCurrencyList: function (mapObj) {
+                        var self = this;
+                        if (!mapObj || Array.isArray(mapObj) || typeof mapObj !== 'object') {
+                            return [];
+                        }
+                        var order = { SAR: 0, YER: 1, USD: 2 };
+                        return Object.keys(mapObj)
+                            .filter(function (c) { return (Number(mapObj[c]) || 0) >= 0.01; })
+                            .sort(function (a, b) {
+                                var ia = order.hasOwnProperty(a) ? order[a] : 99;
+                                var ib = order.hasOwnProperty(b) ? order[b] : 99;
+                                return ia !== ib ? ia - ib : a.localeCompare(b);
+                            })
+                            .map(function (c) {
+                                var amt = Number(mapObj[c]) || 0;
+                                return {
+                                    currency_code: c,
+                                    symbol: self.currencySymbol(c),
+                                    amount: amt,
+                                    formatted: formatMoney(amt)
+                                };
+                            });
+                    },
+
+                    formatReturnSettlementLabel: function (type) {
+                        return String(type || 'credit').toLowerCase() === 'cash'
+                            ? 'رد كاش من الصندوق'
+                            : 'خصم من المديونية';
+                    },
+
+                    formatReturnItemsSummary: function (ret) {
+                        if (!ret || !Array.isArray(ret.items) || ret.items.length === 0) {
+                            return '';
+                        }
+                        return ret.items.map(function (it) {
+                            var cQty = Number(it.cartons_qty) || 0;
+                            var sQty = Number(it.small_units_qty) || 0;
+                            var lName = it.major_unit_name || 'كرتون';
+                            var sName = it.small_unit_name || 'باكت';
+                            var parts = [];
+                            if (cQty > 0) { parts.push(cQty + ' ' + lName); }
+                            if (sQty > 0) { parts.push(sQty + ' ' + sName); }
+                            return (it.product_name || ('صنف #' + it.product_id)) + (parts.length > 0 ? (' (' + parts.join(' و ') + ')') : '');
+                        }).join(' • ');
+                    },
+
+                    buildReturnModalRows: function (rawInv) {
+                        var self = this;
+                        var rows = [];
+                        var invCurr = String(rawInv.account_currency_code || rawInv.currency_code || 'SAR').toUpperCase();
+                        (Array.isArray(rawInv.items) ? rawInv.items : []).forEach(function (it) {
+                            var itemId = Number(it.invoice_item_id || it.id);
+                            if (!itemId) {
+                                return;
+                            }
+                            var prod = self.productById(it.product_id);
+                            var upc = Math.max(1, Number(it.units_per_carton != null ? it.units_per_carton : (prod && prod.units_per_carton != null ? prod.units_per_carton : 12)) || 12);
+                            var isCartonOnly = Boolean(it.is_carton_only !== undefined ? it.is_carton_only : (prod && prod.is_carton_only)) || upc === 1;
+                            var soldBase = Number(
+                                it.base_units_qty != null
+                                    ? it.base_units_qty
+                                    : (it.base_units_deducted != null
+                                        ? it.base_units_deducted
+                                        : (((Number(it.cartons_qty) || 0) * upc) + (Number(it.small_units_qty) || 0)))
+                            ) || 0;
+                            var returnedBase = Math.max(0, Number(it.returned_base_units) || 0);
+                            var remBase = it.remaining_returnable_base_units != null
+                                ? Math.max(0, Number(it.remaining_returnable_base_units) || 0)
+                                : Math.max(0, soldBase - returnedBase);
+                            if (remBase <= 0) {
+                                return;
+                            }
+                            var lName = it.major_unit_name || it.large_unit_name || (prod && (prod.major_unit_name || prod.large_unit_name)) || 'كرتون';
+                            var sName = it.small_unit_name || (prod && prod.small_unit_name) || 'باكت';
+                            var itemCurr = String(it.currency_code || invCurr || (prod && prod.currency_code) || 'SAR').toUpperCase();
+                            var effCarton = Number(
+                                it.effective_carton_price != null
+                                    ? it.effective_carton_price
+                                    : (it.carton_price != null ? it.carton_price : (it.carton_price_snapshot || 0))
+                            ) || 0;
+                            var effSmall = Number(
+                                it.effective_small_unit_price != null
+                                    ? it.effective_small_unit_price
+                                    : (it.small_unit_price != null ? it.small_unit_price : (it.small_unit_price_snapshot || 0))
+                            ) || 0;
+                            rows.push({
+                                invoice_item_id: itemId,
+                                product_id: Number(it.product_id),
+                                product_name: it.product_name || it.name || (prod && prod.name) || ('صنف #' + it.product_id),
+                                major_unit_name: lName,
+                                small_unit_name: sName,
+                                units_per_carton: upc,
+                                is_carton_only: isCartonOnly,
+                                currency_code: itemCurr,
+                                is_clearance: Boolean(it.is_clearance || it.clearance_discount_applied),
+                                effective_carton_price: effCarton,
+                                effective_small_unit_price: isCartonOnly ? 0 : effSmall,
+                                remaining_returnable_base_units: remBase,
+                                remaining_label: formatStockArabic(remBase, upc, lName, sName),
+                                cartons_qty: 0,
+                                small_units_qty: 0
+                            });
+                        });
+                        return rows;
+                    },
+
+                    openSalesReturnModal: function (invoice, customerFallback) {
+                        var self = this;
+                        if (!invoice) {
+                            return;
+                        }
+                        var rawId = invoice.server_id != null ? invoice.server_id : invoice.id;
+                        if (!rawId || (window.JawasOffline && window.JawasOffline.isOfflineId(rawId)) || invoice.is_offline || invoice.pending_sync) {
+                            this.notify('يمكن تسجيل المرتجع بعد مزامنة الفاتورة مع الخادم.', 'warning');
+                            return;
+                        }
+
+                        var cust = this.customerByAnyId(invoice.customer_id) || customerFallback || null;
+                        var invCurr = String(invoice.account_currency_code || invoice.currency_code || 'SAR').toUpperCase();
+                        this.returnModal = {
+                            open: true,
+                            loading: false,
+                            invoice_id: Number(rawId),
+                            invoice_client_uuid: invoice.client_uuid || null,
+                            invoice_number: invoice.invoice_number || ('#' + rawId),
+                            invoice_date_label: formatReceiptDateTime(invoice.device_created_at || invoice.created_at),
+                            customer_id: invoice.customer_id ? Number(invoice.customer_id) : (cust && cust.id ? Number(cust.id) : null),
+                            customer_account_id: invoice.customer_account_id ? Number(invoice.customer_account_id) : null,
+                            customer_name: invoice.customer_name || (cust ? cust.name : 'عميل'),
+                            currency_code: invCurr,
+                            settlement_type: 'credit',
+                            notes: '',
+                            items: this.buildReturnModalRows(invoice),
+                            submitting: false,
+                            errorMessage: ''
+                        };
+
+                        if (this.returnModal.items.length === 0 && (!Array.isArray(invoice.items) || invoice.items.length === 0) && this.isOnline && window.JawasApi) {
+                            this.returnModal.loading = true;
+                            window.JawasApi.getInvoice(rawId).then(function (res) {
+                                self.returnModal.loading = false;
+                                if (res && res.ok && res.data) {
+                                    self.returnModal.items = self.buildReturnModalRows(res.data);
+                                    if (!self.returnModal.customer_account_id && res.data.customer_account_id) {
+                                        self.returnModal.customer_account_id = Number(res.data.customer_account_id);
+                                    }
+                                    if (!self.returnModal.customer_id && res.data.customer_id) {
+                                        self.returnModal.customer_id = Number(res.data.customer_id);
+                                    }
+                                } else {
+                                    self.returnModal.errorMessage = (res && res.message) || 'تعذر تحميل أصناف الفاتورة للإرجاع.';
+                                }
+                            });
+                        }
+                    },
+
+                    closeSalesReturnModal: function () {
+                        if (this.returnModal.submitting) {
+                            return;
+                        }
+                        this.returnModal.open = false;
+                        this.returnModal.errorMessage = '';
+                    },
+
+                    fillAllReturnItems: function () {
+                        this.returnModal.items = this.returnModal.items.map(function (item) {
+                            var upc = Math.max(1, Number(item.units_per_carton) || 1);
+                            var rem = Math.max(0, Number(item.remaining_returnable_base_units) || 0);
+                            return Object.assign({}, item, {
+                                cartons_qty: Math.floor(rem / upc),
+                                small_units_qty: item.is_carton_only ? 0 : (rem % upc)
+                            });
+                        });
+                    },
+
+                    clearAllReturnItems: function () {
+                        this.returnModal.items = this.returnModal.items.map(function (item) {
+                            return Object.assign({}, item, {
+                                cartons_qty: 0,
+                                small_units_qty: 0
+                            });
+                        });
+                    },
+
+                    adjustReturnQty: function (item, field, delta) {
+                        var upc = Math.max(1, Number(item.units_per_carton) || 1);
+                        var rem = Math.max(0, Number(item.remaining_returnable_base_units) || 0);
+                        var cartons = Math.max(0, Number(item.cartons_qty) || 0);
+                        var smalls = item.is_carton_only ? 0 : Math.max(0, Number(item.small_units_qty) || 0);
+
+                        if (field === 'cartons_qty') {
+                            var maxCartons = Math.floor(Math.max(0, rem - smalls) / upc);
+                            item.cartons_qty = Math.max(0, Math.min(maxCartons, cartons + delta));
+                        } else if (!item.is_carton_only) {
+                            var maxSmalls = Math.max(0, rem - (cartons * upc));
+                            item.small_units_qty = Math.max(0, Math.min(maxSmalls, smalls + delta));
+                        }
+                    },
+
+                    onReturnQtyInput: function (item, field, rawVal, inputEl) {
+                        var upc = Math.max(1, Number(item.units_per_carton) || 1);
+                        var rem = Math.max(0, Number(item.remaining_returnable_base_units) || 0);
+                        var parsed = Math.max(0, parseInt(String(rawVal || '0'), 10) || 0);
+                        var cartons = Math.max(0, Number(item.cartons_qty) || 0);
+                        var smalls = item.is_carton_only ? 0 : Math.max(0, Number(item.small_units_qty) || 0);
+
+                        if (field === 'cartons_qty') {
+                            var maxCartons = Math.floor(Math.max(0, rem - smalls) / upc);
+                            var clampedC = Math.min(maxCartons, parsed);
+                            item.cartons_qty = clampedC;
+                            if (inputEl) { inputEl.value = String(clampedC); }
+                        } else if (!item.is_carton_only) {
+                            var maxSmalls = Math.max(0, rem - (cartons * upc));
+                            var clampedS = Math.min(maxSmalls, parsed);
+                            item.small_units_qty = clampedS;
+                            if (inputEl) { inputEl.value = String(clampedS); }
+                        }
+                    },
+
+                    computeReturnLineTotal: function (item) {
+                        if (!item) {
+                            return 0;
+                        }
+                        var cartons = Math.max(0, Number(item.cartons_qty) || 0);
+                        var smalls = item.is_carton_only ? 0 : Math.max(0, Number(item.small_units_qty) || 0);
+                        var total = (cartons * (Number(item.effective_carton_price) || 0)) + (smalls * (Number(item.effective_small_unit_price) || 0));
+                        return Math.round(total * 100) / 100;
+                    },
+
+                    get returnSelectedBaseUnitsTotal() {
+                        return (this.returnModal.items || []).reduce(function (sum, item) {
+                            var upc = Math.max(1, Number(item.units_per_carton) || 1);
+                            var c = Math.max(0, Number(item.cartons_qty) || 0);
+                            var s = item.is_carton_only ? 0 : Math.max(0, Number(item.small_units_qty) || 0);
+                            return sum + (c * upc) + s;
+                        }, 0);
+                    },
+
+                    get returnTotalsByCurrency() {
+                        var self = this;
+                        var map = {};
+                        (this.returnModal.items || []).forEach(function (item) {
+                            var lineTot = self.computeReturnLineTotal(item);
+                            if (lineTot <= 0) {
+                                return;
+                            }
+                            var code = String(item.currency_code || self.returnModal.currency_code || 'SAR').toUpperCase();
+                            map[code] = Math.round(((map[code] || 0) + lineTot) * 100) / 100;
+                        });
+                        var order = { SAR: 0, YER: 1, USD: 2 };
+                        return Object.keys(map)
+                            .sort(function (a, b) {
+                                var ia = order.hasOwnProperty(a) ? order[a] : 99;
+                                var ib = order.hasOwnProperty(b) ? order[b] : 99;
+                                return ia !== ib ? ia - ib : a.localeCompare(b);
+                            })
+                            .map(function (c) {
+                                return {
+                                    currency_code: c,
+                                    symbol: self.currencySymbol(c),
+                                    amount: map[c],
+                                    formatted: formatMoney(map[c])
+                                };
+                            });
+                    },
+
+                    applyLocalSalesReturnEffects: function (effect) {
+                        var self = this;
+                        var restockedLines = Array.isArray(effect.lines) ? effect.lines : [];
+
+                        // 1. Restock van_stocks locally (allow creating entry if product wasn't in van yet)
+                        var updatedStocks = this.vanStocks.map(function (s) { return Object.assign({}, s); });
+                        restockedLines.forEach(function (line) {
+                            var addBase = Math.max(0, Number(line.total_base_units) || 0);
+                            if (addBase <= 0) {
+                                return;
+                            }
+                            var prod = self.productById(line.product_id);
+                            var upc = Math.max(1, Number((prod && prod.units_per_carton) || line.units_per_carton_snapshot || 1));
+                            var lName = line.major_unit_name || (prod && (prod.major_unit_name || prod.large_unit_name)) || 'كرتون';
+                            var sName = line.small_unit_name || (prod && prod.small_unit_name) || 'باكت';
+                            var existing = updatedStocks.find(function (st) {
+                                return Number(st.product_id) === Number(line.product_id);
+                            });
+                            if (existing) {
+                                var nextBase = (Number(existing.quantity_base_units) || 0) + addBase;
+                                existing.quantity_base_units = nextBase;
+                                existing.cartons = Math.floor(nextBase / upc);
+                                existing.packets = nextBase % upc;
+                                existing.formatted = formatStockArabic(nextBase, upc, lName, sName);
+                                existing.updated_at = new Date().toISOString();
+                            } else {
+                                updatedStocks.push({
+                                    id: 'offline_ret_stock_' + line.product_id,
+                                    product_id: Number(line.product_id),
+                                    product_name: line.product_name || (prod && prod.name) || ('صنف #' + line.product_id),
+                                    quantity_base_units: addBase,
+                                    cartons: Math.floor(addBase / upc),
+                                    packets: addBase % upc,
+                                    formatted: formatStockArabic(addBase, upc, lName, sName),
+                                    updated_at: new Date().toISOString()
+                                });
+                            }
+                        });
+                        this.vanStocks = updatedStocks;
+
+                        // 2. Patch cached invoice items & customer balance (when credit return)
+                        var retCurr = String(effect.currency_code || 'SAR').toUpperCase();
+                        var totalOrig = Math.round((Number(effect.total_amount) || 0) * 100) / 100;
+                        var totalBase = Math.round((Number(effect.total_amount_base) || (totalOrig * this.rateForCurrency(retCurr))) * 100) / 100;
+                        var isCredit = String(effect.settlement_type || 'credit').toLowerCase() === 'credit';
+                        var byItemId = {};
+                        restockedLines.forEach(function (line) {
+                            if (line.invoice_item_id) {
+                                byItemId[Number(line.invoice_item_id)] = Number(line.total_base_units) || 0;
+                            }
+                        });
+
+                        this.customers = this.customers.map(function (c) {
+                            var isTargetCust = effect.customer_id && Number(c.id) === Number(effect.customer_id);
+                            var nextEntries = Array.isArray(c.recent_ledger_entries) ? c.recent_ledger_entries.map(function (entry) {
+                                if (!entry || entry.entry_type !== 'invoice' || !entry.invoice || Number(entry.invoice.id) !== Number(effect.invoice_id)) {
+                                    return entry;
+                                }
+                                var nextItems = Array.isArray(entry.invoice.items) ? entry.invoice.items.map(function (it) {
+                                    var delta = byItemId[Number(it.invoice_item_id || it.id)] || 0;
+                                    if (delta <= 0) {
+                                        return it;
+                                    }
+                                    var nextReturned = (Number(it.returned_base_units) || 0) + delta;
+                                    var nextRem = Math.max(0, (Number(it.remaining_returnable_base_units) || 0) - delta);
+                                    return Object.assign({}, it, {
+                                        returned_base_units: nextReturned,
+                                        remaining_returnable_base_units: nextRem
+                                    });
+                                }) : entry.invoice.items;
+                                return Object.assign({}, entry, {
+                                    invoice: Object.assign({}, entry.invoice, { items: nextItems })
+                                });
+                            }) : c.recent_ledger_entries;
+
+                            if (!isTargetCust || !isCredit) {
+                                return nextEntries !== c.recent_ledger_entries ? Object.assign({}, c, { recent_ledger_entries: nextEntries }) : c;
+                            }
+
+                            var nextAccounts = Array.isArray(c.accounts) ? c.accounts.map(function (acc) {
+                                if (String(acc.currency_code || '').toUpperCase() !== retCurr) {
+                                    return acc;
+                                }
+                                var nextAccBal = Math.round(((Number(acc.current_balance) || 0) - totalOrig) * 100) / 100;
+                                return Object.assign({}, acc, { current_balance: nextAccBal.toFixed(2) });
+                            }) : c.accounts;
+
+                            var nextCustBal = c.current_balance != null
+                                ? (Math.round(((Number(c.current_balance) || 0) - totalBase) * 100) / 100).toFixed(2)
+                                : c.current_balance;
+                            return Object.assign({}, c, {
+                                accounts: nextAccounts,
+                                current_balance: nextCustBal,
+                                recent_ledger_entries: nextEntries,
+                                last_transaction_at: new Date().toISOString()
+                            });
+                        });
+
+                        // 3. Subtract from cycle cash boxes & expected cash on cash refund (NEGATIVE ALLOWED)
+                        if (this.settlementCycle) {
+                            var nextCycle = Object.assign({}, this.settlementCycle);
+                            if (!isCredit && totalOrig > 0) {
+                                var nextBoxes = Array.isArray(nextCycle.cash_boxes)
+                                    ? nextCycle.cash_boxes.map(function (b) { return Object.assign({}, b); })
+                                    : [];
+                                var box = nextBoxes.find(function (b) { return String(b.currency_code || '').toUpperCase() === retCurr; });
+                                if (box) {
+                                    box.expected_amount = (Math.round(((Number(box.expected_amount) || 0) - totalOrig) * 100) / 100).toFixed(2);
+                                } else {
+                                    nextBoxes.push({ id: null, currency_code: retCurr, expected_amount: (-totalOrig).toFixed(2), delivered_amount: '0.00' });
+                                }
+                                nextCycle.cash_boxes = nextBoxes;
+                                nextCycle.expected_cash = (Math.round(((Number(nextCycle.expected_cash) || 0) - totalBase) * 100) / 100).toFixed(2);
+                            }
+
+                            // 4. Update returns_summary counters locally (only for synced returns so offline ones don't double-count with outboxItems badge)
+                            if (!effect.is_offline) {
+                                var prevSum = (nextCycle.returns_summary && typeof nextCycle.returns_summary === 'object') ? nextCycle.returns_summary : {};
+                                var creditMap = Object.assign({}, (prevSum.credit_returns_by_currency && !Array.isArray(prevSum.credit_returns_by_currency)) ? prevSum.credit_returns_by_currency : {});
+                                var cashMap = Object.assign({}, (prevSum.cash_returns_by_currency && !Array.isArray(prevSum.cash_returns_by_currency)) ? prevSum.cash_returns_by_currency : {});
+                                var totalMap = Object.assign({}, (prevSum.total_returns_by_currency && !Array.isArray(prevSum.total_returns_by_currency)) ? prevSum.total_returns_by_currency : {});
+                                if (isCredit) {
+                                    creditMap[retCurr] = Math.round(((Number(creditMap[retCurr]) || 0) + totalOrig) * 100) / 100;
+                                } else {
+                                    cashMap[retCurr] = Math.round(((Number(cashMap[retCurr]) || 0) + totalOrig) * 100) / 100;
+                                }
+                                totalMap[retCurr] = Math.round(((Number(totalMap[retCurr]) || 0) + totalOrig) * 100) / 100;
+                                nextCycle.returns_summary = {
+                                    credit_returns_by_currency: creditMap,
+                                    cash_returns_by_currency: cashMap,
+                                    total_returns_by_currency: totalMap,
+                                    returns_count: (Number(prevSum.returns_count) || 0) + 1
+                                };
+                            }
+                            this.settlementCycle = nextCycle;
+                        }
+
+                        // 5. Prepend to cached salesReturns if synced server record
+                        if (effect.return_record && !effect.is_offline) {
+                            var rec = effect.return_record;
+                            var deduped = (this.salesReturns || []).filter(function (existing) {
+                                return String(existing.client_uuid || '') !== String(rec.client_uuid || '') && Number(existing.id) !== Number(rec.id);
+                            });
+                            deduped.unshift(rec);
+                            this.salesReturns = deduped.slice(0, 50);
+                        }
+
+                        this.persistOptimisticSnapshot();
+                        window.dispatchEvent(new CustomEvent('jawas:sales-return-saved', { detail: effect }));
+                    },
+
+                    submitSalesReturn: function () {
+                        var self = this;
+                        var m = this.returnModal;
+                        m.errorMessage = '';
+
+                        if (!this.hasOpenCycle) {
+                            m.errorMessage = 'لا توجد دورة تصفية مفتوحة للموزع حالياً — لا يمكن تسجيل مرتجع.';
+                            return;
+                        }
+
+                        var selectedItems = (m.items || []).filter(function (it) {
+                            return ((Number(it.cartons_qty) || 0) > 0) || (!it.is_carton_only && (Number(it.small_units_qty) || 0) > 0);
+                        });
+
+                        if (selectedItems.length === 0) {
+                            m.errorMessage = 'يرجى تحديد كمية صنف واحد على الأقل للإرجاع.';
+                            return;
+                        }
+
+                        var apiItems = [];
+                        var displayItems = [];
+                        var totalAmount = 0;
+                        for (var i = 0; i < selectedItems.length; i++) {
+                            var it = selectedItems[i];
+                            var upc = Math.max(1, Number(it.units_per_carton) || 1);
+                            var cQty = Math.max(0, Number(it.cartons_qty) || 0);
+                            var sQty = it.is_carton_only ? 0 : Math.max(0, Number(it.small_units_qty) || 0);
+                            var baseQty = (cQty * upc) + sQty;
+                            if (baseQty > it.remaining_returnable_base_units) {
+                                m.errorMessage = 'الكمية المدخلة للصنف ' + it.product_name + ' تتجاوز المتاح للإرجاع.';
+                                return;
+                            }
+                            var lineTotal = self.computeReturnLineTotal(it);
+                            totalAmount = Math.round((totalAmount + lineTotal) * 100) / 100;
+                            apiItems.push({
+                                invoice_item_id: Number(it.invoice_item_id),
+                                cartons_qty: cQty,
+                                small_units_qty: sQty
+                            });
+                            displayItems.push({
+                                invoice_item_id: Number(it.invoice_item_id),
+                                product_id: Number(it.product_id),
+                                product_name: it.product_name,
+                                major_unit_name: it.major_unit_name,
+                                small_unit_name: it.small_unit_name,
+                                units_per_carton_snapshot: upc,
+                                cartons_qty: cQty,
+                                small_units_qty: sQty,
+                                total_base_units: baseQty,
+                                effective_carton_price: Number(it.effective_carton_price).toFixed(2),
+                                effective_small_unit_price: Number(it.effective_small_unit_price).toFixed(2),
+                                line_total: lineTotal.toFixed(2),
+                                currency_code: it.currency_code
+                            });
+                        }
+
+                        var clientUuid = window.JawasApi ? window.JawasApi.generateUuid() : ('ret-' + Date.now());
+                        var deviceCreatedAt = window.JawasApi ? window.JawasApi.nowTimestamp() : new Date().toISOString();
+                        var settlementType = m.settlement_type === 'cash' ? 'cash' : 'credit';
+                        var currCode = String(m.currency_code || 'SAR').toUpperCase();
+                        var notesClean = String(m.notes || '').trim();
+                        var rateToYer = this.rateForCurrency(currCode);
+                        var totalBaseEst = Math.round(totalAmount * rateToYer * 100) / 100;
+
+                        var payload = {
+                            client_uuid: clientUuid,
+                            invoice_id: Number(m.invoice_id),
+                            settlement_type: settlementType,
+                            notes: notesClean || null,
+                            device_created_at: deviceCreatedAt,
+                            items: apiItems
+                        };
+                        if (m.invoice_client_uuid) {
+                            payload.invoice_client_uuid = m.invoice_client_uuid;
+                        }
+
+                        function queueReturnOffline() {
+                            if (!self.hasOpenCycle) {
+                                m.submitting = false;
+                                m.errorMessage = 'لا توجد دورة تصفية مفتوحة للموزع حالياً — لا يمكن تسجيل مرتجع.';
+                                return Promise.resolve();
+                            }
+                            var offRecord = {
+                                id: 'offline_' + clientUuid,
+                                client_uuid: clientUuid,
+                                return_number: shortOfflineRef('OFF-RET', clientUuid),
+                                invoice_id: Number(m.invoice_id),
+                                invoice_number: m.invoice_number,
+                                customer_id: m.customer_id,
+                                customer_name: m.customer_name,
+                                settlement_type: settlementType,
+                                currency_code: currCode,
+                                total_amount: totalAmount.toFixed(2),
+                                total_amount_base: totalBaseEst.toFixed(2),
+                                notes: notesClean || null,
+                                returned_at: deviceCreatedAt,
+                                items: displayItems,
+                                is_offline: true,
+                                pending_sync: true
+                            };
+                            var outboxMeta = {
+                                title: 'مرتجع مبيعات — ' + m.customer_name + ' (' + m.invoice_number + ')',
+                                customer_id: m.customer_id,
+                                customer_account_id: m.customer_account_id,
+                                customer_name: m.customer_name,
+                                invoice_id: Number(m.invoice_id),
+                                invoice_number: m.invoice_number,
+                                currency_code: currCode,
+                                settlement_type: settlementType,
+                                total_amount: totalAmount,
+                                total_amount_base: totalBaseEst,
+                                notes: notesClean || null,
+                                device_created_at: deviceCreatedAt,
+                                display_items: displayItems,
+                                return_record: offRecord
+                            };
+                            return window.JawasOffline.enqueue('return', clientUuid, payload, outboxMeta).then(function () {
+                                m.submitting = false;
+                                m.open = false;
+                                self.applyLocalSalesReturnEffects({
+                                    invoice_id: Number(m.invoice_id),
+                                    customer_id: m.customer_id,
+                                    settlement_type: settlementType,
+                                    currency_code: currCode,
+                                    total_amount: totalAmount,
+                                    total_amount_base: totalBaseEst,
+                                    lines: displayItems,
+                                    return_record: offRecord,
+                                    is_offline: true
+                                });
+                                self.reloadOutbox();
+                                window.jawasHaptic(15);
+                                self.notify('تم حفظ المرتجع محلياً — ستتم المزامنة تلقائياً عند عودة الإنترنت', 'warning');
+                            });
+                        }
+
+                        m.submitting = true;
+                        if (!this.isOnline) {
+                            queueReturnOffline();
+                            return;
+                        }
+
+                        window.JawasApi.createReturn(payload).then(function (res) {
+                            if (!res.ok && res.isNetworkError) {
+                                queueReturnOffline();
+                                return;
+                            }
+                            m.submitting = false;
+                            if (!res.ok) {
+                                if (res.status === 422 && String(res.message || '').indexOf('دورة تصفية') !== -1) {
+                                    self.settlementCycle = null;
+                                    self.persistOptimisticSnapshot();
+                                    self.refreshData(true);
+                                }
+                                m.errorMessage = res.message || 'تعذر تسجيل المرتجع، يرجى المراجعة والمحاولة.';
+                                return;
+                            }
+                            var resData = res.data || {};
+                            m.open = false;
+                            self.applyLocalSalesReturnEffects({
+                                invoice_id: Number(m.invoice_id),
+                                customer_id: m.customer_id,
+                                settlement_type: resData.settlement_type || settlementType,
+                                currency_code: resData.currency_code || currCode,
+                                total_amount: Number(resData.total_amount != null ? resData.total_amount : totalAmount),
+                                total_amount_base: Number(resData.total_amount_base != null ? resData.total_amount_base : totalBaseEst),
+                                lines: displayItems,
+                                return_record: resData,
+                                is_offline: false
+                            });
+                            window.jawasHaptic(15);
+                            self.notify('تم تسجيل مرتجع المبيعات #' + (resData.return_number || '') + ' بنجاح ✓', 'success');
+                        });
+                    },
+
                     get distributorName() {
                         return (this.distributor && this.distributor.name) ? this.distributor.name : 'الموزع الميداني';
                     },
@@ -2573,17 +3289,17 @@
                                     currency_code: code,
                                     symbol: self.currencySymbol(code),
                                     amount: amt,
-                                    formatted: formatMoney(amt)
+                                    formatted: amt < 0 ? ('-' + formatMoney(Math.abs(amt))) : formatMoney(amt)
                                 };
                             });
                         }
-                        if (this.settlementCycle && !Array.isArray(this.settlementCycle.cash_boxes) && this.expectedCash >= 0.01) {
+                        if (this.settlementCycle && !Array.isArray(this.settlementCycle.cash_boxes) && Math.abs(this.expectedCash) >= 0.01) {
                             var legacyAmt = Math.round(this.expectedCash * 100) / 100;
                             return [{
                                 currency_code: 'YER',
                                 symbol: this.currencySymbol('YER'),
                                 amount: legacyAmt,
-                                formatted: formatMoney(legacyAmt)
+                                formatted: legacyAmt < 0 ? ('-' + formatMoney(Math.abs(legacyAmt))) : formatMoney(legacyAmt)
                             }];
                         }
                         return [];
@@ -4203,13 +4919,51 @@
                     return {
                         activeTab: (config && config.activeTab) || 'stock',
                         serverInvoices: [],
+                        serverReturns: [],
                         loadingInvoices: false,
+                        loadingReturns: false,
 
                         init: function () {
                             var self = this;
 
                             window.addEventListener('jawas:outbox-synced', function () {
                                 self.fetchCycleInvoices();
+                                self.fetchCycleReturns();
+                            });
+
+                            window.addEventListener('jawas:sales-return-saved', function (e) {
+                                var d = (e && e.detail) || {};
+                                if (d.invoice_id && Array.isArray(d.lines)) {
+                                    var deltaByItem = {};
+                                    d.lines.forEach(function (ln) {
+                                        if (ln.invoice_item_id) {
+                                            deltaByItem[Number(ln.invoice_item_id)] = Number(ln.total_base_units) || 0;
+                                        }
+                                    });
+                                    self.serverInvoices = self.serverInvoices.map(function (inv) {
+                                        if (Number(inv.id) !== Number(d.invoice_id) || !Array.isArray(inv.items)) {
+                                            return inv;
+                                        }
+                                        return Object.assign({}, inv, {
+                                            items: inv.items.map(function (it) {
+                                                var delta = deltaByItem[Number(it.invoice_item_id || it.id)] || 0;
+                                                if (delta <= 0) {
+                                                    return it;
+                                                }
+                                                return Object.assign({}, it, {
+                                                    returned_base_units: (Number(it.returned_base_units) || 0) + delta,
+                                                    remaining_returnable_base_units: Math.max(0, (Number(it.remaining_returnable_base_units) || 0) - delta)
+                                                });
+                                            })
+                                        });
+                                    });
+                                }
+                                if (d.return_record && !d.is_offline) {
+                                    var rec = d.return_record;
+                                    self.serverReturns = [rec].concat(self.serverReturns.filter(function (ex) {
+                                        return String(ex.client_uuid || '') !== String(rec.client_uuid || '') && Number(ex.id) !== Number(rec.id);
+                                    }));
+                                }
                             });
 
                             window.addEventListener('jawas:receipt-printed', function (e) {
@@ -4224,8 +4978,13 @@
                                 }
                             });
 
+                            if (Array.isArray(this.$store.ui.salesReturns) && this.$store.ui.salesReturns.length > 0) {
+                                this.serverReturns = this.$store.ui.salesReturns.slice();
+                            }
+
                             if (window.JawasApi && window.JawasApi.getToken()) {
                                 this.fetchCycleInvoices();
+                                this.fetchCycleReturns();
                             }
                         },
 
@@ -4244,6 +5003,65 @@
                                     self.serverInvoices = res.data;
                                 }
                             });
+                        },
+
+                        fetchCycleReturns: function () {
+                            var self = this;
+                            if (!window.JawasApi || !window.JawasApi.getToken() || typeof window.JawasApi.getReturns !== 'function') {
+                                return Promise.resolve();
+                            }
+                            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                                return Promise.resolve();
+                            }
+                            this.loadingReturns = true;
+                            return window.JawasApi.getReturns({ current_cycle_only: true }).then(function (res) {
+                                self.loadingReturns = false;
+                                if (res && res.ok && Array.isArray(res.data)) {
+                                    self.serverReturns = res.data;
+                                }
+                            });
+                        },
+
+                        get offlineReturns() {
+                            var syncedUuids = {};
+                            this.serverReturns.forEach(function (ret) {
+                                if (ret && ret.client_uuid) {
+                                    syncedUuids[String(ret.client_uuid).toLowerCase()] = true;
+                                }
+                            });
+                            return (this.$store.ui.outboxItems || [])
+                                .filter(function (item) {
+                                    return item.entity_type === 'return' && !syncedUuids[String(item.client_uuid).toLowerCase()];
+                                })
+                                .map(function (item) {
+                                    var meta = item.meta || {};
+                                    var rec = meta.return_record || {};
+                                    return Object.assign({}, rec, {
+                                        id: 'offline_' + item.client_uuid,
+                                        client_uuid: item.client_uuid,
+                                        return_number: rec.return_number || shortOfflineRef('OFF-RET', item.client_uuid),
+                                        invoice_number: rec.invoice_number || meta.invoice_number || '',
+                                        customer_name: rec.customer_name || meta.customer_name || 'عميل',
+                                        settlement_type: rec.settlement_type || meta.settlement_type || 'credit',
+                                        currency_code: rec.currency_code || meta.currency_code || 'SAR',
+                                        total_amount: rec.total_amount != null ? rec.total_amount : (Number(meta.total_amount || 0).toFixed(2)),
+                                        notes: rec.notes || meta.notes || null,
+                                        items: Array.isArray(rec.items) ? rec.items : (Array.isArray(meta.display_items) ? meta.display_items : []),
+                                        returned_at: rec.returned_at || meta.device_created_at || item.created_at,
+                                        pending_sync: item.status === 'pending',
+                                        sync_failed: item.status === 'failed',
+                                        sync_error: item.error_message || null
+                                    });
+                                });
+                        },
+
+                        get combinedReturns() {
+                            var base = this.serverReturns.length > 0 ? this.serverReturns : (this.$store.ui.salesReturns || []);
+                            var activeCycleId = this.$store.ui.settlementCycle ? Number(this.$store.ui.settlementCycle.id) : null;
+                            var filteredServer = activeCycleId
+                                ? base.filter(function (ret) { return !ret.cycle_id || Number(ret.cycle_id) === activeCycleId; })
+                                : base;
+                            return this.offlineReturns.concat(filteredServer);
                         },
 
                         get offlineInvoices() {
@@ -4347,6 +5165,9 @@
                         pendingOutboxEntries: [],
                         pendingOutboxLoaded: false,
                         cachedPaymentsMap: {},
+                        returnableInvoicesOpen: false,
+                        returnableInvoices: [],
+                        loadingReturnableInvoices: false,
                         editModalOpen: false,
                         editForm: {
                             name: '',
@@ -4398,6 +5219,38 @@
                             });
 
                             window.addEventListener('jawas:payment-saved', function () {
+                                self.refreshPendingOutboxEntries();
+                                self.loadStatement();
+                            });
+
+                            window.addEventListener('jawas:sales-return-saved', function (e) {
+                                var d = (e && e.detail) || {};
+                                if (d.invoice_id && Array.isArray(d.lines)) {
+                                    var deltaByItem = {};
+                                    d.lines.forEach(function (ln) {
+                                        if (ln.invoice_item_id) {
+                                            deltaByItem[Number(ln.invoice_item_id)] = Number(ln.total_base_units) || 0;
+                                        }
+                                    });
+                                    self.returnableInvoices = self.returnableInvoices.map(function (inv) {
+                                        if (Number(inv.id) !== Number(d.invoice_id) || !Array.isArray(inv.items)) {
+                                            return inv;
+                                        }
+                                        var nextItems = inv.items.map(function (it) {
+                                            var delta = deltaByItem[Number(it.invoice_item_id || it.id)] || 0;
+                                            if (delta <= 0) { return it; }
+                                            return Object.assign({}, it, {
+                                                returned_base_units: (Number(it.returned_base_units) || 0) + delta,
+                                                remaining_returnable_base_units: Math.max(0, (Number(it.remaining_returnable_base_units) || 0) - delta)
+                                            });
+                                        });
+                                        var remSum = nextItems.reduce(function (s, it) { return s + (Number(it.remaining_returnable_base_units) || 0); }, 0);
+                                        return Object.assign({}, inv, {
+                                            items: nextItems,
+                                            has_returnable_items: remSum > 0
+                                        });
+                                    });
+                                }
                                 self.refreshPendingOutboxEntries();
                                 self.loadStatement();
                             });
@@ -4637,7 +5490,7 @@
                             var list = [];
 
                             (this.$store.ui.outboxItems || []).forEach(function (item) {
-                                if (item.entity_type !== 'invoice' && item.entity_type !== 'payment') {
+                                if (item.entity_type !== 'invoice' && item.entity_type !== 'payment' && item.entity_type !== 'return') {
                                     return;
                                 }
                                 var p = item.payload || {};
@@ -4650,18 +5503,21 @@
                                 }
 
                                 if (item.entity_type === 'invoice') {
-                                    var grand = Number(meta.grand_total_base) || 0;
-                                    var paid = Number(meta.paid_amount_base) || 0;
+                                    var invCurr = String(meta.invoice_currency_code || (meta.receipt && meta.receipt.currency_code) || 'SAR').toUpperCase();
+                                    var grand = Number(meta.grand_total_original != null ? meta.grand_total_original : meta.grand_total_base) || 0;
+                                    var paid = Number(meta.paid_amount_account != null ? meta.paid_amount_account : meta.paid_amount_base) || 0;
                                     list.push({
                                         id: 'offline_inv_' + item.client_uuid,
                                         entry_type: 'invoice',
                                         type_label: 'فاتورة مبيعات (محلية)',
+                                        currency_code: invCurr,
+                                        account_currency_code: invCurr,
                                         reference_id: null,
                                         reference_number: shortOfflineRef('OFF-INV', item.client_uuid),
                                         debit: grand,
                                         credit: paid,
                                         running_balance: null,
-                                        note: paid > 0 ? ('مدفوع فوري: ' + formatMoney(paid) + ' ر.ي') : 'فاتورة آجلة',
+                                        note: paid > 0 ? ('مدفوع فوري: ' + formatMoney(paid) + ' ' + window.currencySymbol(invCurr)) : 'فاتورة آجلة',
                                         created_at: meta.device_created_at || item.created_at,
                                         pending_sync: item.status === 'pending',
                                         sync_failed: item.status === 'failed',
@@ -4669,15 +5525,18 @@
                                         offline_receipt: meta.receipt || null
                                     });
                                 } else if (item.entity_type === 'payment') {
-                                    var amtBase = Number(meta.amount_base) || 0;
+                                    var payCurr = String(p.account_currency_code || meta.account_currency_code || meta.currency_code || 'SAR').toUpperCase();
+                                    var amtAcc = Number(meta.account_amount != null ? meta.account_amount : meta.amount_base) || 0;
                                     list.push({
                                         id: 'offline_pay_' + item.client_uuid,
                                         entry_type: 'payment',
                                         type_label: 'سند قبض (محلي)',
+                                        currency_code: payCurr,
+                                        account_currency_code: payCurr,
                                         reference_id: null,
                                         reference_number: shortOfflineRef('OFF-PAY', item.client_uuid),
                                         debit: 0,
-                                        credit: amtBase,
+                                        credit: amtAcc,
                                         running_balance: null,
                                         note: meta.note || '',
                                         created_at: meta.device_created_at || item.created_at,
@@ -4685,6 +5544,32 @@
                                         sync_failed: item.status === 'failed',
                                         sync_error: item.error_message || null,
                                         offline_receipt: meta.receipt || null
+                                    });
+                                } else if (item.entity_type === 'return') {
+                                    var retCurr = String(meta.currency_code || 'SAR').toUpperCase();
+                                    var retType = String(p.settlement_type || meta.settlement_type || 'credit').toLowerCase();
+                                    var retTot = Number(meta.total_amount || 0) || 0;
+                                    list.push({
+                                        id: 'offline_ret_' + item.client_uuid,
+                                        entry_type: 'return',
+                                        type_label: 'مرتجع مبيعات (محلي)',
+                                        currency_code: retCurr,
+                                        account_currency_code: retCurr,
+                                        customer_account_id: meta.customer_account_id || null,
+                                        reference_id: null,
+                                        reference_number: shortOfflineRef('OFF-RET', item.client_uuid),
+                                        amount_original: retTot.toFixed(2),
+                                        debit: 0,
+                                        credit: retType === 'credit' ? retTot : 0,
+                                        running_balance: null,
+                                        note: (retType === 'cash' ? 'رد نقدي (كاش)' : 'خصم من المديونية')
+                                            + (meta.invoice_number ? (' — فاتورة ' + meta.invoice_number) : '')
+                                            + (meta.notes ? (' • ' + meta.notes) : ''),
+                                        created_at: meta.device_created_at || item.created_at,
+                                        pending_sync: item.status === 'pending',
+                                        sync_failed: item.status === 'failed',
+                                        sync_error: item.error_message || null,
+                                        sales_return: meta.return_record || null
                                     });
                                 }
                             });
@@ -4713,6 +5598,9 @@
                                 }
                                 if (self.filterType === 'payment') {
                                     return entry.entry_type === 'payment';
+                                }
+                                if (self.filterType === 'return') {
+                                    return entry.entry_type === 'return';
                                 }
                                 return true;
                             });
@@ -4978,6 +5866,64 @@
                         openPaymentForCustomer: function () {
                             var key = this.resolvedServerCustomerId || this.requestedCustomerKey;
                             this.$store.ui.openPaymentModal(key, this.currentAccountCurrencyCode);
+                        },
+
+                        isInvoiceEntryFullyReturned: function (entry) {
+                            return Boolean(entry && entry.entry_type === 'invoice' && entry.invoice && this.$store.ui.isInvoiceFullyReturned(entry.invoice));
+                        },
+
+                        openReturnableInvoicesSheet: function () {
+                            var self = this;
+                            var serverId = this.resolvedServerCustomerId;
+                            if (!serverId) {
+                                this.$store.ui.notify('يمكن تسجيل المرتجع بعد مزامنة بيانات البقالة مع الخادم.', 'warning');
+                                return;
+                            }
+                            this.returnableInvoicesOpen = true;
+
+                            // Seed immediately from cached statement/bootstrap entries for instant offline display
+                            var localMap = {};
+                            var addCandidate = function (inv) {
+                                if (!inv || !inv.id || (window.JawasOffline && window.JawasOffline.isOfflineId(inv.id))) {
+                                    return;
+                                }
+                                localMap[Number(inv.id)] = inv;
+                            };
+                            this.serverEntries.forEach(function (e) {
+                                if (e && e.entry_type === 'invoice' && e.invoice) {
+                                    addCandidate(e.invoice);
+                                }
+                            });
+                            if (this.liveCustomer && Array.isArray(this.liveCustomer.recent_ledger_entries)) {
+                                this.liveCustomer.recent_ledger_entries.forEach(function (e) {
+                                    if (e && e.entry_type === 'invoice' && e.invoice) {
+                                        addCandidate(e.invoice);
+                                    }
+                                });
+                            }
+                            this.returnableInvoices = Object.keys(localMap).map(function (k) { return localMap[k]; }).sort(function (a, b) {
+                                return Number(b.id) - Number(a.id);
+                            });
+
+                            if (!this.$store.ui.isOnline || !window.JawasApi || typeof window.JawasApi.getCustomerReturnableInvoices !== 'function') {
+                                return;
+                            }
+
+                            this.loadingReturnableInvoices = true;
+                            window.JawasApi.getCustomerReturnableInvoices(serverId).then(function (res) {
+                                self.loadingReturnableInvoices = false;
+                                if (res && res.ok && Array.isArray(res.data)) {
+                                    self.returnableInvoices = res.data;
+                                }
+                            });
+                        },
+
+                        selectReturnableInvoiceForReturn: function (inv) {
+                            this.returnableInvoicesOpen = false;
+                            this.$store.ui.openSalesReturnModal(inv, {
+                                id: this.resolvedServerCustomerId,
+                                name: this.customerName
+                            });
                         },
 
                         openEditModal: function () {

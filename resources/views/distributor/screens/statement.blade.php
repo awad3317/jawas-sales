@@ -158,37 +158,60 @@
             </div>
         </section>
 
-        {{-- Filter Pills: الكل / فواتير المبيعات (عليه) / سندات قبض (له) --}}
-        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+        {{-- Filter Pills: الكل / فواتير المبيعات / سندات قبض / المرتجعات + إرجاع من فاتورة --}}
+        <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1 min-w-0">
+                <button
+                    type="button"
+                    @click="setFilter('')"
+                    :class="filterType === ''
+                        ? 'bg-primary text-on-primary border-primary shadow-2xs'
+                        : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
+                    class="px-3 py-1.5 rounded-full border text-xs font-extrabold whitespace-nowrap transition shrink-0"
+                >
+                    الكل
+                </button>
+                <button
+                    type="button"
+                    @click="setFilter('invoice')"
+                    :class="filterType === 'invoice'
+                        ? 'bg-danger text-white border-danger shadow-2xs'
+                        : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
+                    class="px-3 py-1.5 rounded-full border text-xs font-extrabold whitespace-nowrap transition shrink-0"
+                >
+                    فواتير المبيعات (عليه)
+                </button>
+                <button
+                    type="button"
+                    @click="setFilter('payment')"
+                    :class="filterType === 'payment'
+                        ? 'bg-success text-on-success border-success shadow-2xs'
+                        : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
+                    class="px-3 py-1.5 rounded-full border text-xs font-extrabold whitespace-nowrap transition shrink-0"
+                >
+                    سندات قبض (له)
+                </button>
+                <button
+                    type="button"
+                    @click="setFilter('return')"
+                    :class="filterType === 'return'
+                        ? 'bg-warning text-on-warning border-warning shadow-2xs'
+                        : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
+                    class="px-3 py-1.5 rounded-full border text-xs font-extrabold whitespace-nowrap transition shrink-0"
+                >
+                    المرتجعات
+                </button>
+            </div>
+
             <button
                 type="button"
-                @click="setFilter('')"
-                :class="filterType === ''
-                    ? 'bg-primary text-on-primary border-primary shadow-2xs'
-                    : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
-                class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold whitespace-nowrap transition shrink-0"
+                @click="openReturnableInvoicesSheet()"
+                class="jawas-tap px-2.5 py-1.5 rounded-full bg-light-warning-bg dark:bg-dark-warning-bg border border-warning/60 text-light-warning-text dark:text-dark-warning-text text-[11px] font-extrabold whitespace-nowrap shrink-0 flex items-center gap-1"
             >
-                الكل
-            </button>
-            <button
-                type="button"
-                @click="setFilter('invoice')"
-                :class="filterType === 'invoice'
-                    ? 'bg-danger text-white border-danger shadow-2xs'
-                    : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
-                class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold whitespace-nowrap transition shrink-0"
-            >
-                فواتير المبيعات (عليه)
-            </button>
-            <button
-                type="button"
-                @click="setFilter('payment')"
-                :class="filterType === 'payment'
-                    ? 'bg-success text-on-success border-success shadow-2xs'
-                    : 'bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant border-light-outline-variant dark:border-dark-outline'"
-                class="px-3.5 py-1.5 rounded-full border text-xs font-extrabold whitespace-nowrap transition shrink-0"
-            >
-                سندات قبض (له)
+                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />
+                </svg>
+                <span>إرجاع</span>
             </button>
         </div>
 
@@ -196,42 +219,85 @@
         <section class="jawas-ledger-list">
             {{-- Pending Offline Entries for This Customer --}}
             <template x-for="pendingEntry in pendingCustomerEntries" :key="pendingEntry.id">
-                <button
-                    type="button"
-                    @click="openEntryReceipt(pendingEntry)"
-                    class="jawas-ledger-card jawas-tap w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-warning border-r-4 p-3.5 shadow-2xs flex items-center justify-between gap-3 hover:opacity-95 transition"
-                    :class="(pendingEntry.entry_type === 'invoice' || Number(pendingEntry.debit) > 0) ? 'jawas-ledger-invoice' : 'jawas-ledger-payment'"
-                >
-                    <div class="min-w-0 space-y-0.5">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="pendingEntry.type_label"></span>
-                            <span dir="ltr" class="text-xs font-bold text-primary dark:text-dark-success-text tabular-nums" x-text="pendingEntry.reference_number"></span>
-                            <span class="px-2 py-0.5 rounded-md bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text text-[10px] font-extrabold">
-                                بانتظار المزامنة
-                            </span>
-                        </div>
-                        <div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant" x-text="formatDateLabel(pendingEntry.created_at)"></div>
-                        <div x-show="pendingEntry.note" class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate" x-text="pendingEntry.note"></div>
-                    </div>
+                <div class="contents">
+                    <template x-if="pendingEntry.entry_type !== 'return'">
+                        <button
+                            type="button"
+                            @click="openEntryReceipt(pendingEntry)"
+                            class="jawas-ledger-card jawas-tap w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-warning border-r-4 p-3.5 shadow-2xs flex items-center justify-between gap-3 hover:opacity-95 transition"
+                            :class="(pendingEntry.entry_type === 'invoice' || Number(pendingEntry.debit) > 0) ? 'jawas-ledger-invoice' : 'jawas-ledger-payment'"
+                        >
+                            <div class="min-w-0 space-y-0.5">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="pendingEntry.type_label"></span>
+                                    <span dir="ltr" class="text-xs font-bold text-primary dark:text-dark-success-text tabular-nums" x-text="pendingEntry.reference_number"></span>
+                                    <span class="px-2 py-0.5 rounded-md bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text text-[10px] font-extrabold">
+                                        بانتظار المزامنة
+                                    </span>
+                                </div>
+                                <div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant" x-text="formatDateLabel(pendingEntry.created_at)"></div>
+                                <div x-show="pendingEntry.note" class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate" x-text="pendingEntry.note"></div>
+                            </div>
 
-                    <div class="text-left shrink-0 tabular-nums space-y-0.5">
-                        <div
-                            x-show="Number(pendingEntry.debit) > 0"
-                            class="text-sm font-extrabold text-light-danger-text dark:text-dark-danger-text"
-                        >
-                            عليه <span x-text="formatMoney(pendingEntry.debit)"></span> ر.ي
+                            <div class="text-left shrink-0 tabular-nums space-y-0.5">
+                                <div
+                                    x-show="Number(pendingEntry.debit) > 0"
+                                    class="text-sm font-extrabold text-light-danger-text dark:text-dark-danger-text"
+                                >
+                                    عليه <span x-text="formatMoney(pendingEntry.debit)"></span> <span x-text="$store.ui.currencySymbol(pendingEntry.account_currency_code || pendingEntry.currency_code || currentAccountCurrencyCode)"></span>
+                                </div>
+                                <div
+                                    x-show="Number(pendingEntry.credit) > 0"
+                                    class="text-sm font-extrabold text-light-success-text dark:text-dark-success-text"
+                                >
+                                    له <span x-text="formatMoney(pendingEntry.credit)"></span> <span x-text="$store.ui.currencySymbol(pendingEntry.account_currency_code || pendingEntry.currency_code || currentAccountCurrencyCode)"></span>
+                                </div>
+                                <div class="text-[10px] font-bold text-primary dark:text-dark-success-text underline">
+                                    طباعة الإيصال
+                                </div>
+                            </div>
+                        </button>
+                    </template>
+
+                    <template x-if="pendingEntry.entry_type === 'return'">
+                        <div class="jawas-ledger-card jawas-ledger-return w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-warning border-r-4 p-3.5 shadow-2xs flex items-start justify-between gap-3">
+                            <div class="min-w-0 space-y-1">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="px-2 py-0.5 rounded-md bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text text-[11px] font-extrabold">مرتجع مبيعات</span>
+                                    <span dir="ltr" class="text-xs font-bold text-light-warning-text dark:text-dark-warning-text tabular-nums" x-text="pendingEntry.reference_number"></span>
+                                    <span class="px-2 py-0.5 rounded-md bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text text-[10px] font-extrabold">
+                                        بانتظار المزامنة
+                                    </span>
+                                </div>
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span
+                                        x-show="pendingEntry.sales_return && pendingEntry.sales_return.invoice_number"
+                                        dir="ltr"
+                                        class="px-1.5 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-[10px] font-bold tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                                        x-text="'فاتورة: ' + (pendingEntry.sales_return ? pendingEntry.sales_return.invoice_number : '')"
+                                    ></span>
+                                    <span
+                                        class="px-1.5 py-0.5 rounded text-[10px] font-extrabold"
+                                        :class="pendingEntry.sales_return && pendingEntry.sales_return.settlement_type === 'cash'
+                                            ? 'bg-light-danger-bg dark:bg-dark-danger-bg text-light-danger-text dark:text-dark-danger-text'
+                                            : 'bg-light-success-bg dark:bg-dark-success-bg text-light-success-text dark:text-dark-success-text'"
+                                        x-text="$store.ui.formatReturnSettlementLabel(pendingEntry.sales_return ? pendingEntry.sales_return.settlement_type : 'credit')"
+                                    ></span>
+                                </div>
+                                <div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant" x-text="formatDateLabel(pendingEntry.created_at)"></div>
+                                <div x-show="pendingEntry.sales_return && $store.ui.formatReturnItemsSummary(pendingEntry.sales_return)" class="text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant" x-text="$store.ui.formatReturnItemsSummary(pendingEntry.sales_return)"></div>
+                                <div x-show="pendingEntry.note" class="text-[11px] text-light-on-surface-variant/85 dark:text-dark-on-surface-variant/85 truncate" x-text="pendingEntry.note"></div>
+                            </div>
+
+                            <div class="text-left shrink-0 tabular-nums space-y-0.5">
+                                <div class="text-sm font-extrabold text-light-warning-text dark:text-dark-warning-text">
+                                    <span x-text="Number(pendingEntry.credit) > 0 ? ('له ' + formatMoney(pendingEntry.credit)) : ('رد كاش ' + formatMoney(pendingEntry.amount_original || (pendingEntry.sales_return ? pendingEntry.sales_return.total_amount : 0)))"></span>
+                                    <span x-text="$store.ui.currencySymbol(pendingEntry.account_currency_code || pendingEntry.currency_code || currentAccountCurrencyCode)"></span>
+                                </div>
+                            </div>
                         </div>
-                        <div
-                            x-show="Number(pendingEntry.credit) > 0"
-                            class="text-sm font-extrabold text-light-success-text dark:text-dark-success-text"
-                        >
-                            له <span x-text="formatMoney(pendingEntry.credit)"></span> ر.ي
-                        </div>
-                        <div class="text-[10px] font-bold text-primary dark:text-dark-success-text underline">
-                            طباعة الإيصال
-                        </div>
-                    </div>
-                </button>
+                    </template>
+                </div>
             </template>
 
             {{-- Loading Skeleton --}}
@@ -310,6 +376,10 @@
                                         class="px-2 py-0.5 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high text-[11px] font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface"
                                         x-text="entry.reference_number"
                                     ></span>
+                                    <span
+                                        x-show="isInvoiceEntryFullyReturned(entry)"
+                                        class="px-2 py-0.5 rounded-md bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text text-[10px] font-extrabold border border-warning/50"
+                                    >مُرتجع بالكامل</span>
                                 </div>
 
                                 <div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
@@ -348,20 +418,59 @@
                         </button>
                     </template>
 
-                    {{-- Informational Opening Balance / Adjustment Entry (Non-clickable) --}}
+                    {{-- Informational Opening Balance / Return / Adjustment Entry (Non-clickable) --}}
                     <template x-if="!isEntryPrintable(entry)">
                         <div
-                            class="jawas-ledger-card w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline border-r-4 p-3.5 shadow-2xs flex items-center justify-between gap-3"
-                            :class="entry.entry_type === 'opening_balance' ? 'jawas-ledger-opening' : (Number(entry.debit) > 0 ? 'jawas-ledger-invoice' : 'jawas-ledger-payment')"
+                            class="jawas-ledger-card w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline border-r-4 p-3.5 shadow-2xs flex items-start justify-between gap-3"
+                            :class="entry.entry_type === 'return'
+                                ? 'jawas-ledger-return'
+                                : (entry.entry_type === 'opening_balance' ? 'jawas-ledger-opening' : (Number(entry.debit) > 0 ? 'jawas-ledger-invoice' : 'jawas-ledger-payment'))"
                         >
-                            <div class="min-w-0 space-y-0.5">
+                            <div class="min-w-0 space-y-1">
                                 <div class="flex items-center gap-1.5 flex-wrap">
-                                    <span class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="entry.type_label"></span>
+                                    <span
+                                        x-show="entry.entry_type !== 'return'"
+                                        class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface"
+                                        x-text="entry.type_label"
+                                    ></span>
+                                    <span
+                                        x-show="entry.entry_type === 'return'"
+                                        class="px-2 py-0.5 rounded-md bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text text-[11px] font-extrabold"
+                                        x-text="entry.type_label"
+                                    ></span>
+                                    <span
+                                        x-show="entry.entry_type === 'return' && entry.reference_number"
+                                        dir="ltr"
+                                        class="px-2 py-0.5 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high text-[10px] font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface"
+                                        x-text="entry.reference_number"
+                                    ></span>
+                                </div>
+
+                                <div x-show="entry.entry_type === 'return'" class="flex items-center gap-1.5 flex-wrap">
+                                    <span
+                                        x-show="entry.sales_return && entry.sales_return.invoice_number"
+                                        dir="ltr"
+                                        class="px-1.5 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-[10px] font-bold tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                                        x-text="'فاتورة: ' + (entry.sales_return ? entry.sales_return.invoice_number : '')"
+                                    ></span>
+                                    <span
+                                        class="px-1.5 py-0.5 rounded text-[10px] font-extrabold"
+                                        :class="entry.sales_return && entry.sales_return.settlement_type === 'cash'
+                                            ? 'bg-light-danger-bg dark:bg-dark-danger-bg text-light-danger-text dark:text-dark-danger-text'
+                                            : 'bg-light-success-bg dark:bg-dark-success-bg text-light-success-text dark:text-dark-success-text'"
+                                        x-text="$store.ui.formatReturnSettlementLabel(entry.sales_return ? entry.sales_return.settlement_type : 'credit')"
+                                    ></span>
                                 </div>
 
                                 <div class="text-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
                                     <span x-text="formatDateLabel(entry.device_created_at || entry.created_at)"></span>
                                 </div>
+
+                                <div
+                                    x-show="entry.entry_type === 'return' && entry.sales_return && $store.ui.formatReturnItemsSummary(entry.sales_return)"
+                                    class="text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant leading-snug"
+                                    x-text="$store.ui.formatReturnItemsSummary(entry.sales_return)"
+                                ></div>
 
                                 <div
                                     x-show="entry.note"
@@ -372,6 +481,7 @@
 
                             <div class="text-left shrink-0 tabular-nums space-y-0.5">
                                 <div
+                                    x-show="entry.entry_type !== 'return'"
                                     class="text-sm font-extrabold"
                                     :class="Number(entry.debit) > 0
                                         ? 'text-light-danger-text dark:text-dark-danger-text'
@@ -381,6 +491,14 @@
                                     <span x-text="currentCurrencySymbol"></span>
                                 </div>
                                 <div
+                                    x-show="entry.entry_type === 'return'"
+                                    class="text-sm font-extrabold text-light-warning-text dark:text-dark-warning-text"
+                                >
+                                    <span x-text="Number(entry.credit) > 0 ? ('له ' + formatMoney(entry.credit)) : ('رد كاش ' + formatMoney((entry.sales_return && entry.sales_return.total_amount) || entry.amount_original || 0))"></span>
+                                    <span x-text="$store.ui.currencySymbol((entry.sales_return && entry.sales_return.currency_code) || entry.currency_code || currentAccountCurrencyCode)"></span>
+                                </div>
+                                <div
+                                    x-show="entry.running_balance !== null && entry.running_balance !== undefined"
                                     class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
                                     x-text="'الرصيد: ' + $store.ui.balance.text(entry.running_balance, currentAccountCurrencyCode)"
                                 ></div>
@@ -412,6 +530,95 @@
             </button>
         </div>
     </footer>
+
+    {{-- Returnable Invoices Selector Bottom Sheet (Includes Older Closed-Cycle Invoices) --}}
+    <div
+        x-cloak
+        x-show="returnableInvoicesOpen"
+        class="fixed inset-0 z-50 flex items-end justify-center"
+        aria-modal="true"
+        role="dialog"
+    >
+        <div
+            x-show="returnableInvoicesOpen"
+            x-transition:enter="transition-opacity ease-out duration-200"
+            x-transition:enter-start="opacity-0"
+            x-transition:enter-end="opacity-100"
+            x-transition:leave="transition-opacity ease-in duration-150"
+            x-transition:leave-start="opacity-100"
+            x-transition:leave-end="opacity-0"
+            @click="returnableInvoicesOpen = false"
+            class="fixed inset-0 bg-black/50 jawas-sheet-backdrop"
+        ></div>
+
+        <div
+            x-show="returnableInvoicesOpen"
+            x-transition:enter="transition ease-out duration-250 transform"
+            x-transition:enter-start="translate-y-full"
+            x-transition:enter-end="translate-y-0"
+            x-transition:leave="transition ease-in duration-200 transform"
+            x-transition:leave-start="translate-y-0"
+            x-transition:leave-end="translate-y-full"
+            class="jawas-sheet-panel relative z-10 w-full max-w-[430px] max-h-[85vh] flex flex-col bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-2xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline px-4 pt-2 pb-5"
+        >
+            <div class="jawas-drag-handle"></div>
+
+            <div class="flex items-center justify-between gap-2 pb-3 border-b border-light-outline-variant dark:border-dark-outline shrink-0">
+                <div>
+                    <h3 class="text-base font-extrabold text-light-on-surface dark:text-dark-on-surface">اختر فاتورة لتسجيل المرتجع</h3>
+                    <p class="text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant mt-0.5">يشمل فواتير الدورة الحالية والدورات السابقة المتاحة للإرجاع</p>
+                </div>
+                <button
+                    type="button"
+                    @click="returnableInvoicesOpen = false"
+                    class="w-8 h-8 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center"
+                    aria-label="إغلاق"
+                >
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto py-3 space-y-2">
+                <div x-show="loadingReturnableInvoices && returnableInvoices.length === 0" class="py-8 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    جاري جلب الفواتير المتاحة للإرجاع...
+                </div>
+
+                <div x-show="!loadingReturnableInvoices && returnableInvoices.length === 0" class="py-8 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    لا توجد فواتير مبيعات متاحة للإرجاع لهذه البقالة.
+                </div>
+
+                <template x-for="inv in returnableInvoices" :key="'retinv-' + inv.id">
+                    <button
+                        type="button"
+                        @click="!$store.ui.isInvoiceFullyReturned(inv) && selectReturnableInvoiceForReturn(inv)"
+                        :disabled="$store.ui.isInvoiceFullyReturned(inv)"
+                        class="jawas-tap w-full text-right rounded-xl border border-light-outline-variant dark:border-dark-outline bg-light-surface dark:bg-dark-surface p-3.5 flex items-center justify-between gap-2.5 transition disabled:opacity-55"
+                    >
+                        <div class="min-w-0 space-y-0.5">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span dir="ltr" class="text-xs font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface" x-text="inv.invoice_number"></span>
+                                <span
+                                    x-show="$store.ui.isInvoiceFullyReturned(inv)"
+                                    class="px-1.5 py-0.5 rounded bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text text-[10px] font-extrabold"
+                                >مُرتجع بالكامل</span>
+                            </div>
+                            <div class="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant" x-text="formatDateLabel(inv.device_created_at || inv.created_at)"></div>
+                        </div>
+
+                        <div class="text-left shrink-0 tabular-nums space-y-0.5">
+                            <div class="text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface">
+                                <span x-text="formatMoney(inv.grand_total_original != null ? inv.grand_total_original : (inv.grand_total_base || 0))"></span>
+                                <span x-text="$store.ui.currencySymbol(inv.account_currency_code || inv.currency_code || currentAccountCurrencyCode)"></span>
+                            </div>
+                            <div x-show="!$store.ui.isInvoiceFullyReturned(inv)" class="text-[10px] font-extrabold text-light-warning-text dark:text-dark-warning-text">اختيار للإرجاع ←</div>
+                        </div>
+                    </button>
+                </template>
+            </div>
+        </div>
+    </div>
 
     {{-- Edit Customer Profile Bottom-Sheet Modal --}}
     <div

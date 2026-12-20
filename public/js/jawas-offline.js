@@ -11,7 +11,8 @@
         custody: 3,
         invoice: 4,
         payment: 5,
-        print: 6
+        return: 6,
+        print: 7
     };
 
     var dbPromise = null;
@@ -188,7 +189,7 @@
     }
 
     function enqueue(entityType, clientUuid, payload, meta) {
-        if (entityType === 'custody' || entityType === 'invoice' || entityType === 'payment') {
+        if (entityType === 'custody' || entityType === 'invoice' || entityType === 'payment' || entityType === 'return') {
             if (!hasOpenSettlementCycle()) {
                 var cycleErr = new Error('لا توجد دورة تصفية مفتوحة للموزع حالياً.');
                 cycleErr.code = 'NO_OPEN_SETTLEMENT_CYCLE';
@@ -501,6 +502,7 @@
                 custodies: [],
                 invoices: [],
                 payments: [],
+                returns: [],
                 prints: []
             };
 
@@ -510,6 +512,7 @@
                 custody: 'custodies',
                 invoice: 'invoices',
                 payment: 'payments',
+                return: 'returns',
                 print: 'prints'
             };
 
@@ -532,6 +535,7 @@
                 custodies: groups.custodies.map(function (r) { return r.payload; }),
                 invoices: groups.invoices.map(function (r) { return r.payload; }),
                 payments: groups.payments.map(function (r) { return r.payload; }),
+                returns: groups.returns.map(function (r) { return r.payload; }),
                 prints: groups.prints.map(function (r) { return r.payload; })
             };
 
@@ -553,7 +557,7 @@
                 var duplicateCount = 0;
                 var failedCount = 0;
 
-                ['customers', 'customer_updates', 'custodies', 'invoices', 'payments', 'prints'].forEach(function (groupName) {
+                ['customers', 'customer_updates', 'custodies', 'invoices', 'payments', 'returns', 'prints'].forEach(function (groupName) {
                     var sentGroup = groups[groupName];
                     var resGroup = Array.isArray(results[groupName]) ? results[groupName] : [];
 
@@ -712,7 +716,7 @@
         return getAll().then(function (items) {
             var entries = [];
             (items || []).forEach(function (item) {
-                if (item.entity_type !== 'invoice' && item.entity_type !== 'payment') {
+                if (item.entity_type !== 'invoice' && item.entity_type !== 'payment' && item.entity_type !== 'return') {
                     return;
                 }
                 var p = item.payload || {};
@@ -883,6 +887,56 @@
                         has_receipt: true,
                         payment: payReceipt,
                         offline_receipt: payReceipt
+                    });
+                } else if (item.entity_type === 'return') {
+                    var retCurr = String(meta.currency_code || 'SAR').toUpperCase();
+                    var retAccId = meta.customer_account_id || null;
+                    if (!matchesAccountFilter(retAccId, retCurr)) {
+                        return;
+                    }
+                    var retTotal = Number(meta.total_amount || 0) || 0;
+                    var retType = String(p.settlement_type || meta.settlement_type || 'credit').toLowerCase();
+                    var retObj = meta.return_record ? Object.assign({}, meta.return_record) : {
+                        id: 'offline_' + item.client_uuid,
+                        client_uuid: item.client_uuid,
+                        return_number: buildShortOfflineRef('OFF-RET', item.client_uuid),
+                        invoice_id: p.invoice_id || meta.invoice_id || null,
+                        invoice_number: meta.invoice_number || null,
+                        customer_id: meta.customer_id || null,
+                        customer_name: meta.customer_name || '',
+                        settlement_type: retType,
+                        currency_code: retCurr,
+                        total_amount: retTotal.toFixed(2),
+                        notes: p.notes || meta.notes || null,
+                        returned_at: p.device_created_at || meta.device_created_at || item.created_at,
+                        items: Array.isArray(meta.display_items) ? meta.display_items : []
+                    };
+                    entries.push({
+                        id: 'offline-' + item.client_uuid,
+                        client_uuid: item.client_uuid,
+                        customer_account_id: retAccId,
+                        account_currency_code: retCurr,
+                        entry_type: 'return',
+                        type_label: 'مرتجع مبيعات (محلي)',
+                        reference_id: null,
+                        reference_number: retObj.return_number || buildShortOfflineRef('OFF-RET', item.client_uuid),
+                        currency_code: retCurr,
+                        amount_original: retTotal.toFixed(2),
+                        debit: 0,
+                        credit: retType === 'credit' ? retTotal : 0,
+                        running_balance: null,
+                        is_pending_sync: true,
+                        pending_sync: item.status === 'pending',
+                        sync_failed: item.status === 'failed',
+                        sync_error: item.error_message || null,
+                        note: (retType === 'cash' ? 'رد نقدي (كاش)' : 'خصم من المديونية')
+                            + (retObj.invoice_number ? (' — فاتورة ' + retObj.invoice_number) : '')
+                            + (retObj.notes ? (' • ' + retObj.notes) : ''),
+                        device_created_at: p.device_created_at || meta.device_created_at || item.created_at,
+                        created_at: p.device_created_at || meta.device_created_at || item.created_at,
+                        is_printable: false,
+                        has_receipt: false,
+                        sales_return: retObj
                     });
                 }
             });

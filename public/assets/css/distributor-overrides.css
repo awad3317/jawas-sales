@@ -691,6 +691,12 @@ html.dark .jawas-ledger-opening,
     border-right-color: #64748b !important;
 }
 
+.jawas-ledger-return,
+html.dark .jawas-ledger-return,
+.dark .jawas-ledger-return {
+    border-right-color: #f59e0b !important;
+}
+
 /* --------------------------------------------------------------------------
  * Part 10: High-Density Custody Entry UX (Sticky Search + RTL Active Rows)
  * -------------------------------------------------------------------------- */

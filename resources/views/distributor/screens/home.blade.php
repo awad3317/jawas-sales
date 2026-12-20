@@ -167,15 +167,28 @@
         {{-- Live Exchange Rates Strip + Open Cycle Cash Boxes --}}
         <div
             x-cloak
-            x-show="$store.ui.cycleCashBoxes.length > 0"
+            x-show="$store.ui.cycleCashBoxes.length > 0 || $store.ui.cycleReturnsCount > 0"
             class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"
         >
             <template x-for="box in $store.ui.cycleCashBoxes" :key="'hbox-' + box.currency_code">
-                <div class="px-2.5 py-1 rounded-lg bg-light-success-bg/70 dark:bg-dark-success-bg/70 border border-success/40 text-[11px] font-extrabold text-light-success-text dark:text-dark-success-text whitespace-nowrap shrink-0 tabular-nums">
+                <div
+                    class="px-2.5 py-1 rounded-lg border text-[11px] font-extrabold whitespace-nowrap shrink-0 tabular-nums"
+                    :class="Number(box.expected_amount) < 0
+                        ? 'bg-light-danger-bg dark:bg-dark-danger-bg border-danger/60 text-light-danger-text dark:text-dark-danger-text'
+                        : 'bg-light-success-bg/70 dark:bg-dark-success-bg/70 border-success/40 text-light-success-text dark:text-dark-success-text'"
+                >
                     <span>صندوق:</span>
-                    <span x-text="$store.ui.formatMoney(box.expected_amount) + ' ' + $store.ui.currencySymbol(box.currency_code)"></span>
+                    <span x-text="(Number(box.expected_amount) < 0 ? '-' : '') + $store.ui.formatMoney(Math.abs(Number(box.expected_amount) || 0)) + ' ' + $store.ui.currencySymbol(box.currency_code)"></span>
                 </div>
             </template>
+
+            <a
+                x-show="$store.ui.cycleReturnsCount > 0"
+                href="{{ route('distributor.inventory', ['tab' => 'returns']) }}"
+                class="px-2.5 py-1 rounded-lg bg-light-warning-bg dark:bg-dark-warning-bg border border-warning/60 text-[11px] font-extrabold text-light-warning-text dark:text-dark-warning-text whitespace-nowrap shrink-0 tabular-nums"
+            >
+                مرتجعات: <span x-text="$store.ui.cycleReturnsCount">0</span>
+            </a>
         </div>
 
         <div
@@ -453,8 +466,11 @@
                 >
                     <template x-for="entry in $store.ui.expectedCashEntries" :key="'exp-' + entry.currency_code">
                         <div
-                            class="font-extrabold text-dark-success-text leading-tight whitespace-nowrap"
-                            :class="$store.ui.expectedCashEntries.length > 1 ? 'text-xs' : 'text-sm'"
+                            class="font-extrabold leading-tight whitespace-nowrap"
+                            :class="[
+                                $store.ui.expectedCashEntries.length > 1 ? 'text-xs' : 'text-sm',
+                                Number(entry.amount) < 0 ? 'text-rose-300' : 'text-dark-success-text'
+                            ]"
                             x-text="entry.formatted + ' ' + entry.symbol"
                         ></div>
                     </template>

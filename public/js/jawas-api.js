@@ -1020,6 +1020,24 @@
         });
     }
 
+    function getCustomerReturnableInvoices(customerId) {
+        return request('/customers/' + encodeURIComponent(String(customerId)) + '/returnable-invoices', {
+            method: 'GET'
+        });
+    }
+
+    function getReturns(filters) {
+        var qs = buildQueryString(filters, ['customer_id', 'invoice_id', 'cycle_id', 'settlement_cycle_id', 'settlement_type', 'current_cycle_only']);
+        return request('/returns' + qs, { method: 'GET' });
+    }
+
+    function createReturn(returnPayload) {
+        return request('/returns', {
+            method: 'POST',
+            body: returnPayload
+        });
+    }
+
     function syncBatch(batchPayload) {
         return request('/sync', {
             method: 'POST',
@@ -1076,6 +1094,9 @@
         getPayments: getPayments,
         createPayment: createPayment,
         recordPaymentPrint: recordPaymentPrint,
+        getCustomerReturnableInvoices: getCustomerReturnableInvoices,
+        getReturns: getReturns,
+        createReturn: createReturn,
         syncBatch: syncBatch
     };
 })(window);

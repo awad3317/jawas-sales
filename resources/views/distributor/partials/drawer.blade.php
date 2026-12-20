@@ -104,9 +104,12 @@
                     class="flex flex-wrap gap-1 pt-1 border-t border-white/15"
                 >
                     <template x-for="box in $store.ui.cycleCashBoxes" :key="'dbox-' + box.currency_code">
-                        <span class="px-2 py-0.5 rounded-md bg-white/15 text-[10px] font-extrabold text-white tabular-nums">
+                        <span
+                            class="px-2 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums"
+                            :class="Number(box.expected_amount) < 0 ? 'bg-danger/80 text-white' : 'bg-white/15 text-white'"
+                        >
                             <span>صندوق:</span>
-                            <span x-text="$store.ui.formatMoney(box.expected_amount) + ' ' + $store.ui.currencySymbol(box.currency_code)"></span>
+                            <span x-text="(Number(box.expected_amount) < 0 ? '-' : '') + $store.ui.formatMoney(Math.abs(Number(box.expected_amount) || 0)) + ' ' + $store.ui.currencySymbol(box.currency_code)"></span>
                         </span>
                     </template>
                 </div>
@@ -184,6 +187,25 @@
                             </svg>
                         </span>
                         <span class="flex-1">فواتير المبيعات (الدورة الحالية)</span>
+                    </a>
+
+                    {{-- مرتجعات المبيعات --}}
+                    <a
+                        href="{{ route('distributor.inventory', ['tab' => 'returns']) }}"
+                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition"
+                    >
+                        <span class="w-9 h-9 rounded-lg bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text flex items-center justify-center shrink-0">
+                            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />
+                            </svg>
+                        </span>
+                        <span class="flex-1">مرتجعات المبيعات</span>
+                        <span
+                            x-cloak
+                            x-show="$store.ui.cycleReturnsCount > 0"
+                            class="px-2 py-0.5 rounded-full bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text text-[11px] font-extrabold tabular-nums"
+                            x-text="$store.ui.cycleReturnsCount"
+                        ></span>
                     </a>
 
                     {{-- 4. تحديث البيانات الآن --}}

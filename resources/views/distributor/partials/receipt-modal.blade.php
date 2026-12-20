@@ -323,8 +323,31 @@
             </template>
         </div>
 
-        {{-- Bottom Print, WhatsApp Share & Close Buttons (Hidden during @media print) --}}
-        <div class="no-print flex items-center gap-2 p-3.5 border-t border-light-outline-variant dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container shrink-0">
+        {{-- Bottom Print, WhatsApp Share, Return & Close Buttons (Hidden during @media print) --}}
+        <div class="no-print border-t border-light-outline-variant dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container shrink-0">
+            <div
+                x-cloak
+                x-show="$store.ui.activeReceipt && $store.ui.activeReceipt.type === 'invoice' && ($store.ui.canReturnActiveReceipt || $store.ui.isActiveReceiptFullyReturned)"
+                class="px-3.5 pt-2.5 flex items-center justify-between gap-2"
+            >
+                <span
+                    x-show="$store.ui.isActiveReceiptFullyReturned"
+                    class="w-full py-1.5 rounded-xl bg-light-warning-bg dark:bg-dark-warning-bg border border-warning/50 text-light-warning-text dark:text-dark-warning-text text-xs font-extrabold text-center"
+                >مُرتجع بالكامل</span>
+                <button
+                    type="button"
+                    x-show="$store.ui.canReturnActiveReceipt"
+                    @click="var rawInv = $store.ui.activeReceipt.raw_invoice || $store.ui.activeReceipt; $store.ui.closeReceiptModal(); $store.ui.openSalesReturnModal(rawInv);"
+                    class="jawas-tap w-full h-9 rounded-xl bg-light-warning-bg dark:bg-dark-warning-bg border border-warning/60 text-light-warning-text dark:text-dark-warning-text text-xs font-extrabold flex items-center justify-center gap-1.5 hover:opacity-95 transition"
+                >
+                    <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />
+                    </svg>
+                    <span>تسجيل مرتجع من هذه الفاتورة</span>
+                </button>
+            </div>
+
+            <div class="flex items-center gap-2 p-3.5">
             <button
                 type="button"
                 @click="$store.ui.printActiveReceipt()"
@@ -352,6 +375,7 @@
             >
                 إغلاق
             </button>
+            </div>
         </div>
     </div>
 </div>

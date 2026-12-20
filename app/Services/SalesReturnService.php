@@ -705,7 +705,8 @@ class SalesReturnService
                         'last_transaction_at' => $now,
                     ]);
                 } else {
-                    // settlement_type === 'cash': refund cash reduces expected_cash & physical CycleCashBox per currency; customer debt untouched
+                    // settlement_type === 'cash': refund cash ONLY when the current open cycle has sufficient cash for that exact currency
+                    $lockedBoxes = [];
                     foreach ($totalsByCurrency as $currCode => $currTotal) {
                         if ($currTotal <= 0.0) {
                             continue;
@@ -718,33 +719,40 @@ class SalesReturnService
                             ->lockForUpdate()
                             ->first();
 
-                        if ($box === null) {
-                            CycleCashBox::query()->create([
-                                'settlement_cycle_id' => $activeCycle->id,
-                                'currency_code' => $currCode,
-                                'expected_amount' => number_format(-$currTotal, 2, '.', ''),
-                                'delivered_amount' => '0.00',
-                            ]);
-                        } else {
-                            $box->update([
-                                'expected_amount' => number_format(
-                                    round((float) $box->expected_amount - $currTotal, 2),
-                                    2,
-                                    '.',
-                                    ''
-                                ),
-                            ]);
+                        $availableCash = $box !== null ? round((float) $box->expected_amount, 2) : 0.0;
+                        $availableCents = (int) round($availableCash * 100);
+                        $returnCents = (int) round($currTotal * 100);
+
+                        if ($availableCents < $returnCents) {
+                            $currencySym = $this->exchangeService->currencySymbol($currCode);
+                            $formattedAvailable = number_format(max(0.0, $availableCash), 2)." {$currencySym}";
+
+                            throw DomainValidationException::withMessage(
+                                'settlement_type',
+                                "لا يوجد رصيد نقدي كافٍ في صندوقك لهذه العملة (المتاح: {$formattedAvailable}). يرجى اختيار تسجيل المرتجع في حساب البقالة."
+                            );
                         }
+
+                        $lockedBoxes[$currCode] = $box;
+                    }
+
+                    foreach ($totalsByCurrency as $currCode => $currTotal) {
+                        if ($currTotal <= 0.0 || ! isset($lockedBoxes[$currCode])) {
+                            continue;
+                        }
+
+                        /** @var CycleCashBox $box */
+                        $box = $lockedBoxes[$currCode];
+                        $nextBoxAmount = round((float) $box->expected_amount - $currTotal, 2);
+                        $box->update([
+                            'expected_amount' => number_format($nextBoxAmount, 2, '.', ''),
+                        ]);
                     }
 
                     if ($totalAmountBaseYer > 0.0) {
+                        $nextCycleExpected = round((float) $activeCycle->expected_cash - $totalAmountBaseYer, 2);
                         $activeCycle->update([
-                            'expected_cash' => number_format(
-                                round((float) $activeCycle->expected_cash - $totalAmountBaseYer, 2),
-                                2,
-                                '.',
-                                ''
-                            ),
+                            'expected_cash' => number_format($nextCycleExpected, 2, '.', ''),
                         ]);
                     }
                 }

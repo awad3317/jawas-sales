@@ -41,11 +41,11 @@
         $adminOfflineVersion = is_file($adminOfflineJsPath) ? filemtime($adminOfflineJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/admin.css') }}?v={{ $adminCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=26">
+    <link rel="stylesheet" href="{{ asset('assets/css/admin-overrides.css') }}?v=27">
     <script src="{{ asset('js/jawas-image.js') }}?v={{ $jawasImageVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-api.js') }}?v={{ $adminApiVersion }}"></script>
     <script src="{{ asset('js/jawas-admin-offline.js') }}?v={{ $adminOfflineVersion }}"></script>
-    <script defer src="{{ asset('js/jawas-admin-app.js') }}?v=26"></script>
+    <script defer src="{{ asset('js/jawas-admin-app.js') }}?v=27"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
 </head>
 <body class="bg-[#F1F5F9] dark:bg-[#1A222C] text-[#1C2434] dark:text-[#F1F5F9] antialiased selection:bg-[#059669] selection:text-white">

@@ -557,8 +557,8 @@ class AdminOperationalPolishV2Test extends TestCase
     public function test_two_decimal_exchange_rates_and_ui_contracts(): void
     {
         $adminHtml = (string) $this->get('/admin')->assertOk()->getContent();
-        $this->assertStringContainsString('assets/css/admin-overrides.css?v=26', $adminHtml);
-        $this->assertStringContainsString('js/jawas-admin-app.js?v=26', $adminHtml);
+        $this->assertStringContainsString('assets/css/admin-overrides.css?v=27', $adminHtml);
+        $this->assertStringContainsString('js/jawas-admin-app.js?v=27', $adminHtml);
         $adminAppJs = (string) file_get_contents(public_path('js/jawas-admin-app.js'));
         $this->assertStringContainsString('formatExchangeRate', $adminAppJs);
         $this->assertStringContainsString('sm:grid-cols-12', $adminHtml);
@@ -568,8 +568,8 @@ class AdminOperationalPolishV2Test extends TestCase
         $this->assertStringContainsString('openDistributorClearanceModal', $adminHtml);
 
         $appHtml = (string) $this->get('/app')->assertOk()->getContent();
-        $this->assertStringContainsString('assets/css/distributor-overrides.css?v=32', $appHtml);
-        $this->assertStringContainsString('js/jawas-distributor-app.js?v=32', $appHtml);
+        $this->assertStringContainsString('assets/css/distributor-overrides.css?v=33', $appHtml);
+        $this->assertStringContainsString('js/jawas-distributor-app.js?v=33', $appHtml);
         $distributorAppJs = (string) file_get_contents(public_path('js/jawas-distributor-app.js'));
         $this->assertStringContainsString('formatExchangeRate', $distributorAppJs);
 
@@ -582,7 +582,7 @@ class AdminOperationalPolishV2Test extends TestCase
         $this->assertStringContainsString('createDistributorClearance', $adminApiJs);
         $this->assertStringContainsString('deleteDistributorClearance', $adminApiJs);
 
-        $this->assertStringContainsString('jawas-admin-pwa-v26', (string) $this->get('/admin/sw.js')->assertOk()->getContent());
-        $this->assertStringContainsString('jawas-distributor-pwa-v32', (string) file_get_contents(public_path('sw.js')));
+        $this->assertStringContainsString('jawas-admin-pwa-v27', (string) $this->get('/admin/sw.js')->assertOk()->getContent());
+        $this->assertStringContainsString('jawas-distributor-pwa-v33', (string) file_get_contents(public_path('sw.js')));
     }
 }

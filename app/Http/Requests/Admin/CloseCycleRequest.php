@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Admin;
 
 use App\Classes\ApiResponseClass;
+use App\Models\CycleCashBox;
+use App\Models\SettlementCycle;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -54,14 +56,72 @@ class CloseCycleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'actual_cash_yer' => ['required_without:delivered_cash_boxes', 'nullable', 'numeric', 'min:0', 'max:99999999.99'],
+            'actual_cash_yer' => ['required_without:delivered_cash_boxes', 'nullable', 'numeric', 'min:-99999999.99', 'max:99999999.99'],
             'delivered_cash_boxes' => ['nullable', 'array'],
             'delivered_cash_boxes.*.currency_code' => ['required_with:delivered_cash_boxes', 'string', 'size:3', 'exists:currencies,code'],
-            'delivered_cash_boxes.*.delivered_amount' => ['required_with:delivered_cash_boxes', 'numeric', 'min:0', 'max:99999999.99'],
+            'delivered_cash_boxes.*.delivered_amount' => ['required_with:delivered_cash_boxes', 'numeric', 'min:-99999999.99', 'max:99999999.99'],
             'remaining_stock_action' => ['nullable', 'string', 'in:none,return_to_warehouse,carry_over'],
             'open_next_cycle_immediately' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:500'],
         ];
+    }
+
+    /**
+     * Allow negative actual/delivered cash strictly when settling a legacy open box that is already negative.
+     */
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            /** @var SettlementCycle|int|string|null $routeCycle */
+            $routeCycle = $this->route('cycle');
+            $cycle = $routeCycle instanceof SettlementCycle
+                ? $routeCycle
+                : (is_numeric($routeCycle) ? SettlementCycle::query()->find((int) $routeCycle) : null);
+
+            $deliveredBoxes = $this->input('delivered_cash_boxes');
+            if (is_array($deliveredBoxes) && $deliveredBoxes !== []) {
+                $existingBoxes = $cycle !== null
+                    ? CycleCashBox::query()
+                        ->where('settlement_cycle_id', $cycle->id)
+                        ->get()
+                        ->keyBy(static fn (CycleCashBox $box): string => strtoupper(trim((string) $box->currency_code)))
+                    : collect();
+
+                foreach ($deliveredBoxes as $index => $boxInput) {
+                    if (! is_array($boxInput) || ! is_numeric($boxInput['delivered_amount'] ?? null)) {
+                        continue;
+                    }
+                    $amount = round((float) $boxInput['delivered_amount'], 2);
+                    if ($amount >= 0.0) {
+                        continue;
+                    }
+                    $code = strtoupper(trim((string) ($boxInput['currency_code'] ?? '')));
+                    /** @var CycleCashBox|null $existingBox */
+                    $existingBox = $existingBoxes->get($code);
+                    if ($existingBox === null || (float) $existingBox->expected_amount >= 0.0) {
+                        $validator->errors()->add(
+                            "delivered_cash_boxes.{$index}.delivered_amount",
+                            'المبلغ المُسلّم لا يمكن أن يكون بالسالب.'
+                        );
+                    }
+                }
+            }
+
+            $actualRaw = $this->input('actual_cash_yer');
+            if ($actualRaw !== null && $actualRaw !== '' && is_numeric($actualRaw) && round((float) $actualRaw, 2) < 0.0) {
+                $cycleExpected = $cycle !== null ? (float) $cycle->expected_cash : 0.0;
+                $hasAnyNegativeBox = $cycle !== null && CycleCashBox::query()
+                    ->where('settlement_cycle_id', $cycle->id)
+                    ->where('expected_amount', '<', 0)
+                    ->exists();
+                if ($cycleExpected >= 0.0 && ! $hasAnyNegativeBox) {
+                    $validator->errors()->add(
+                        'actual_cash_yer',
+                        'مبلغ النقد الفعلي لا يمكن أن يكون بالسالب.'
+                    );
+                }
+            }
+        });
     }
 
     /**

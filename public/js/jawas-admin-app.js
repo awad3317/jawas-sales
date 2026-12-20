@@ -1045,7 +1045,9 @@ document.addEventListener('alpine:init', function () {
                         var rawB = boxes[i].delivered_amount;
                         if (rawB !== '' && rawB !== null && rawB !== undefined && !isNaN(Number(rawB))) {
                             hasInput = true;
-                            var diff = Number(rawB) - Number(boxes[i].expected_amount || 0);
+                            var expB = Number(boxes[i].expected_amount || 0);
+                            var effectiveDelivered = expB < -0.009 ? -Math.abs(Number(rawB)) : Number(rawB);
+                            var diff = effectiveDelivered - expB;
                             sumVar += diff * this.getBaseRate(boxes[i].currency_code || 'YER');
                         }
                     }
@@ -2391,7 +2393,8 @@ document.addEventListener('alpine:init', function () {
             fillAllCloseCycleCashBoxes: function () {
                 var boxes = (this.closeCycleForm && Array.isArray(this.closeCycleForm.cash_boxes)) ? this.closeCycleForm.cash_boxes : [];
                 boxes.forEach(function (box) {
-                    box.delivered_amount = String(Math.round((Number(box.expected_amount) || 0) * 100) / 100);
+                    var exp = Number(box.expected_amount) || 0;
+                    box.delivered_amount = String(Math.round((exp < -0.009 ? Math.abs(exp) : exp) * 100) / 100);
                 });
             },
 
@@ -2399,7 +2402,9 @@ document.addEventListener('alpine:init', function () {
                 if (!box || box.delivered_amount === '' || box.delivered_amount === null || box.delivered_amount === undefined || isNaN(Number(box.delivered_amount))) {
                     return null;
                 }
-                return Math.round((Number(box.delivered_amount) - Number(box.expected_amount || 0)) * 100) / 100;
+                var exp = Number(box.expected_amount || 0);
+                var effectiveDelivered = exp < -0.009 ? -Math.abs(Number(box.delivered_amount)) : Number(box.delivered_amount);
+                return Math.round((effectiveDelivered - exp) * 100) / 100;
             },
 
             openCycleAuditModal: function (cycle) {
@@ -2570,9 +2575,11 @@ document.addEventListener('alpine:init', function () {
                             this.closeCycleError = 'يرجى إدخال المبلغ المُسلّم لصندوق عملة ' + boxes[bi].currency_code + ' (0 أو أكثر).';
                             return;
                         }
+                        var expAmt = Number(boxes[bi].expected_amount || 0);
+                        var enteredAmt = Math.round(Number(rawDelivered) * 100) / 100;
                         deliveredCashBoxes.push({
                             currency_code: boxes[bi].currency_code,
-                            delivered_amount: Math.round(Number(rawDelivered) * 100) / 100
+                            delivered_amount: expAmt < -0.009 ? -Math.abs(enteredAmt) : enteredAmt
                         });
                     }
                 } else if (actualRaw === '' || isNaN(Number(actualRaw)) || Number(actualRaw) < 0) {

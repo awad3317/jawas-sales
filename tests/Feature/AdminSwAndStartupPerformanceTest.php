@@ -31,7 +31,7 @@ class AdminSwAndStartupPerformanceTest extends TestCase
         $this->assertSame('/admin/', $swRes->headers->get('Service-Worker-Allowed'));
 
         $adminSwBody = (string) $swRes->getContent();
-        $this->assertStringContainsString('jawas-admin-pwa-v26', $adminSwBody);
+        $this->assertStringContainsString('jawas-admin-pwa-v27', $adminSwBody);
         $this->assertStringContainsString('/js/jawas-admin-app.js', $adminSwBody);
         $this->assertStringContainsString('handleStaleWhileRevalidate', $adminSwBody);
         $this->assertStringContainsString("url.pathname.startsWith('/api/')", $adminSwBody);
@@ -56,8 +56,8 @@ class AdminSwAndStartupPerformanceTest extends TestCase
         $this->assertStringContainsString('getSnapshot()', $adminAppJs);
 
         $html = (string) $this->get('/admin')->assertOk()->getContent();
-        $this->assertStringContainsString('js/jawas-admin-app.js?v=26', $html);
-        $this->assertStringContainsString('assets/css/admin-overrides.css?v=26', $html);
+        $this->assertStringContainsString('js/jawas-admin-app.js?v=27', $html);
+        $this->assertStringContainsString('assets/css/admin-overrides.css?v=27', $html);
         $this->assertStringNotContainsString("document.addEventListener('alpine:init'", $html);
 
         // Inactive heavy tabs are wrapped in <template x-if="...">
@@ -82,14 +82,14 @@ class AdminSwAndStartupPerformanceTest extends TestCase
         $this->assertStringContainsString('outboxReady', $appJs);
 
         $html = (string) $this->get('/app')->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/<script\s+defer\s+src="[^"]*js\/jawas-distributor-app\.js\?v=32"><\/script>/', $html);
-        $this->assertStringContainsString('assets/css/distributor-overrides.css?v=32', $html);
+        $this->assertMatchesRegularExpression('/<script\s+defer\s+src="[^"]*js\/jawas-distributor-app\.js\?v=33"><\/script>/', $html);
+        $this->assertStringContainsString('assets/css/distributor-overrides.css?v=33', $html);
         $this->assertStringNotContainsString("document.addEventListener('alpine:init'", $html);
         $this->assertLessThan(30 * 1024, filesize(resource_path('views/distributor/layouts/app.blade.php')), 'Externalized distributor layout must stay lean (<30 KB).');
         $this->assertLessThan(200 * 1024, strlen($html), 'Externalized /app HTML response must drop dramatically from ~600 KB.');
 
         $swBody = (string) File::get(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v32', $swBody);
+        $this->assertStringContainsString('jawas-distributor-pwa-v33', $swBody);
         $this->assertStringContainsString("'/js/jawas-distributor-app.js'", $swBody);
         $this->assertStringContainsString('handleStaleWhileRevalidate', $swBody);
         $this->assertStringContainsString('cacheFirst', $swBody);
@@ -144,5 +144,6 @@ class AdminSwAndStartupPerformanceTest extends TestCase
         $this->assertStringContainsString('printDocument.data.sales_returns', $adminHtml);
         $this->assertStringContainsString('formatReturnSettlementLabel(pr.settlement_type)', $adminHtml);
         $this->assertStringContainsString('formatReturnItemsSummary(pr)', $adminHtml);
+        $this->assertStringContainsString('المصروف للموزع (تسوية رصيد سالب سابق)', $adminHtml);
     }
 }

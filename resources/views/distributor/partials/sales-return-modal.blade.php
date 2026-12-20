@@ -268,27 +268,36 @@
                         <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                         </svg>
-                        <div class="text-xs font-extrabold leading-snug">خصم من المديونية</div>
-                        <div class="text-[10px] font-semibold opacity-80">يُخصم من رصيد العميل</div>
+                        <div class="text-xs font-extrabold leading-snug">قيد في حساب البقالة</div>
+                        <div class="text-[10px] font-semibold opacity-80">يُخصم من الدين أو يُسجَّل رصيداً له</div>
                     </button>
 
                     <button
                         type="button"
-                        @click="$store.ui.returnModal.settlement_type = 'cash'"
-                        :disabled="$store.ui.returnModal.submitting"
-                        class="jawas-tap rounded-2xl border-2 p-3.5 text-center transition flex flex-col items-center gap-1.5"
-                        :class="$store.ui.returnModal.settlement_type === 'cash'
-                            ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 shadow-2xs'
-                            : 'border-light-outline-variant dark:border-dark-outline bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface'"
+                        @click="if ($store.ui.canRefundReturnAsCash) { $store.ui.returnModal.settlement_type = 'cash'; }"
+                        :disabled="$store.ui.returnModal.submitting || !$store.ui.canRefundReturnAsCash"
+                        class="rounded-2xl border-2 p-3.5 text-center transition flex flex-col items-center gap-1.5"
+                        :class="!$store.ui.canRefundReturnAsCash
+                            ? 'border-light-outline-variant dark:border-dark-outline bg-light-surface-container-high/70 dark:bg-dark-surface-container-high/60 text-light-on-surface-variant dark:text-dark-on-surface-variant opacity-55 cursor-not-allowed'
+                            : ($store.ui.returnModal.settlement_type === 'cash'
+                                ? 'jawas-tap border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 shadow-2xs'
+                                : 'jawas-tap border-light-outline-variant dark:border-dark-outline bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface')"
                     >
                         <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <rect x="2" y="6" width="20" height="12" rx="2" />
                             <circle cx="12" cy="12" r="2.5" />
                         </svg>
                         <div class="text-xs font-extrabold leading-snug">رد نقدي (كاش)</div>
-                        <div class="text-[10px] font-semibold opacity-80">يُدفع من صندوق الكاش</div>
+                        <div class="text-[10px] font-semibold opacity-85 tabular-nums" x-text="'المتاح بصندوقك: ' + $store.ui.formatMoney($store.ui.activeReturnAvailableCash) + ' ' + $store.ui.currencySymbol($store.ui.activeReturnCashCurrencyCode)"></div>
                     </button>
                 </div>
+
+                <div
+                    x-cloak
+                    x-show="!$store.ui.canRefundReturnAsCash"
+                    class="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/70 px-3 py-2 text-[11px] font-bold text-amber-900 dark:text-amber-200 leading-relaxed tabular-nums"
+                    x-text="'الرصيد النقدي المتاح في صندوقك (' + $store.ui.formatMoney($store.ui.activeReturnAvailableCash) + ' ' + $store.ui.currencySymbol($store.ui.activeReturnCashCurrencyCode) + ') أقل من قيمة المرتجع — سيتم تسجيله تلقائياً كرصيد في حساب البقالة.'"
+                ></div>
             </div>
 
             {{-- Collapsible Optional Notes --}}
@@ -337,7 +346,7 @@
                         x-cloak
                         x-show="$store.ui.returnSelectedBaseUnitsTotal > 0"
                         class="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 mt-0.5"
-                        x-text="'يعود للمخزون • ' + ($store.ui.returnModal.settlement_type === 'cash' ? 'رد نقدي (كاش)' : 'خصم من المديونية')"
+                        x-text="'يعود للمخزون • ' + ($store.ui.returnModal.settlement_type === 'cash' ? 'رد نقدي (كاش)' : 'قيد في حساب البقالة')"
                     ></div>
                 </div>
 

@@ -184,7 +184,7 @@ class AdminUxPolishV3Test extends TestCase
         $this->assertStringNotContainsString('resetDeviceModalOpen', $adminHtml);
 
         $appHtml = (string) $this->get('/app')->assertOk()->getContent();
-        $this->assertStringContainsString('js/jawas-distributor-app.js?v=32', $appHtml);
+        $this->assertStringContainsString('js/jawas-distributor-app.js?v=33', $appHtml);
         $distributorAppJs = (string) file_get_contents(public_path('js/jawas-distributor-app.js'));
         $this->assertStringContainsString('$store.ui.confirmModal.open', $appHtml);
         $this->assertStringContainsString('openConfirm:', $distributorAppJs);
@@ -223,18 +223,18 @@ class AdminUxPolishV3Test extends TestCase
 
         $this->get('/admin')
             ->assertOk()
-            ->assertSee('assets/css/admin-overrides.css?v=26', false)
-            ->assertSee('js/jawas-admin-app.js?v=26', false);
+            ->assertSee('assets/css/admin-overrides.css?v=27', false)
+            ->assertSee('js/jawas-admin-app.js?v=27', false);
         $this->assertStringContainsString(
-            'jawas-admin-pwa-v26',
+            'jawas-admin-pwa-v27',
             (string) $this->get('/admin/sw.js')->assertOk()->getContent()
         );
 
         $this->get('/app')
             ->assertOk()
-            ->assertSee('assets/css/distributor-overrides.css?v=32', false);
+            ->assertSee('assets/css/distributor-overrides.css?v=33', false);
         $this->assertStringContainsString(
-            'jawas-distributor-pwa-v32',
+            'jawas-distributor-pwa-v33',
             (string) File::get(public_path('sw.js'))
         );
 

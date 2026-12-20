@@ -2664,6 +2664,7 @@
                     if (rows.length === 0 && !preserveErrorMessage) {
                         self.returnModal.errorMessage = 'تم إرجاع كامل كميات هذه الفاتورة مسبقاً — لا توجد أصناف متاحة للإرجاع.';
                     }
+                    self.syncReturnSettlementWithCashAvailability();
                 };
 
                 var fetchViaInvoiceEndpoint = function () {
@@ -2716,6 +2717,7 @@
                 var rem = Math.max(0, Number(item.remaining_returnable_base_units) || 0);
                 item.cartons_qty = Math.floor(rem / upc);
                 item.small_units_qty = item.is_carton_only ? 0 : (rem % upc);
+                this.syncReturnSettlementWithCashAvailability();
             },
 
             fillAllReturnItems: function () {
@@ -2727,6 +2729,7 @@
                         small_units_qty: item.is_carton_only ? 0 : (rem % upc)
                     });
                 });
+                this.syncReturnSettlementWithCashAvailability();
             },
 
             clearAllReturnItems: function () {
@@ -2736,6 +2739,7 @@
                         small_units_qty: 0
                     });
                 });
+                this.syncReturnSettlementWithCashAvailability();
             },
 
             adjustReturnQty: function (item, field, delta) {
@@ -2751,6 +2755,7 @@
                     var maxSmalls = Math.max(0, rem - (cartons * upc));
                     item.small_units_qty = Math.max(0, Math.min(maxSmalls, smalls + delta));
                 }
+                this.syncReturnSettlementWithCashAvailability();
             },
 
             onReturnQtyInput: function (item, field, rawVal, inputEl) {
@@ -2770,6 +2775,64 @@
                     var clampedS = Math.min(maxSmalls, parsed);
                     item.small_units_qty = clampedS;
                     if (inputEl) { inputEl.value = String(clampedS); }
+                }
+                this.syncReturnSettlementWithCashAvailability();
+            },
+
+            availableReturnCashForCurrency: function (currency) {
+                var code = String(currency || (this.returnModal && this.returnModal.currency_code) || 'SAR').trim().toUpperCase();
+                var cycle = this.settlementCycle;
+                if (!cycle) {
+                    return 0;
+                }
+                if (Array.isArray(cycle.cash_boxes)) {
+                    var box = cycle.cash_boxes.find(function (b) {
+                        return b && String(b.currency_code || '').trim().toUpperCase() === code;
+                    });
+                    if (box) {
+                        return Math.max(0, Math.round((Number(box.expected_amount) || 0) * 100) / 100);
+                    }
+                }
+                if (cycle.expected_cash_by_currency && !Array.isArray(cycle.expected_cash_by_currency)) {
+                    var mappedVal = cycle.expected_cash_by_currency[code];
+                    if (mappedVal !== undefined && mappedVal !== null) {
+                        return Math.max(0, Math.round((Number(mappedVal) || 0) * 100) / 100);
+                    }
+                }
+                return 0;
+            },
+
+            get activeReturnCashCurrencyCode() {
+                var totals = this.returnTotalsByCurrency;
+                if (totals.length === 1) {
+                    return totals[0].currency_code;
+                }
+                return String((this.returnModal && this.returnModal.currency_code) || 'SAR').trim().toUpperCase();
+            },
+
+            get activeReturnAvailableCash() {
+                return this.availableReturnCashForCurrency(this.activeReturnCashCurrencyCode);
+            },
+
+            get canRefundReturnAsCash() {
+                var totals = this.returnTotalsByCurrency;
+                if (totals.length === 0) {
+                    return this.availableReturnCashForCurrency(this.activeReturnCashCurrencyCode) > 0;
+                }
+                for (var i = 0; i < totals.length; i++) {
+                    var entry = totals[i];
+                    var availCents = Math.round(this.availableReturnCashForCurrency(entry.currency_code) * 100);
+                    var neededCents = Math.round((Number(entry.amount) || 0) * 100);
+                    if (availCents <= 0 || availCents < neededCents) {
+                        return false;
+                    }
+                }
+                return true;
+            },
+
+            syncReturnSettlementWithCashAvailability: function () {
+                if (this.returnModal && this.returnModal.settlement_type === 'cash' && !this.canRefundReturnAsCash) {
+                    this.returnModal.settlement_type = 'credit';
                 }
             },
 
@@ -3035,6 +3098,12 @@
                 var clientUuid = window.JawasApi ? window.JawasApi.generateUuid() : ('ret-' + Date.now());
                 var deviceCreatedAt = window.JawasApi ? window.JawasApi.nowTimestamp() : new Date().toISOString();
                 var settlementType = m.settlement_type === 'cash' ? 'cash' : 'credit';
+                if (settlementType === 'cash' && !this.canRefundReturnAsCash) {
+                    var availDisp = formatMoney(this.activeReturnAvailableCash) + ' ' + this.currencySymbol(this.activeReturnCashCurrencyCode);
+                    m.settlement_type = 'credit';
+                    m.errorMessage = 'لا يوجد رصيد نقدي كافٍ في صندوقك لهذه العملة (المتاح: ' + availDisp + '). يرجى اختيار تسجيل المرتجع في حساب البقالة.';
+                    return;
+                }
                 var currCode = String(m.currency_code || 'SAR').toUpperCase();
                 var notesClean = String(m.notes || '').trim();
                 var rateToYer = this.rateForCurrency(currCode);

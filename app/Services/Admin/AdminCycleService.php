@@ -681,9 +681,27 @@ class AdminCycleService
 
                 if ($hasDeliveredBoxes) {
                     $boxDelivered = round((float) ($deliveredMap[$boxCurr] ?? 0.0), 2);
+                    if ($boxDelivered < 0.0 && $boxExpected >= 0.0) {
+                        throw DomainValidationException::withMessage(
+                            'delivered_cash_boxes',
+                            "المبلغ المُسلّم لصندوق عملة {$boxCurr} لا يمكن أن يكون بالسالب."
+                        );
+                    }
+                    if ($boxDelivered > 0.0 && $boxExpected < 0.0) {
+                        throw DomainValidationException::withMessage(
+                            'delivered_cash_boxes',
+                            "صندوق عملة {$boxCurr} يحمل رصيداً سالباً سابقاً؛ أدخل قيمة التسوية المصروفة بالسالب أو صفراً."
+                        );
+                    }
                     $computedDeliveredYer = round($computedDeliveredYer + ($boxDelivered * $exchangeService->getBaseRate($boxCurr)), 2);
                 } elseif (count($allBoxCurrencies) === 1 && $boxCurr === 'YER' && isset($data['actual_cash_yer'])) {
                     $boxDelivered = round((float) $data['actual_cash_yer'], 2);
+                    if ($boxDelivered < 0.0 && $boxExpected >= 0.0) {
+                        throw DomainValidationException::withMessage(
+                            'actual_cash_yer',
+                            'مبلغ النقد الفعلي لا يمكن أن يكون بالسالب.'
+                        );
+                    }
                 } else {
                     $boxDelivered = round((float) ($existingBoxes->get($boxCurr)?->delivered_amount ?? 0.0), 2);
                 }
@@ -718,6 +736,12 @@ class AdminCycleService
             $actualCashYer = ($hasDeliveredBoxes && ! isset($data['actual_cash_yer']))
                 ? $computedDeliveredYer
                 : round((float) ($data['actual_cash_yer'] ?? $computedDeliveredYer), 2);
+            if ($actualCashYer < 0.0 && $expectedCashYer >= 0.0 && ! collect($boxesAuditSummary)->contains(static fn (array $b): bool => (float) $b['expected_amount'] < 0.0)) {
+                throw DomainValidationException::withMessage(
+                    'actual_cash_yer',
+                    'مبلغ النقد الفعلي لا يمكن أن يكون بالسالب.'
+                );
+            }
             $cashVarianceYer = round($actualCashYer - $expectedCashYer, 2);
 
             // Inspect remaining van stock with explicit return_to_warehouse vs carry_over resolution

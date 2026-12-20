@@ -37,8 +37,8 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=32', false)
-            ->assertSee('js/jawas-distributor-app.js?v=32', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=33', false)
+            ->assertSee('js/jawas-distributor-app.js?v=33', false)
             ->assertSee('defer src=', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('apple-touch-icon.png', false)
@@ -195,7 +195,7 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v32', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v33', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-192.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-512.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-maskable-512.png', $swContents);
@@ -292,8 +292,8 @@ class DistributorPwaTest extends TestCase
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
-        $this->assertStringContainsString('?v=32', $layoutContents);
-        $this->assertStringContainsString("asset('js/jawas-distributor-app.js') }}?v=32", $layoutContents);
+        $this->assertStringContainsString('?v=33', $layoutContents);
+        $this->assertStringContainsString("asset('js/jawas-distributor-app.js') }}?v=33", $layoutContents);
         $this->assertStringContainsString('apple-touch-icon.png', $layoutContents);
 
         $distributorAppJs = (string) file_get_contents(public_path('js/jawas-distributor-app.js'));
@@ -467,8 +467,17 @@ class DistributorPwaTest extends TestCase
         $this->assertStringContainsString('jawas:invoice-saved', $distributorAppJs);
         $this->assertStringContainsString('tab.entries_count', $statementView);
 
-        // Fix 3: live refresh on return modal open + double-tap guard + 422 refresh
+        // Fix 3: live refresh on return modal open + double-tap guard + 422 refresh + insufficient cash UX guard
         $this->assertStringContainsString('refreshReturnModalFromServer', $distributorAppJs);
         $this->assertStringContainsString('if (m.submitting)', $distributorAppJs);
+        $this->assertStringContainsString('availableReturnCashForCurrency', $distributorAppJs);
+        $this->assertStringContainsString('canRefundReturnAsCash', $distributorAppJs);
+        $this->assertStringContainsString('syncReturnSettlementWithCashAvailability', $distributorAppJs);
+
+        $returnModalBlade = (string) file_get_contents(resource_path('views/distributor/partials/sales-return-modal.blade.php'));
+        $this->assertStringContainsString('قيد في حساب البقالة', $returnModalBlade);
+        $this->assertStringContainsString('يُخصم من الدين أو يُسجَّل رصيداً له', $returnModalBlade);
+        $this->assertStringContainsString('المتاح بصندوقك:', $returnModalBlade);
+        $this->assertStringContainsString('سيتم تسجيله تلقائياً كرصيد في حساب البقالة.', $returnModalBlade);
     }
 }

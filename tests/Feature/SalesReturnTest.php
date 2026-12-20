@@ -465,8 +465,31 @@ class SalesReturnTest extends TestCase
 
         $this->assertSame(0, (int) VanStock::query()->where('distributor_id', $distributor->id)->where('product_id', $product->id)->value('quantity_base_units'));
 
-        // Distributor returns item from closed cycle1's invoice while in open cycle2 (cash refund)
+        // Distributor attempts cash return on closed cycle1's invoice while cycle2 has 0 SAR cash -> strictly rejected (422)
         $this->actAs($distributor);
+        $this->postJson('/api/v1/distributor/returns', [
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_id' => $oldInvoiceId,
+            'settlement_type' => 'cash',
+            'items' => [
+                [
+                    'invoice_item_id' => $oldInvoiceItemId,
+                    'cartons_qty' => 1,
+                    'small_units_qty' => 0,
+                ],
+            ],
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        // Once cycle 2 collects 150.00 SAR cash, the cash refund is allowed and consumes the box cleanly to 0.00 SAR
+        $this->postJson('/api/v1/distributor/payments', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'amount' => 150.00,
+            'currency_code' => 'SAR',
+            'device_created_at' => now('Asia/Aden')->toIso8601String(),
+        ])->assertCreated();
+
         $this->postJson('/api/v1/distributor/returns', [
             'client_uuid' => (string) Str::uuid(),
             'invoice_id' => $oldInvoiceId,
@@ -486,14 +509,14 @@ class SalesReturnTest extends TestCase
         // Current van stock restored to 10 base units
         $this->assertSame(10, (int) VanStock::query()->where('distributor_id', $distributor->id)->where('product_id', $product->id)->value('quantity_base_units'));
 
-        // Cycle 2 cash box reflects negative -150.00 SAR (cash paid out from previous cycle before new collections)
+        // Cycle 2 cash box stands at exactly 0.00 SAR (never pushed negative)
         $box = CycleCashBox::query()->where('settlement_cycle_id', $cycle2Id)->where('currency_code', 'SAR')->first();
         $this->assertNotNull($box);
-        $this->assertEqualsWithDelta(-150.0, (float) $box->expected_amount, 0.01);
+        $this->assertEqualsWithDelta(0.0, (float) $box->expected_amount, 0.01);
 
-        // Bootstrap preserves negative expected_cash_by_currency
+        // Bootstrap exposes 0.00 expected cash box cleanly
         $bootRes = $this->getJson('/api/v1/distributor/bootstrap')->assertOk();
-        $this->assertEqualsWithDelta(-150.0, (float) $bootRes->json('data.settlement_cycle.expected_cash_by_currency.SAR'), 0.01);
+        $this->assertEqualsWithDelta(0.0, (float) ($bootRes->json('data.settlement_cycle.expected_cash_by_currency.SAR') ?? 0.0), 0.01);
     }
 
     public function test_carton_only_product_rejects_small_units_return(): void
@@ -1058,5 +1081,234 @@ class SalesReturnTest extends TestCase
         $this->assertNotNull($yerAcc);
         $this->assertGreaterThan(0, (int) $yerAcc['entries_count']);
         $this->assertNotEmpty($yerAcc['last_entry_at']);
+    }
+
+    public function test_cash_return_blocked_when_cycle_cash_insufficient_and_credit_return_creates_customer_favor_balance(): void
+    {
+        $ctx = $this->seedActors();
+        $distributor = $ctx['distributor'];
+        $customer = $ctx['customer'];
+        $category = $ctx['category'];
+        $cycle = $ctx['cycle'];
+
+        $regionId = (int) $ctx['customer']->region_id;
+        $customer = Customer::query()->create([
+            'client_uuid' => (string) Str::uuid(),
+            'name' => 'بقالة اختبار رصيد دائن',
+            'phone' => '967770001234',
+            'region_id' => $regionId,
+            'created_by' => $distributor->id,
+            'credit_limit' => '0.00',
+            'current_balance' => '0.00',
+            'is_active' => true,
+            'device_created_at' => now('Asia/Aden'),
+        ]);
+        $yerAccount = $customer->openCurrencyAccount('YER', 0.0);
+
+        $product = $this->createProduct($category, [
+            'name' => 'صنف اختبار صندوق غير كاف',
+            'units_per_carton' => 1,
+            'is_carton_only' => true,
+            'carton_price' => '500.00',
+            'small_unit_price' => '500.00',
+            'currency_code' => 'YER',
+        ]);
+
+        VanStock::query()->updateOrCreate(
+            ['distributor_id' => $distributor->id, 'product_id' => $product->id],
+            ['quantity_base_units' => 10]
+        );
+
+        // Ensure cycle starts with 0 YER cash box
+        CycleCashBox::query()->where('settlement_cycle_id', $cycle->id)->where('currency_code', 'YER')->delete();
+
+        $this->actAs($distributor);
+        $inv1 = $this->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'currency_code' => 'YER',
+            'paid_amount' => 0,
+            'items' => [['product_id' => $product->id, 'cartons_qty' => 2, 'small_units_qty' => 0]],
+            'device_created_at' => now('Asia/Aden')->toIso8601String(),
+        ])->assertCreated();
+        $inv1Id = (int) $inv1->json('data.id');
+        $inv1ItemId = (int) $inv1->json('data.items.0.id');
+
+        // Reset customer & account balance cleanly to 0.00 so credit return creates a pure negative credit balance ("له")
+        $customer->refresh()->update(['current_balance' => '0.00']);
+        $yerAccount->refresh()->update(['current_balance' => '0.00', 'opening_balance' => '0.00']);
+
+        // 1. Cash return with 0 YER box -> HTTP 422, zero cash box created
+        $failZero = $this->postJson('/api/v1/distributor/returns', [
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_id' => $inv1Id,
+            'settlement_type' => 'cash',
+            'items' => [['invoice_item_id' => $inv1ItemId, 'cartons_qty' => 1, 'small_units_qty' => 0]],
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false);
+        $this->assertStringContainsString('لا يوجد رصيد نقدي كافٍ في صندوقك لهذه العملة', (string) $failZero->json('message'));
+        $this->assertNull(CycleCashBox::query()->where('settlement_cycle_id', $cycle->id)->where('currency_code', 'YER')->first());
+
+        // 2. Seed partial cash box (400 YER < 500 YER) -> STILL rejected 422, box untouched
+        $partialBox = CycleCashBox::query()->create([
+            'settlement_cycle_id' => $cycle->id,
+            'currency_code' => 'YER',
+            'expected_amount' => '400.00',
+            'delivered_amount' => '0.00',
+        ]);
+        $this->postJson('/api/v1/distributor/returns', [
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_id' => $inv1Id,
+            'settlement_type' => 'cash',
+            'items' => [['invoice_item_id' => $inv1ItemId, 'cartons_qty' => 1, 'small_units_qty' => 0]],
+        ])->assertStatus(422);
+        $this->assertEqualsWithDelta(400.0, (float) $partialBox->fresh()->expected_amount, 0.01);
+
+        // 3. Retry same return as 'credit' -> 201 and creates -500.00 YER ("له 500") credit in customer's favor
+        $this->postJson('/api/v1/distributor/returns', [
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_id' => $inv1Id,
+            'settlement_type' => 'credit',
+            'items' => [['invoice_item_id' => $inv1ItemId, 'cartons_qty' => 1, 'small_units_qty' => 0]],
+        ])->assertCreated()
+            ->assertJsonPath('data.settlement_type', 'credit')
+            ->assertJsonPath('data.total_amount', '500.00');
+        $this->assertEqualsWithDelta(-500.0, (float) $yerAccount->fresh()->current_balance, 0.01);
+        $this->assertEqualsWithDelta(400.0, (float) $partialBox->fresh()->expected_amount, 0.01);
+
+        // 4. Collect 600 YER so box has 1000 YER -> cash return of 500 YER succeeds -> expected_amount = 500 YER
+        $this->postJson('/api/v1/distributor/payments', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'amount' => 600.00,
+            'currency_code' => 'YER',
+            'device_created_at' => now('Asia/Aden')->toIso8601String(),
+        ])->assertCreated();
+        $this->assertEqualsWithDelta(1000.0, (float) $partialBox->fresh()->expected_amount, 0.01);
+
+        $this->postJson('/api/v1/distributor/returns', [
+            'client_uuid' => (string) Str::uuid(),
+            'invoice_id' => $inv1Id,
+            'settlement_type' => 'cash',
+            'items' => [['invoice_item_id' => $inv1ItemId, 'cartons_qty' => 1, 'small_units_qty' => 0]],
+        ])->assertCreated()
+            ->assertJsonPath('data.settlement_type', 'cash')
+            ->assertJsonPath('data.total_amount', '500.00');
+        $this->assertEqualsWithDelta(500.0, (float) $partialBox->fresh()->expected_amount, 0.01);
+    }
+
+    public function test_admin_can_close_legacy_negative_cash_box_while_positive_box_rejects_negative_actual_cash(): void
+    {
+        $ctx = $this->seedActors();
+        $admin = $ctx['admin'];
+        $distributor = $ctx['distributor'];
+        $customer = $ctx['customer'];
+        $category = $ctx['category'];
+        $cycle = $ctx['cycle'];
+
+        // Use a clean fresh open cycle with zero seeded payments
+        $ctx['cycle']->update(['status' => 'closed', 'closed_by' => $admin->id, 'closed_at' => now('Asia/Aden')]);
+        $cycle = SettlementCycle::query()->create([
+            'distributor_id' => $distributor->id,
+            'opened_by' => $admin->id,
+            'status' => 'open',
+            'opened_at' => now('Asia/Aden'),
+        ]);
+
+        $sarProd = $this->createProduct($category, [
+            'name' => 'صنف قديم سالب',
+            'units_per_carton' => 1,
+            'is_carton_only' => true,
+            'carton_price' => '10.00',
+            'small_unit_price' => '10.00',
+            'currency_code' => 'SAR',
+        ]);
+        $yerProd = $this->createProduct($category, [
+            'name' => 'صنف يمني موجب',
+            'units_per_carton' => 1,
+            'is_carton_only' => true,
+            'carton_price' => '1000.00',
+            'small_unit_price' => '1000.00',
+            'currency_code' => 'YER',
+        ]);
+        VanStock::query()->updateOrCreate(['distributor_id' => $distributor->id, 'product_id' => $sarProd->id], ['quantity_base_units' => 1]);
+        VanStock::query()->updateOrCreate(['distributor_id' => $distributor->id, 'product_id' => $yerProd->id], ['quantity_base_units' => 1]);
+
+        $this->actAs($distributor);
+        $sarInv = $this->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'currency_code' => 'SAR',
+            'paid_amount' => 0,
+            'items' => [['product_id' => $sarProd->id, 'cartons_qty' => 1, 'small_units_qty' => 0]],
+            'device_created_at' => now('Asia/Aden')->toIso8601String(),
+        ])->assertCreated();
+        $this->postJson('/api/v1/distributor/invoices', [
+            'client_uuid' => (string) Str::uuid(),
+            'customer_id' => $customer->id,
+            'currency_code' => 'YER',
+            'paid_amount' => 1000,
+            'items' => [['product_id' => $yerProd->id, 'cartons_qty' => 1, 'small_units_qty' => 0]],
+            'device_created_at' => now('Asia/Aden')->toIso8601String(),
+        ])->assertCreated();
+
+        // Simulate legacy cash return already persisted before the new guard (produces SAR expected_amount = -10.00)
+        $legacyRet = SalesReturn::query()->create([
+            'client_uuid' => (string) Str::uuid(),
+            'return_number' => 'RET-LEGACY-0001',
+            'invoice_id' => (int) $sarInv->json('data.id'),
+            'cycle_id' => $cycle->id,
+            'distributor_id' => $distributor->id,
+            'customer_id' => $customer->id,
+            'settlement_type' => 'cash',
+            'currency_code' => 'SAR',
+            'total_amount' => '10.00',
+            'total_amount_base' => '5300.00',
+            'returned_at' => now('Asia/Aden'),
+        ]);
+        CycleCashBox::query()->updateOrCreate(
+            ['settlement_cycle_id' => $cycle->id, 'currency_code' => 'SAR'],
+            ['expected_amount' => '-10.00', 'delivered_amount' => '0.00']
+        );
+        $this->assertNotNull($legacyRet->id);
+
+        $this->actAs($admin);
+
+        // 1. Negative delivered amount on a POSITIVE box (YER +1000) MUST still be rejected with 422
+        $this->postJson("/api/v1/admin/cycles/{$cycle->id}/close", [
+            'delivered_cash_boxes' => [
+                ['currency_code' => 'SAR', 'delivered_amount' => -10],
+                ['currency_code' => 'YER', 'delivered_amount' => -50],
+            ],
+            'remaining_stock_action' => 'return_to_warehouse',
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        // 2. Positive delivered amount on a NEGATIVE box (SAR -10) is rejected with 422
+        $this->postJson("/api/v1/admin/cycles/{$cycle->id}/close", [
+            'delivered_cash_boxes' => [
+                ['currency_code' => 'SAR', 'delivered_amount' => 10],
+                ['currency_code' => 'YER', 'delivered_amount' => 1000],
+            ],
+            'remaining_stock_action' => 'return_to_warehouse',
+        ])->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        // 3. Settling legacy negative box with SAR: -10 and exact YER expected closes cleanly with 0 variance on both boxes
+        $expectedYerClose = (float) $this->getJson("/api/v1/admin/cycles/{$cycle->id}")
+            ->assertOk()
+            ->json('data.financial_summary.expected_cash_by_currency.YER');
+        $closeRes = $this->postJson("/api/v1/admin/cycles/{$cycle->id}/close", [
+            'delivered_cash_boxes' => [
+                ['currency_code' => 'SAR', 'delivered_amount' => -10],
+                ['currency_code' => 'YER', 'delivered_amount' => $expectedYerClose],
+            ],
+            'remaining_stock_action' => 'return_to_warehouse',
+        ])->assertOk()
+            ->assertJsonPath('data.cycle.status', 'closed');
+
+        $boxes = collect($closeRes->json('data.cash_boxes'))->keyBy('currency_code');
+        $this->assertEqualsWithDelta(0.0, (float) $boxes->get('SAR')['variance'], 0.01);
+        $this->assertEqualsWithDelta(0.0, (float) $boxes->get('YER')['variance'], 0.01);
     }
 }

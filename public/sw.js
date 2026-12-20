@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jawas-distributor-pwa-v32';
+const CACHE_NAME = 'jawas-distributor-pwa-v33';
 
 const PRECACHE_URLS = [
   '/app',

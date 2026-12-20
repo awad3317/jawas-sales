@@ -347,10 +347,11 @@
                                                 <div class="flex items-center justify-between gap-2 text-xs tabular-nums">
                                                     <div class="flex items-center gap-2">
                                                         <span class="px-2 py-0.5 rounded bg-[#1C2434] dark:bg-[#313D4A] text-white text-[10.5px] font-extrabold" dir="ltr" x-text="box.currency_code"></span>
-                                                        <span class="font-extrabold text-[#1C2434] dark:text-white">المُسلّم فعلياً (<span x-text="currencySymbol(box.currency_code)"></span>)</span>
+                                                        <span class="font-extrabold text-[#1C2434] dark:text-white" x-text="Number(box.expected_amount) < -0.009 ? ('المصروف للموزع (تسوية رصيد سالب سابق) (' + currencySymbol(box.currency_code) + ')') : ('المُسلّم فعلياً (' + currencySymbol(box.currency_code) + ')')"></span>
                                                     </div>
                                                     <span class="text-[11px] font-bold text-[#64748B] dark:text-[#94A3B8]">
-                                                        المتوقع: <strong class="text-[#059669] dark:text-[#10B981]" x-text="formatMoney(box.expected_amount) + ' ' + currencySymbol(box.currency_code)"></strong>
+                                                        <span x-text="Number(box.expected_amount) < -0.009 ? 'المتوقع (رصيد سالب سابق): ' : 'المتوقع: '"></span>
+                                                        <strong :class="Number(box.expected_amount) < -0.009 ? 'text-[#E11D48] dark:text-rose-400' : 'text-[#059669] dark:text-[#10B981]'" x-text="formatMoney(box.expected_amount) + ' ' + currencySymbol(box.currency_code)"></strong>
                                                     </span>
                                                 </div>
                                                 <input
@@ -361,7 +362,7 @@
                                                     x-model="box.delivered_amount"
                                                     required
                                                     :disabled="!isOnline || closingCycle"
-                                                    :placeholder="'أدخل النقد المُسلّم بعملة ' + box.currency_code"
+                                                    :placeholder="Number(box.expected_amount) < -0.009 ? ('أدخل المبلغ المصروف لتسوية الرصيد السالب بعملة ' + box.currency_code) : ('أدخل النقد المُسلّم بعملة ' + box.currency_code)"
                                                     class="w-full h-10 rounded-xl border border-[#E2E8F0] dark:border-[#2E3A47] bg-white dark:bg-[#24303F] px-3 text-sm font-extrabold tabular-nums text-[#1C2434] dark:text-white focus:outline-none focus:border-[#059669] disabled:opacity-55"
                                                 >
                                                 <div

@@ -28,7 +28,7 @@ class AdminPwaController extends Controller
             'short_name' => 'جواس الإدارة',
             'description' => 'لوحة تحكم إدارة التوزيع والعُهد والمديونيات — تعمل أوفلاين',
             'start_url' => '/admin',
-            'scope' => '/admin/',
+            'scope' => '/admin',
             'display' => 'standalone',
             'orientation' => 'any',
             'dir' => 'rtl',

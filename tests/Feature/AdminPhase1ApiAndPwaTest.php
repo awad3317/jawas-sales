@@ -649,7 +649,7 @@ class AdminPhase1ApiAndPwaTest extends TestCase
         $this->assertSame('/admin', $manifest['id'] ?? null);
         $this->assertSame('جواس الإدارة', $manifest['name'] ?? null);
         $this->assertSame('/admin', $manifest['start_url'] ?? null);
-        $this->assertSame('/admin/', $manifest['scope'] ?? null);
+        $this->assertSame('/admin', $manifest['scope'] ?? null);
         $this->assertSame('rtl', $manifest['dir'] ?? null);
 
         foreach ($manifest['icons'] ?? [] as $icon) {

@@ -14,7 +14,7 @@
     <link rel="icon" type="image/svg+xml" href="{{ asset('assets/admin-icons/icon.svg') }}">
     <link rel="icon" type="image/png" sizes="192x192" href="{{ asset('assets/admin-icons/icon-192.png') }}">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('assets/admin-icons/icon-192.png') }}">
-    <link rel="manifest" href="/admin/manifest.json?v=1">
+    <link rel="manifest" href="/admin/manifest.json?v=2">
 
     <script>
         (function () {

@@ -299,8 +299,10 @@
             </div>
 
             <template x-for="ret in combinedReturns" :key="ret.id || ret.client_uuid">
-                <div
-                    class="rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-r-4 p-4 shadow-2xs space-y-2.5 jawas-ledger-return"
+                <button
+                    type="button"
+                    @click="$store.ui.openReturnReceipt(ret)"
+                    class="jawas-tap w-full text-right rounded-2xl bg-light-surface-container dark:bg-dark-surface-container border border-r-4 p-4 shadow-2xs space-y-2.5 jawas-ledger-return hover:border-amber-500/70 transition"
                     :class="ret.pending_sync
                         ? 'border-warning'
                         : (ret.sync_failed ? 'border-danger' : 'border-light-outline-variant dark:border-dark-outline')"
@@ -358,12 +360,15 @@
                             x-text="$store.ui.formatReturnSettlementLabel(ret.settlement_type)"
                         ></span>
 
-                        <span class="text-base font-extrabold text-light-warning-text dark:text-dark-warning-text">
-                            <span x-text="formatMoney(ret.total_amount || 0)">0</span>
-                            <span x-text="$store.ui.currencySymbol(ret.currency_code || 'SAR')"></span>
-                        </span>
+                        <div class="text-left space-y-0.5">
+                            <span class="block text-base font-extrabold text-light-warning-text dark:text-dark-warning-text">
+                                <span x-text="formatMoney(ret.total_amount || 0)">0</span>
+                                <span x-text="$store.ui.currencySymbol(ret.currency_code || 'SAR')"></span>
+                            </span>
+                            <span class="block text-[10px] font-bold text-primary dark:text-dark-success-text">معاينة / طباعة السند</span>
+                        </div>
                     </div>
-                </div>
+                </button>
             </template>
         </section>
     </main>

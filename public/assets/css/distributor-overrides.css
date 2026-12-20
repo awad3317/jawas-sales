@@ -163,10 +163,15 @@
 }
 
 #thermal-receipt-paper .tr-muted,
+#thermal-return-receipt-paper .tr-muted,
 #thermal-receipt-paper .receipt-muted,
+#thermal-return-receipt-paper .receipt-muted,
 #thermal-receipt-paper .tr-item-breakdown,
+#thermal-return-receipt-paper .tr-item-breakdown,
 #thermal-receipt-paper .tr-customer-sub,
-#thermal-receipt-paper .tr-footer-sub {
+#thermal-return-receipt-paper .tr-customer-sub,
+#thermal-receipt-paper .tr-footer-sub,
+#thermal-return-receipt-paper .tr-footer-sub {
     color: #4b5563 !important;
 }
 
@@ -461,7 +466,8 @@ html.dark select option {
         display: none !important;
     }
 
-    #jawas-receipt-root {
+    #jawas-receipt-root,
+    #jawas-return-receipt-root {
         position: static !important;
         display: block !important;
         padding: 0 !important;
@@ -485,6 +491,7 @@ html.dark select option {
     }
 
     #thermal-receipt-paper,
+    #thermal-return-receipt-paper,
     .tr-paper {
         width: 100% !important;
         max-width: 76mm !important;
@@ -695,6 +702,20 @@ html.dark .jawas-ledger-opening,
 html.dark .jawas-ledger-return,
 .dark .jawas-ledger-return {
     border-right-color: #f59e0b !important;
+}
+
+#jawas-receipt-root {
+    z-index: 50 !important;
+}
+
+#jawas-return-receipt-root,
+.jawas-return-receipt-root {
+    z-index: 55 !important;
+}
+
+#jawas-sales-return-root,
+.jawas-return-modal-root {
+    z-index: 60 !important;
 }
 
 /* --------------------------------------------------------------------------

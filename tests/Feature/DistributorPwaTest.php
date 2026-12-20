@@ -37,7 +37,7 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=27', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=28', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('apple-touch-icon.png', false)
             ->assertSee('jawasHaptic', false)
@@ -191,7 +191,7 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v27', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v28', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-192.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-512.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-maskable-512.png', $swContents);
@@ -285,7 +285,7 @@ class DistributorPwaTest extends TestCase
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
-        $this->assertStringContainsString('?v=27', $layoutContents);
+        $this->assertStringContainsString('?v=28', $layoutContents);
         $this->assertStringContainsString('filteredLines', $layoutContents);
         $this->assertStringContainsString('enteredCount', $layoutContents);
         $this->assertStringContainsString('sanitizeLineQty', $layoutContents);
@@ -373,5 +373,41 @@ class DistributorPwaTest extends TestCase
         $this->assertStringContainsString('activeAddStoreRegions', $addStoreModal);
         $this->assertStringContainsString('لم يتم تعيين خط سير لحسابك بعد — تواصل مع الإدارة لتعيين منطقتك ثم اضغط تحديث.', $addStoreModal);
         $this->assertStringContainsString('syncNewStoreDefaultRegion', $layoutContents);
+    }
+
+    public function test_sales_return_receipt_modal_print_whatsapp_and_redesigned_return_sheet(): void
+    {
+        $this->get(route('distributor.inventory', ['tab' => 'returns']))
+            ->assertOk()
+            ->assertSee('openReturnReceipt', false)
+            ->assertSee('معاينة / طباعة السند', false)
+            ->assertSee('معاينة وطباعة سند مرتجع مبيعات', false)
+            ->assertSee('سند مرتجع مبيعات ميداني', false)
+            ->assertSee('thermal-return-receipt-paper', false)
+            ->assertSee('jawas-return-receipt-root', false)
+            ->assertSee('jawas-sales-return-root', false)
+            ->assertSee('printActiveReturnReceipt', false)
+            ->assertSee('shareReturnReceiptWhatsApp', false)
+            ->assertSee('openReturnFromReceipt', false)
+            ->assertSee('تأكيد وإصدار سند المرتجع', false)
+            ->assertSee('إرجاع كامل الفاتورة', false)
+            ->assertSee('إرجاع المتاح', false)
+            ->assertSee('+ إضافة ملاحظة (اختياري)', false)
+            ->assertDontSee('السعر المقفول', false)
+            ->assertDontSee('(إلزامي)', false);
+
+        $this->get(route('distributor.statement', 1))
+            ->assertOk()
+            ->assertSee('openReturnEntryReceipt', false)
+            ->assertSee('سند مرتجع مبيعات', false);
+
+        $overrideCss = (string) file_get_contents(public_path('assets/css/distributor-overrides.css'));
+        $this->assertStringContainsString('#jawas-return-receipt-root', $overrideCss);
+        $this->assertStringContainsString('#thermal-return-receipt-paper', $overrideCss);
+        $this->assertStringContainsString('#jawas-sales-return-root', $overrideCss);
+
+        $sourceCss = (string) file_get_contents(resource_path('css/distributor.css'));
+        $this->assertStringContainsString('#jawas-return-receipt-root', $sourceCss);
+        $this->assertStringContainsString('#thermal-return-receipt-paper', $sourceCss);
     }
 }

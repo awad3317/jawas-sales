@@ -337,8 +337,8 @@
                 <button
                     type="button"
                     x-show="$store.ui.canReturnActiveReceipt"
-                    @click="var rawInv = $store.ui.activeReceipt.raw_invoice || $store.ui.activeReceipt; $store.ui.closeReceiptModal(); $store.ui.openSalesReturnModal(rawInv);"
-                    class="jawas-tap w-full h-9 rounded-xl bg-light-warning-bg dark:bg-dark-warning-bg border border-warning/60 text-light-warning-text dark:text-dark-warning-text text-xs font-extrabold flex items-center justify-center gap-1.5 hover:opacity-95 transition"
+                    @click="$store.ui.openReturnFromReceipt()"
+                    class="jawas-tap w-full h-9 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-400/70 text-amber-800 dark:text-amber-200 text-xs font-extrabold flex items-center justify-center gap-1.5 hover:opacity-95 transition"
                 >
                     <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />

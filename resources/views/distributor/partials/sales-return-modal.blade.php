@@ -1,9 +1,10 @@
-{{-- Mobile-First Invoice-Linked Sales Return Bottom Sheet Modal --}}
+{{-- Mobile-First Invoice-Linked Sales Return Bottom Sheet Modal (Ergonomic Redesign) --}}
 <div
     x-data
     x-cloak
     x-show="$store.ui.returnModal.open"
-    class="fixed inset-0 z-[60] flex items-end justify-center"
+    id="jawas-sales-return-root"
+    class="jawas-return-modal-root fixed inset-0 z-[60] flex items-end justify-center"
     aria-modal="true"
     role="dialog"
 >
@@ -29,26 +30,25 @@
         x-transition:leave="transition ease-in duration-200 transform"
         x-transition:leave-start="translate-y-0"
         x-transition:leave-end="translate-y-full"
-        class="jawas-sheet-panel relative z-10 w-full max-w-[430px] max-h-[92vh] flex flex-col bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-2xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline px-4 pt-2 pb-5"
+        class="jawas-sheet-panel relative z-10 w-full max-w-[430px] max-h-[92vh] flex flex-col bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-container dark:text-dark-on-surface-container rounded-t-3xl shadow-2xl border-t border-light-outline-variant dark:border-dark-outline px-4 pt-2 pb-5"
     >
         <div class="jawas-drag-handle"></div>
 
-        {{-- Header --}}
+        {{-- Clean Header --}}
         <div class="flex items-start justify-between gap-3 pb-3 border-b border-light-outline-variant dark:border-dark-outline shrink-0">
-            <div class="min-w-0 space-y-1">
-                <div class="flex items-center gap-2 flex-wrap">
-                    <div class="w-8 h-8 rounded-xl bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text flex items-center justify-center shrink-0">
-                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <div class="min-w-0 space-y-1.5">
+                <div class="flex items-center gap-2">
+                    <div class="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                        <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />
                         </svg>
                     </div>
                     <h3 class="text-base font-extrabold text-light-on-surface dark:text-dark-on-surface">تسجيل مرتجع مبيعات</h3>
                 </div>
-                <div class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant flex flex-wrap items-center gap-x-1.5 gap-y-0.5 tabular-nums">
-                    <span dir="ltr" class="px-1.5 py-0.5 rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-extrabold" x-text="$store.ui.returnModal.invoice_number"></span>
-                    <span>•</span>
-                    <span x-text="$store.ui.returnModal.customer_name"></span>
-                    <span x-show="$store.ui.returnModal.invoice_date_label">• <span x-text="$store.ui.returnModal.invoice_date_label"></span></span>
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
+                    <span dir="ltr" class="px-2 py-0.5 rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-extrabold" x-text="$store.ui.returnModal.invoice_number"></span>
+                    <span class="truncate max-w-[160px]" x-text="$store.ui.returnModal.customer_name"></span>
+                    <span x-show="$store.ui.returnModal.invoice_date_label" class="opacity-80" x-text="$store.ui.returnModal.invoice_date_label"></span>
                 </div>
             </div>
 
@@ -56,7 +56,7 @@
                 type="button"
                 @click="$store.ui.closeSalesReturnModal()"
                 :disabled="$store.ui.returnModal.submitting"
-                class="w-8 h-8 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center hover:opacity-80 transition shrink-0"
+                class="w-9 h-9 rounded-xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant flex items-center justify-center hover:opacity-80 transition shrink-0"
                 aria-label="إغلاق"
             >
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -66,12 +66,12 @@
         </div>
 
         {{-- Scrollable Body --}}
-        <div class="flex-1 overflow-y-auto py-3 space-y-3">
+        <div class="flex-1 overflow-y-auto py-3.5 space-y-4">
             {{-- Error Alert --}}
             <div
                 x-cloak
                 x-show="$store.ui.returnModal.errorMessage !== ''"
-                class="rounded-xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger px-3.5 py-2.5 text-xs font-extrabold text-light-danger-text dark:text-dark-danger-text"
+                class="rounded-2xl bg-light-danger-bg dark:bg-dark-danger-bg border border-danger px-3.5 py-3 text-xs font-extrabold text-light-danger-text dark:text-dark-danger-text"
                 x-text="$store.ui.returnModal.errorMessage"
             ></div>
 
@@ -79,90 +79,116 @@
             <div
                 x-cloak
                 x-show="!$store.ui.hasOpenCycle"
-                class="rounded-xl bg-light-warning-bg dark:bg-dark-warning-bg border border-warning px-3.5 py-2.5 text-xs font-extrabold text-light-warning-text dark:text-dark-warning-text"
+                class="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-400/70 px-3.5 py-2.5 text-xs font-extrabold text-amber-800 dark:text-amber-200"
             >
-                لا توجد دورة تصفية مفتوحة حالياً — لا يمكن تسجيل مرتجع مبيعات.
+                لا توجد دورة تصفية مفتوحة حالياً — لا يمكن إصدار سند مرتجع.
             </div>
 
-            {{-- Quick Fill / Reset Actions --}}
+            {{-- Section Header + Compact Quick Actions --}}
             <div class="flex items-center justify-between gap-2">
                 <div class="text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface">
                     الأصناف المتاحة للإرجاع (<span class="tabular-nums" x-text="$store.ui.returnModal.items.length">0</span>)
                 </div>
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1.5 shrink-0">
                     <button
                         type="button"
                         @click="$store.ui.fillAllReturnItems()"
-                        :disabled="$store.ui.returnModal.submitting || $store.ui.returnModal.items.length === 0"
-                        class="jawas-tap px-3 py-1.5 rounded-lg bg-light-warning-bg dark:bg-dark-warning-bg border border-warning/60 text-light-warning-text dark:text-dark-warning-text text-[11px] font-extrabold disabled:opacity-50"
-                    >إرجاع الكل</button>
+                        :disabled="$store.ui.returnModal.submitting || $store.ui.returnModal.loading || $store.ui.returnModal.items.length === 0"
+                        class="jawas-tap px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 text-[11px] font-extrabold disabled:opacity-45"
+                    >إرجاع كامل الفاتورة</button>
                     <button
                         type="button"
                         @click="$store.ui.clearAllReturnItems()"
-                        :disabled="$store.ui.returnModal.submitting"
-                        class="jawas-tap px-2.5 py-1.5 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant text-[11px] font-bold disabled:opacity-50"
+                        :disabled="$store.ui.returnModal.submitting || $store.ui.returnSelectedBaseUnitsTotal <= 0"
+                        class="jawas-tap px-2.5 py-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant text-[11px] font-bold disabled:opacity-45"
                     >تصفير</button>
                 </div>
             </div>
 
+            {{-- Loading State --}}
+            <div
+                x-show="$store.ui.returnModal.loading"
+                class="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline p-6 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant flex flex-col items-center gap-2"
+            >
+                <span class="w-5 h-5 rounded-full border-2 border-emerald-600 border-t-transparent animate-spin"></span>
+                <span>جاري جلب تفاصيل أصناف الفاتورة...</span>
+            </div>
+
             {{-- Empty State --}}
             <div
-                x-show="$store.ui.returnModal.items.length === 0"
-                class="rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline p-5 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                x-show="!$store.ui.returnModal.loading && $store.ui.returnModal.items.length === 0"
+                class="rounded-2xl bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline p-6 text-center text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
             >
                 تم إرجاع جميع كميات هذه الفاتورة بالكامل.
             </div>
 
-            {{-- Returnable Items Cards (Strictly Read-Only Locked Sold Prices) --}}
-            <div class="space-y-2.5">
+            {{-- Ergonomic Product Cards (Stacked Full-Width Touch Steppers) --}}
+            <div x-show="!$store.ui.returnModal.loading" class="space-y-3">
                 <template x-for="item in $store.ui.returnModal.items" :key="'ret-item-' + item.invoice_item_id">
                     <div
-                        class="rounded-xl border p-3 space-y-2.5 transition"
-                        :class="((Number(item.cartons_qty) || 0) + (Number(item.small_units_qty) || 0)) > 0
-                            ? 'bg-light-warning-bg/35 dark:bg-dark-warning-bg/25 border-warning'
+                        class="rounded-2xl border p-3.5 space-y-3 transition"
+                        :class="$store.ui.computeReturnLineTotal(item) > 0
+                            ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-500/70 shadow-2xs'
                             : 'bg-light-surface dark:bg-dark-surface border-light-outline-variant dark:border-dark-outline'"
                     >
-                        {{-- Item Header: Name, Clearance Badge & Locked Prices --}}
-                        <div class="flex items-start justify-between gap-2">
+                        {{-- Card Top: Bold Name + Clearance Badge + Natural Price Line + Subtotal Pill --}}
+                        <div class="flex items-start justify-between gap-2.5">
                             <div class="min-w-0 space-y-1">
                                 <div class="flex items-center gap-1.5 flex-wrap">
-                                    <span class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="item.product_name"></span>
+                                    <span class="text-sm font-extrabold text-light-on-surface dark:text-dark-on-surface leading-snug" x-text="item.product_name"></span>
                                     <span
                                         x-show="item.is_clearance"
-                                        class="px-2 py-0.5 rounded-full bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text text-[10px] font-extrabold border border-warning/50"
+                                        class="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-[10px] font-extrabold border border-amber-300 dark:border-amber-700"
                                     >سعر تصفية</span>
                                 </div>
-                                <div class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                                    <span>السعر المقفول: </span>
-                                    <strong class="text-light-on-surface dark:text-dark-on-surface" x-text="$store.ui.formatMoney(item.effective_carton_price) + ' ' + $store.ui.currencySymbol(item.currency_code) + ' / ' + item.major_unit_name"></strong>
+                                <div class="text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums leading-relaxed">
+                                    <span>سعر الفاتورة: </span>
+                                    <span class="font-bold text-light-on-surface dark:text-dark-on-surface" x-text="$store.ui.formatMoney(item.effective_carton_price) + ' ' + $store.ui.currencySymbol(item.currency_code) + '/' + item.major_unit_name"></span>
                                     <span x-show="!item.is_carton_only">
-                                        • <strong class="text-light-on-surface dark:text-dark-on-surface" x-text="$store.ui.formatMoney(item.effective_small_unit_price) + ' ' + $store.ui.currencySymbol(item.currency_code) + ' / ' + item.small_unit_name"></strong>
+                                        • <span class="font-bold text-light-on-surface dark:text-dark-on-surface" x-text="$store.ui.formatMoney(item.effective_small_unit_price) + ' ' + $store.ui.currencySymbol(item.currency_code) + '/' + item.small_unit_name"></span>
                                     </span>
                                 </div>
-                                <div class="text-[11px] font-extrabold text-primary dark:text-dark-success-text tabular-nums" x-text="'المتاح للإرجاع: ' + item.remaining_label"></div>
                             </div>
 
-                            <div class="text-left shrink-0 tabular-nums">
-                                <div class="text-[10px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant">قيمة المرتجع</div>
-                                <div
-                                    class="text-sm font-extrabold"
-                                    :class="$store.ui.computeReturnLineTotal(item) > 0 ? 'text-light-warning-text dark:text-dark-warning-text' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'"
-                                    x-text="$store.ui.formatMoney($store.ui.computeReturnLineTotal(item)) + ' ' + $store.ui.currencySymbol(item.currency_code)"
-                                ></div>
-                            </div>
+                            <span
+                                class="px-2.5 py-1 rounded-full text-xs font-extrabold tabular-nums shrink-0 transition"
+                                :class="$store.ui.computeReturnLineTotal(item) > 0
+                                    ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200'
+                                    : 'bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-variant dark:text-dark-on-surface-variant'"
+                                x-text="$store.ui.formatMoney($store.ui.computeReturnLineTotal(item)) + ' ' + $store.ui.currencySymbol(item.currency_code)"
+                            ></span>
                         </div>
 
-                        {{-- Touch Steppers (Strictly Capped at Remaining Returnable Base Units) --}}
-                        <div class="grid gap-2 pt-2 border-t border-light-outline-variant dark:border-dark-outline" :class="item.is_carton_only ? 'grid-cols-1' : 'grid-cols-2'">
-                            {{-- Major Unit Stepper --}}
-                            <div class="space-y-1">
-                                <label class="block text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant" x-text="item.major_unit_name"></label>
-                                <div class="flex items-center gap-1">
+                        {{-- Available Pill + 1-Tap Return Available Button --}}
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="px-2.5 py-1 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" x-text="'المتاح: ' + item.remaining_label"></span>
+                            <button
+                                type="button"
+                                @click="$store.ui.fillSingleReturnItem(item)"
+                                :disabled="$store.ui.returnModal.submitting"
+                                class="jawas-tap px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-200 text-[11px] font-extrabold disabled:opacity-45"
+                            >إرجاع المتاح</button>
+                        </div>
+
+                        {{-- Smart Vertically-Stacked Unit Stepper Rows (Full-Width, min-h-[44px]) --}}
+                        <div class="space-y-2 pt-2 border-t border-light-outline-variant dark:border-dark-outline">
+                            {{-- Major Unit Row: Rendered ONLY when at least 1 full major unit is returnable --}}
+                            <div
+                                x-show="Math.floor(item.remaining_returnable_base_units / item.units_per_carton) > 0"
+                                class="flex items-center justify-between gap-3 py-0.5"
+                            >
+                                <div class="min-w-0">
+                                    <div class="text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="item.major_unit_name"></div>
+                                    <div class="text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" x-text="$store.ui.formatMoney(item.effective_carton_price) + ' ' + $store.ui.currencySymbol(item.currency_code)"></div>
+                                </div>
+
+                                <div class="flex items-center rounded-full border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container p-1 gap-1 shrink-0 min-h-[44px]">
                                     <button
                                         type="button"
                                         @click="$store.ui.adjustReturnQty(item, 'cartons_qty', -1)"
                                         :disabled="$store.ui.returnModal.submitting || (Number(item.cartons_qty) || 0) <= 0"
-                                        class="jawas-tap w-9 h-9 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-extrabold text-base flex items-center justify-center disabled:opacity-40 shrink-0"
+                                        class="jawas-tap w-9 h-9 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-extrabold text-lg flex items-center justify-center disabled:opacity-35 shrink-0"
+                                        aria-label="إنقاص"
                                     >−</button>
                                     <input
                                         type="number"
@@ -172,26 +198,35 @@
                                         :value="item.cartons_qty"
                                         @input="$store.ui.onReturnQtyInput(item, 'cartons_qty', $event.target.value, $event.target)"
                                         :disabled="$store.ui.returnModal.submitting"
-                                        class="w-full min-w-0 h-9 rounded-lg border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-center text-sm font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary"
+                                        class="w-12 h-9 bg-transparent text-center text-sm font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface focus:outline-none"
                                     >
                                     <button
                                         type="button"
                                         @click="$store.ui.adjustReturnQty(item, 'cartons_qty', 1)"
                                         :disabled="$store.ui.returnModal.submitting || ((Number(item.cartons_qty) || 0) + 1) * item.units_per_carton + (Number(item.small_units_qty) || 0) > item.remaining_returnable_base_units"
-                                        class="jawas-tap w-9 h-9 rounded-lg bg-primary text-on-primary font-extrabold text-base flex items-center justify-center disabled:opacity-40 shrink-0"
+                                        class="jawas-tap w-9 h-9 rounded-full bg-emerald-700 text-white font-extrabold text-lg flex items-center justify-center disabled:bg-slate-200 dark:disabled:bg-slate-700 disabled:text-slate-400 shrink-0"
+                                        aria-label="زيادة"
                                     >+</button>
                                 </div>
                             </div>
 
-                            {{-- Small Unit Stepper (Hidden for Carton-Only Products) --}}
-                            <div x-show="!item.is_carton_only" class="space-y-1">
-                                <label class="block text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant" x-text="item.small_unit_name"></label>
-                                <div class="flex items-center gap-1">
+                            {{-- Small Unit Row: Rendered ONLY when dual-unit and > 0 remaining --}}
+                            <div
+                                x-show="!item.is_carton_only && item.remaining_returnable_base_units > 0"
+                                class="flex items-center justify-between gap-3 py-0.5"
+                            >
+                                <div class="min-w-0">
+                                    <div class="text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface" x-text="item.small_unit_name"></div>
+                                    <div class="text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" x-text="$store.ui.formatMoney(item.effective_small_unit_price) + ' ' + $store.ui.currencySymbol(item.currency_code)"></div>
+                                </div>
+
+                                <div class="flex items-center rounded-full border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container p-1 gap-1 shrink-0 min-h-[44px]">
                                     <button
                                         type="button"
                                         @click="$store.ui.adjustReturnQty(item, 'small_units_qty', -1)"
                                         :disabled="$store.ui.returnModal.submitting || (Number(item.small_units_qty) || 0) <= 0"
-                                        class="jawas-tap w-9 h-9 rounded-lg bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-extrabold text-base flex items-center justify-center disabled:opacity-40 shrink-0"
+                                        class="jawas-tap w-9 h-9 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface font-extrabold text-lg flex items-center justify-center disabled:opacity-35 shrink-0"
+                                        aria-label="إنقاص"
                                     >−</button>
                                     <input
                                         type="number"
@@ -201,13 +236,14 @@
                                         :value="item.small_units_qty"
                                         @input="$store.ui.onReturnQtyInput(item, 'small_units_qty', $event.target.value, $event.target)"
                                         :disabled="$store.ui.returnModal.submitting"
-                                        class="w-full min-w-0 h-9 rounded-lg border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container text-center text-sm font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary"
+                                        class="w-12 h-9 bg-transparent text-center text-sm font-extrabold tabular-nums text-light-on-surface dark:text-dark-on-surface focus:outline-none"
                                     >
                                     <button
                                         type="button"
                                         @click="$store.ui.adjustReturnQty(item, 'small_units_qty', 1)"
                                         :disabled="$store.ui.returnModal.submitting || ((Number(item.cartons_qty) || 0) * item.units_per_carton) + (Number(item.small_units_qty) || 0) + 1 > item.remaining_returnable_base_units"
-                                        class="jawas-tap w-9 h-9 rounded-lg bg-primary text-on-primary font-extrabold text-base flex items-center justify-center disabled:opacity-40 shrink-0"
+                                        class="jawas-tap w-9 h-9 rounded-full bg-emerald-700 text-white font-extrabold text-lg flex items-center justify-center disabled:bg-slate-200 dark:disabled:bg-slate-700 disabled:text-slate-400 shrink-0"
+                                        aria-label="زيادة"
                                     >+</button>
                                 </div>
                             </div>
@@ -216,107 +252,128 @@
                 </template>
             </div>
 
-            {{-- Required Settlement Type Selector (2 Large Touch Cards) --}}
+            {{-- Clean Settlement Selector (2-Card Toggle) --}}
             <div class="space-y-2 pt-1">
-                <div class="text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface">طريقة تسوية المرتجع (إلزامي)</div>
+                <div class="text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface">طريقة التسوية</div>
                 <div class="grid grid-cols-2 gap-2.5">
                     <button
                         type="button"
                         @click="$store.ui.returnModal.settlement_type = 'credit'"
                         :disabled="$store.ui.returnModal.submitting"
-                        class="jawas-tap rounded-xl border-2 p-3 text-right transition space-y-1"
+                        class="jawas-tap rounded-2xl border-2 p-3.5 text-center transition flex flex-col items-center gap-1.5"
                         :class="$store.ui.returnModal.settlement_type === 'credit'
-                            ? 'border-primary bg-light-success-bg dark:bg-dark-success-bg text-light-success-text dark:text-dark-success-text'
+                            ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 shadow-2xs'
                             : 'border-light-outline-variant dark:border-dark-outline bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface'"
                     >
-                        <div class="flex items-center justify-between gap-1">
-                            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                            </svg>
-                            <span
-                                class="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0"
-                                :class="$store.ui.returnModal.settlement_type === 'credit' ? 'border-primary bg-primary' : 'border-light-outline dark:border-dark-outline'"
-                            >
-                                <span x-show="$store.ui.returnModal.settlement_type === 'credit'" class="w-1.5 h-1.5 rounded-full bg-white"></span>
-                            </span>
-                        </div>
-                        <div class="text-xs font-extrabold leading-snug">خصم من مديونية البقالة</div>
-                        <div class="text-[10px] opacity-80 font-semibold">لا يؤثر على النقد بالصندوق</div>
+                        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        <div class="text-xs font-extrabold leading-snug">خصم من المديونية</div>
+                        <div class="text-[10px] font-semibold opacity-80">يُخصم من رصيد العميل</div>
                     </button>
 
                     <button
                         type="button"
                         @click="$store.ui.returnModal.settlement_type = 'cash'"
                         :disabled="$store.ui.returnModal.submitting"
-                        class="jawas-tap rounded-xl border-2 p-3 text-right transition space-y-1"
+                        class="jawas-tap rounded-2xl border-2 p-3.5 text-center transition flex flex-col items-center gap-1.5"
                         :class="$store.ui.returnModal.settlement_type === 'cash'
-                            ? 'border-danger bg-light-danger-bg dark:bg-dark-danger-bg text-light-danger-text dark:text-dark-danger-text'
+                            ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 shadow-2xs'
                             : 'border-light-outline-variant dark:border-dark-outline bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface'"
                     >
-                        <div class="flex items-center justify-between gap-1">
-                            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                                <rect x="2" y="6" width="20" height="12" rx="2" />
-                                <circle cx="12" cy="12" r="2.5" />
-                            </svg>
-                            <span
-                                class="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0"
-                                :class="$store.ui.returnModal.settlement_type === 'cash' ? 'border-danger bg-danger' : 'border-light-outline dark:border-dark-outline'"
-                            >
-                                <span x-show="$store.ui.returnModal.settlement_type === 'cash'" class="w-1.5 h-1.5 rounded-full bg-white"></span>
-                            </span>
-                        </div>
-                        <div class="text-xs font-extrabold leading-snug">رد نقدي من الصندوق (كاش)</div>
-                        <div class="text-[10px] opacity-80 font-semibold">يُخصم من الكاش المتوقع</div>
+                        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="2" y="6" width="20" height="12" rx="2" />
+                            <circle cx="12" cy="12" r="2.5" />
+                        </svg>
+                        <div class="text-xs font-extrabold leading-snug">رد نقدي (كاش)</div>
+                        <div class="text-[10px] font-semibold opacity-80">يُدفع من صندوق الكاش</div>
                     </button>
                 </div>
             </div>
 
-            {{-- Optional Notes --}}
+            {{-- Collapsible Optional Notes --}}
             <div>
-                <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high mb-1">
-                    ملاحظات (اختياري)
-                </label>
-                <input
-                    type="text"
-                    maxlength="500"
-                    x-model="$store.ui.returnModal.notes"
-                    :disabled="$store.ui.returnModal.submitting"
-                    placeholder="مثال: استبدال أو انتهاء موسم أو طلب العميل..."
-                    class="w-full h-10 px-3 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-xs font-semibold text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-primary"
+                <button
+                    type="button"
+                    x-show="!$store.ui.returnModal.notesExpanded && !$store.ui.returnModal.notes"
+                    @click="$store.ui.returnModal.notesExpanded = true"
+                    class="jawas-tap w-full py-2 px-3 rounded-xl border border-dashed border-light-outline dark:border-dark-outline text-xs font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant text-right hover:border-primary/60 transition"
                 >
+                    + إضافة ملاحظة (اختياري)
+                </button>
+
+                <div
+                    x-cloak
+                    x-show="$store.ui.returnModal.notesExpanded || $store.ui.returnModal.notes"
+                    class="space-y-1.5"
+                >
+                    <div class="flex items-center justify-between">
+                        <label class="block text-xs font-bold text-light-on-surface-container-high dark:text-dark-on-surface-container-high">ملاحظة (اختياري)</label>
+                        <button
+                            type="button"
+                            x-show="!$store.ui.returnModal.notes"
+                            @click="$store.ui.returnModal.notesExpanded = false"
+                            class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant hover:underline"
+                        >إخفاء</button>
+                    </div>
+                    <input
+                        type="text"
+                        maxlength="500"
+                        x-model="$store.ui.returnModal.notes"
+                        :disabled="$store.ui.returnModal.submitting"
+                        placeholder="مثال: استبدال أو طلب العميل..."
+                        class="w-full h-11 px-3.5 rounded-xl bg-light-surface dark:bg-dark-surface border border-light-outline dark:border-dark-outline text-xs font-semibold text-light-on-surface dark:text-dark-on-surface focus:outline-none focus:border-emerald-600"
+                    >
+                </div>
             </div>
         </div>
 
-        {{-- Sticky Footer: Live Return Total + Confirm Button --}}
+        {{-- Polished Sticky Footer Bar --}}
         <div class="pt-3 border-t border-light-outline-variant dark:border-dark-outline space-y-2.5 shrink-0">
-            <div class="flex items-center justify-between gap-2 text-xs tabular-nums">
-                <span class="font-extrabold text-light-on-surface-variant dark:text-dark-on-surface-variant">إجمالي المرتجع:</span>
-                <div class="flex flex-wrap items-center justify-end gap-1.5">
+            <div class="flex items-center justify-between gap-2 tabular-nums">
+                <div class="min-w-0">
+                    <div class="text-xs font-extrabold text-light-on-surface dark:text-dark-on-surface">إجمالي المرتجع</div>
+                    <div
+                        x-cloak
+                        x-show="$store.ui.returnSelectedBaseUnitsTotal > 0"
+                        class="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 mt-0.5"
+                        x-text="'يعود للمخزون • ' + ($store.ui.returnModal.settlement_type === 'cash' ? 'رد نقدي (كاش)' : 'خصم من المديونية')"
+                    ></div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
                     <template x-for="entry in $store.ui.returnTotalsByCurrency" :key="'rtot-' + entry.currency_code">
                         <span
-                            class="px-2.5 py-1 rounded-lg bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text font-extrabold text-sm"
+                            class="px-3 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-200 font-extrabold text-base"
                             x-text="$store.ui.formatMoney(entry.amount) + ' ' + entry.symbol"
                         ></span>
                     </template>
-                    <span x-show="$store.ui.returnTotalsByCurrency.length === 0" class="font-extrabold text-light-on-surface-variant dark:text-dark-on-surface-variant text-sm">0</span>
+                    <span
+                        x-show="$store.ui.returnTotalsByCurrency.length === 0"
+                        class="font-extrabold text-light-on-surface-variant dark:text-dark-on-surface-variant text-base"
+                        x-text="'0 ' + $store.ui.currencySymbol($store.ui.returnModal.currency_code || 'SAR')"
+                    ></span>
                 </div>
             </div>
 
-            <div class="jawas-modal-actions !pt-0">
+            <div class="flex items-center gap-2">
                 <button
                     type="button"
                     @click="$store.ui.submitSalesReturn()"
                     :disabled="$store.ui.returnModal.submitting || !$store.ui.hasOpenCycle || $store.ui.returnSelectedBaseUnitsTotal <= 0"
-                    class="jawas-modal-btn-primary bg-warning text-on-warning text-sm shadow-sm hover:opacity-95 transition disabled:opacity-50"
+                    class="jawas-tap flex-1 h-12 rounded-2xl text-sm font-extrabold shadow-sm transition flex items-center justify-center gap-2"
+                    :class="(!$store.ui.returnModal.submitting && $store.ui.hasOpenCycle && $store.ui.returnSelectedBaseUnitsTotal > 0)
+                        ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                        : 'bg-slate-200 dark:bg-slate-700 text-slate-400 dark:text-slate-400 cursor-not-allowed shadow-none'"
                 >
-                    <span x-show="!$store.ui.returnModal.submitting">تأكيد وتسجيل المرتجع</span>
-                    <span x-cloak x-show="$store.ui.returnModal.submitting">جاري تسجيل المرتجع...</span>
+                    <span x-show="!$store.ui.returnModal.submitting">تأكيد وإصدار سند المرتجع</span>
+                    <span x-cloak x-show="$store.ui.returnModal.submitting">جاري إصدار السند...</span>
                 </button>
                 <button
                     type="button"
                     @click="$store.ui.closeSalesReturnModal()"
                     :disabled="$store.ui.returnModal.submitting"
-                    class="jawas-modal-btn-secondary bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-sm disabled:opacity-50"
+                    class="px-4 h-12 rounded-2xl bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface-container-high dark:text-dark-on-surface-container-high text-sm font-bold disabled:opacity-50 shrink-0"
                 >إلغاء</button>
             </div>
         </div>

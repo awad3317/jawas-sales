@@ -97,7 +97,7 @@ class DistributorCustodyHistoryUiAndPhotoTest extends TestCase
             ->assertOk()
             ->assertSee('getCustodyPhotoBlob', false)
             ->assertSee('URL.revokeObjectURL', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=27', false);
+            ->assertSee('assets/css/distributor-overrides.css?v=28', false);
 
         $this->get('/app/custody')
             ->assertOk()

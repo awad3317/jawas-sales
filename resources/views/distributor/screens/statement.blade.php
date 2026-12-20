@@ -260,7 +260,11 @@
                     </template>
 
                     <template x-if="pendingEntry.entry_type === 'return'">
-                        <div class="jawas-ledger-card jawas-ledger-return w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-warning border-r-4 p-3.5 shadow-2xs flex items-start justify-between gap-3">
+                        <button
+                            type="button"
+                            @click="openReturnEntryReceipt(pendingEntry)"
+                            class="jawas-ledger-card jawas-ledger-return jawas-tap w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-warning border-r-4 p-3.5 shadow-2xs flex items-start justify-between gap-3 hover:opacity-95 transition"
+                        >
                             <div class="min-w-0 space-y-1">
                                 <div class="flex items-center gap-1.5 flex-wrap">
                                     <span class="px-2 py-0.5 rounded-md bg-light-warning-bg dark:bg-dark-warning-bg text-light-warning-text dark:text-dark-warning-text text-[11px] font-extrabold">مرتجع مبيعات</span>
@@ -294,8 +298,11 @@
                                     <span x-text="Number(pendingEntry.credit) > 0 ? ('له ' + formatMoney(pendingEntry.credit)) : ('رد كاش ' + formatMoney(pendingEntry.amount_original || (pendingEntry.sales_return ? pendingEntry.sales_return.total_amount : 0)))"></span>
                                     <span x-text="$store.ui.currencySymbol(pendingEntry.account_currency_code || pendingEntry.currency_code || currentAccountCurrencyCode)"></span>
                                 </div>
+                                <div class="text-[10px] font-bold text-primary dark:text-dark-success-text underline">
+                                    معاينة / طباعة
+                                </div>
                             </div>
-                        </div>
+                        </button>
                     </template>
                 </div>
             </template>
@@ -418,12 +425,15 @@
                         </button>
                     </template>
 
-                    {{-- Informational Opening Balance / Return / Adjustment Entry (Non-clickable) --}}
+                    {{-- Informational Opening Balance / Return / Adjustment Entry --}}
                     <template x-if="!isEntryPrintable(entry)">
                         <div
+                            role="button"
+                            tabindex="0"
+                            @click="if (entry.entry_type === 'return') { openReturnEntryReceipt(entry); }"
                             class="jawas-ledger-card w-full text-right rounded-xl bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline border-r-4 p-3.5 shadow-2xs flex items-start justify-between gap-3"
                             :class="entry.entry_type === 'return'
-                                ? 'jawas-ledger-return'
+                                ? 'jawas-ledger-return jawas-tap hover:border-amber-500/70 transition cursor-pointer'
                                 : (entry.entry_type === 'opening_balance' ? 'jawas-ledger-opening' : (Number(entry.debit) > 0 ? 'jawas-ledger-invoice' : 'jawas-ledger-payment'))"
                         >
                             <div class="min-w-0 space-y-1">
@@ -502,6 +512,12 @@
                                     class="text-[11px] font-bold text-light-on-surface-variant dark:text-dark-on-surface-variant"
                                     x-text="'الرصيد: ' + $store.ui.balance.text(entry.running_balance, currentAccountCurrencyCode)"
                                 ></div>
+                                <div
+                                    x-show="entry.entry_type === 'return'"
+                                    class="text-[10px] font-bold text-primary dark:text-dark-success-text"
+                                >
+                                    معاينة / طباعة
+                                </div>
                             </div>
                         </div>
                     </template>

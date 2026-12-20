@@ -568,7 +568,7 @@ class AdminOperationalPolishV2Test extends TestCase
         $this->assertStringContainsString('openDistributorClearanceModal', $adminHtml);
 
         $appHtml = (string) $this->get('/app')->assertOk()->getContent();
-        $this->assertStringContainsString('assets/css/distributor-overrides.css?v=27', $appHtml);
+        $this->assertStringContainsString('assets/css/distributor-overrides.css?v=28', $appHtml);
         $this->assertStringContainsString('formatExchangeRate', $appHtml);
 
         $posHtml = (string) $this->get('/app/pos')->assertOk()->getContent();
@@ -581,6 +581,6 @@ class AdminOperationalPolishV2Test extends TestCase
         $this->assertStringContainsString('deleteDistributorClearance', $adminApiJs);
 
         $this->assertStringContainsString('jawas-admin-pwa-v24', (string) $this->get('/admin/sw.js')->assertOk()->getContent());
-        $this->assertStringContainsString('jawas-distributor-pwa-v27', (string) file_get_contents(public_path('sw.js')));
+        $this->assertStringContainsString('jawas-distributor-pwa-v28', (string) file_get_contents(public_path('sw.js')));
     }
 }

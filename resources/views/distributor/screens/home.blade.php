@@ -40,17 +40,18 @@
                         </h1>
                         <span
                             class="jawas-status-pill"
-                            :class="!$store.ui.isOnline ? 'is-offline' : (($store.ui.pendingSyncCount > 0 || $store.ui.syncingOutbox) ? 'is-syncing' : 'is-online')"
+                            :class="!$store.ui.isOnline ? 'is-offline' : ($store.ui.networkQuality === 'slow' ? 'is-slow' : (($store.ui.pendingSyncCount > 0 || $store.ui.syncingOutbox) ? 'is-syncing' : 'is-online'))"
                         >
                             <span
                                 class="jawas-status-dot"
-                                :class="!$store.ui.isOnline ? 'bg-red-400' : (($store.ui.pendingSyncCount > 0 || $store.ui.syncingOutbox) ? 'bg-amber-300 animate-pulse' : 'bg-emerald-300')"
+                                :class="!$store.ui.isOnline ? 'bg-red-400' : ($store.ui.networkQuality === 'slow' ? 'bg-amber-300' : (($store.ui.pendingSyncCount > 0 || $store.ui.syncingOutbox) ? 'bg-amber-300 animate-pulse' : 'bg-emerald-300'))"
                             ></span>
                             <span x-show="!$store.ui.isOnline">أوفلاين</span>
-                            <span x-cloak x-show="$store.ui.isOnline && ($store.ui.pendingSyncCount > 0 || $store.ui.syncingOutbox)">
+                            <span x-cloak x-show="$store.ui.isOnline && $store.ui.networkQuality === 'slow'">اتصال ضعيف • عرض محفوظ</span>
+                            <span x-cloak x-show="$store.ui.isOnline && $store.ui.networkQuality !== 'slow' && ($store.ui.pendingSyncCount > 0 || $store.ui.syncingOutbox)">
                                 جاري المزامنة (<span class="tabular-nums" x-text="$store.ui.pendingSyncCount">0</span>)...
                             </span>
-                            <span x-show="$store.ui.isOnline && $store.ui.pendingSyncCount === 0 && !$store.ui.syncingOutbox">متصل</span>
+                            <span x-show="$store.ui.isOnline && $store.ui.networkQuality !== 'slow' && $store.ui.pendingSyncCount === 0 && !$store.ui.syncingOutbox">متصل</span>
                         </span>
                         <span class="sr-only">ريال يمني</span>
                     </div>
@@ -89,6 +90,21 @@
                     <span>تحديث البيانات</span>
                 </button>
             </div>
+        </div>
+
+        {{-- Compact Slow-Network Banner with 1-Tap Retry --}}
+        <div
+            x-cloak
+            x-show="$store.ui.isOnline && $store.ui.networkQuality === 'slow'"
+            class="mt-2.5 px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-300/40 text-amber-50 text-[11px] font-extrabold flex items-center justify-between gap-2"
+        >
+            <span class="truncate">اتصال ضعيف • عرض محفوظ</span>
+            <button
+                type="button"
+                @click="$store.ui.retryNetworkNow().then(() => fetchCustomers({ bypassSlowCooldown: true }))"
+                :disabled="$store.ui.syncing"
+                class="px-2.5 py-1 rounded-lg bg-amber-300 text-slate-900 text-[11px] font-extrabold shrink-0 disabled:opacity-60"
+            >جرّب التحديث</button>
         </div>
 
         {{-- Compact Outbox Sync Badge --}}

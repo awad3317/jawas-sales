@@ -179,6 +179,21 @@
             </div>
         </section>
 
+        {{-- Subtle Slow-Network Fallback Note --}}
+        <div
+            x-cloak
+            x-show="statementSlowNote !== '' || ($store.ui.isOnline && $store.ui.networkQuality === 'slow')"
+            class="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300/80 dark:border-amber-700/70 px-3 py-2 text-[11px] font-bold text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2"
+        >
+            <span x-text="statementSlowNote || 'اتصال ضعيف — تم عرض آخر نسخة محفوظة'"></span>
+            <button
+                type="button"
+                @click="$store.ui.retryNetworkNow().then(() => loadStatement({ bypassSlowCooldown: true }))"
+                :disabled="loadingStatement || $store.ui.syncing"
+                class="px-2 py-0.5 rounded-lg bg-amber-200 dark:bg-amber-800/70 text-amber-950 dark:text-amber-100 font-extrabold shrink-0 disabled:opacity-60"
+            >جرّب التحديث</button>
+        </div>
+
         {{-- Filter Pills: الكل / فواتير المبيعات / سندات قبض / المرتجعات + إرجاع من فاتورة --}}
         <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-1 min-w-0">

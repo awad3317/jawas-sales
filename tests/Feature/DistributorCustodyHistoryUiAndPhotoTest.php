@@ -95,8 +95,8 @@ class DistributorCustodyHistoryUiAndPhotoTest extends TestCase
     {
         $this->get('/app')
             ->assertOk()
-            ->assertSee('js/jawas-distributor-app.js?v=33', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=33', false);
+            ->assertSee('js/jawas-distributor-app.js?v=34', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=34', false);
 
         $distributorAppJs = (string) file_get_contents(public_path('js/jawas-distributor-app.js'));
         $this->assertStringContainsString('getCustodyPhotoBlob', $distributorAppJs);

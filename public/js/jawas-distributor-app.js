@@ -355,6 +355,9 @@
 
             isDark: document.documentElement.classList.contains('dark'),
             isOnline: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+            networkQuality: (window.JawasApi && typeof window.JawasApi.getNetworkQuality === 'function')
+                ? window.JawasApi.getNetworkQuality()
+                : ((typeof navigator !== 'undefined' && navigator.onLine === false) ? 'offline' : 'online'),
             hasApiSession: Boolean(window.JawasApi && window.JawasApi.getToken()),
             bootstrapLoaded: Boolean(cachedSnap),
             syncing: false,
@@ -435,7 +438,8 @@
                 notesExpanded: false,
                 items: [],
                 submitting: false,
-                errorMessage: ''
+                errorMessage: '',
+                slowNote: ''
             },
 
             statementShareModal: {
@@ -470,10 +474,20 @@
 
                 window.addEventListener('online', function () {
                     self.isOnline = true;
+                    if (window.JawasApi && typeof window.JawasApi.clearSlowCooldown === 'function') {
+                        window.JawasApi.clearSlowCooldown(true);
+                    }
+                    self.networkQuality = 'online';
                 });
 
                 window.addEventListener('offline', function () {
                     self.isOnline = false;
+                    self.networkQuality = 'offline';
+                });
+
+                window.addEventListener('jawas:network-quality-changed', function (e) {
+                    var q = (e && e.detail && e.detail.quality) || (self.isOnline ? 'online' : 'offline');
+                    self.networkQuality = q;
                 });
 
                 window.addEventListener('jawas:bootstrap-updated', function (e) {
@@ -2594,7 +2608,8 @@
                     notesExpanded: false,
                     items: builtRows,
                     submitting: false,
-                    errorMessage: ''
+                    errorMessage: '',
+                    slowNote: ''
                 };
 
                 if (shouldRefreshFromServer) {
@@ -2629,14 +2644,26 @@
                 this.persistOptimisticSnapshot();
             },
 
-            refreshReturnModalFromServer: function (invoiceIdNum, preserveErrorMessage) {
+            refreshReturnModalFromServer: function (invoiceIdNum, preserveErrorMessage, opts) {
                 var self = this;
+                var bypassCooldown = Boolean(opts && opts.bypassSlowCooldown);
                 if (!this.isOnline || !window.JawasApi || !invoiceIdNum) {
                     return Promise.resolve();
                 }
 
+                if (!bypassCooldown && typeof window.JawasApi.isSlowCooldown === 'function' && window.JawasApi.isSlowCooldown()) {
+                    self.returnModal.loading = false;
+                    if (self.returnModal.items.length > 0) {
+                        self.returnModal.slowNote = 'تعذّر تحديث الكميات لضعف الاتصال — البيانات المحلية معروضة';
+                    }
+                    return Promise.resolve();
+                }
+
+                var reqOpts = { timeoutMs: 4500, bypassSlowCooldown: bypassCooldown };
+
                 var applyFetchedInvoice = function (fetchedInv) {
                     self.returnModal.loading = false;
+                    self.returnModal.slowNote = '';
                     if (!fetchedInv) {
                         return;
                     }
@@ -2667,15 +2694,26 @@
                     self.syncReturnSettlementWithCashAvailability();
                 };
 
+                var handleSlowOrError = function (res) {
+                    self.returnModal.loading = false;
+                    if (res && res.isNetworkError) {
+                        self.returnModal.slowNote = 'تعذّر تحديث الكميات لضعف الاتصال — البيانات المحلية معروضة';
+                        if (self.returnModal.items.length === 0 && !preserveErrorMessage) {
+                            self.returnModal.errorMessage = 'تعذّر تحميل أصناف الفاتورة بسبب ضعف الاتصال.';
+                        }
+                        return;
+                    }
+                    if (self.returnModal.items.length === 0 && !preserveErrorMessage) {
+                        self.returnModal.errorMessage = (res && res.message) || 'تعذر تحميل أصناف الفاتورة للإرجاع.';
+                    }
+                };
+
                 var fetchViaInvoiceEndpoint = function () {
-                    return window.JawasApi.getInvoice(invoiceIdNum).then(function (res) {
+                    return window.JawasApi.getInvoice(invoiceIdNum, reqOpts).then(function (res) {
                         if (res && res.ok && res.data) {
                             applyFetchedInvoice(res.data);
                         } else {
-                            self.returnModal.loading = false;
-                            if (self.returnModal.items.length === 0 && !preserveErrorMessage) {
-                                self.returnModal.errorMessage = (res && res.message) || 'تعذر تحميل أصناف الفاتورة للإرجاع.';
-                            }
+                            handleSlowOrError(res);
                         }
                     });
                 };
@@ -2684,7 +2722,7 @@
                     return window.JawasApi.getCustomerReturnableInvoices(this.returnModal.customer_id, {
                         q: this.returnModal.invoice_number,
                         per_page: 25
-                    }).then(function (res) {
+                    }, reqOpts).then(function (res) {
                         if (res && res.ok && Array.isArray(res.data)) {
                             var match = res.data.find(function (cand) {
                                 return Number(cand.id) === invoiceIdNum;
@@ -2693,6 +2731,9 @@
                                 applyFetchedInvoice(match);
                                 return;
                             }
+                        } else if (res && res.isNetworkError) {
+                            handleSlowOrError(res);
+                            return;
                         }
                         return fetchViaInvoiceEndpoint();
                     });
@@ -3893,8 +3934,17 @@
                 } catch (err) {}
             },
 
-            refreshData: function (silent) {
+            retryNetworkNow: function () {
+                if (window.JawasApi && typeof window.JawasApi.clearSlowCooldown === 'function') {
+                    window.JawasApi.clearSlowCooldown(false);
+                }
+                this.networkQuality = this.isOnline ? 'online' : 'offline';
+                return this.refreshData(false, { bypassSlowCooldown: true });
+            },
+
+            refreshData: function (silent, opts) {
                 var self = this;
+                var bypassCooldown = Boolean(opts && opts.bypassSlowCooldown);
                 if (!window.JawasApi || !window.JawasApi.getToken()) {
                     return Promise.resolve();
                 }
@@ -3906,13 +3956,19 @@
                     return Promise.resolve();
                 }
 
+                if (silent && !bypassCooldown && typeof window.JawasApi.isSlowCooldown === 'function' && window.JawasApi.isSlowCooldown()) {
+                    this.networkQuality = 'slow';
+                    return Promise.resolve({ ok: true, fromCache: true, skippedDueToSlow: true });
+                }
+
                 this.syncing = true;
 
                 var hasPendingOutbox = Array.isArray(self.outboxItems) && self.outboxItems.some(function (i) {
                     return i && i.status === 'pending';
                 });
-                var syncPromise = (window.JawasOffline && (!silent || hasPendingOutbox))
-                    ? window.JawasOffline.syncOutbox()
+                var forceManualSync = !silent || bypassCooldown;
+                var syncPromise = (window.JawasOffline && (forceManualSync || hasPendingOutbox))
+                    ? window.JawasOffline.syncOutbox(forceManualSync)
                     : Promise.resolve({ synced: 0, duplicate: 0, failed: 0, skipped: true });
 
                 return syncPromise
@@ -3922,11 +3978,17 @@
                         if (syncedAny && window.JawasApi.getBootstrap()) {
                             return { ok: true, data: window.JawasApi.getBootstrap() };
                         }
-                        return window.JawasApi.refreshBootstrap();
+                        if (syncSummary && syncSummary.networkAborted && !forceManualSync) {
+                            return { ok: false, isNetworkError: true, isTimeout: true, message: 'اتصال ضعيف — يتم عرض البيانات المحفوظة.' };
+                        }
+                        return window.JawasApi.refreshBootstrap({ bypassSlowCooldown: bypassCooldown });
                     })
                     .then(function (res) {
                         self.syncing = false;
                         self.reloadOutbox();
+                        if (window.JawasApi && typeof window.JawasApi.getNetworkQuality === 'function') {
+                            self.networkQuality = window.JawasApi.getNetworkQuality();
+                        }
                         if (res && res.ok && res.data) {
                             self.applyBootstrap(res.data);
                             if (!silent) {
@@ -4279,6 +4341,7 @@
                 apiCustomers: snap && Array.isArray(snap.customers) ? snap.customers : [],
                 apiReady: Boolean(snap && Array.isArray(snap.customers)),
                 loadingCustomers: false,
+                customersAbortController: null,
                 selectedRegionId: '',
                 hasDebtOnly: false,
                 searchOpen: false,
@@ -4370,8 +4433,9 @@
                     }, 280);
                 },
 
-                fetchCustomers: function () {
+                fetchCustomers: function (opts) {
                     var self = this;
+                    var bypassCooldown = Boolean(opts && opts.bypassSlowCooldown);
                     if (!window.JawasApi || !window.JawasApi.getToken()) {
                         return;
                     }
@@ -4379,13 +4443,31 @@
                         this.apiReady = true;
                         return;
                     }
+                    if (!bypassCooldown && typeof window.JawasApi.isSlowCooldown === 'function' && window.JawasApi.isSlowCooldown()) {
+                        this.apiReady = true;
+                        return;
+                    }
 
-                    this.loadingCustomers = true;
+                    if (this.customersAbortController) {
+                        try { this.customersAbortController.abort(); } catch (e) {}
+                    }
+                    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                    this.customersAbortController = controller;
+
+                    if (!this.apiReady) {
+                        this.loadingCustomers = true;
+                    }
                     window.JawasApi.getCustomers({
                         region_id: this.selectedRegionId,
                         search: this.searchQuery,
                         has_debt: this.hasDebtOnly
+                    }, {
+                        signal: controller ? controller.signal : null,
+                        bypassSlowCooldown: bypassCooldown
                     }).then(function (res) {
+                        if (res && res.isAborted) {
+                            return;
+                        }
                         self.loadingCustomers = false;
                         if (res.ok && Array.isArray(res.data)) {
                             self.apiCustomers = res.data;
@@ -5655,6 +5737,8 @@
                 autoSelectedCurrencyOnce: false,
                 filterType: '',
                 loadingStatement: false,
+                statementSlowNote: '',
+                statementAbortController: null,
                 loadingEntryId: null,
                 apiStatement: null,
                 pendingOutboxEntries: [],
@@ -5670,6 +5754,7 @@
                 returnableFilterDays: '',
                 returnableFilterCurrency: '',
                 returnableSearchTimer: null,
+                returnableAbortController: null,
                 returnableRequestSeq: 0,
                 returnableCurrenciesSeen: {},
                 editModalOpen: false,
@@ -6357,8 +6442,9 @@
                     this.loadStatement();
                 },
 
-                loadStatement: function () {
+                loadStatement: function (opts) {
                     var self = this;
+                    var bypassCooldown = Boolean(opts && opts.bypassSlowCooldown);
                     var serverId = this.resolvedServerCustomerId;
                     if (!serverId || !window.JawasApi || !window.JawasApi.getToken()) {
                         return Promise.resolve();
@@ -6368,13 +6454,21 @@
                         ? window.JawasApi.fetchCustomerStatement
                         : window.JawasApi.getCustomerStatement;
 
+                    if (this.statementAbortController) {
+                        try { this.statementAbortController.abort(); } catch (e) {}
+                    }
+                    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                    this.statementAbortController = controller;
+
                     if (!this.apiStatement) {
                         this.loadingStatement = true;
                     }
 
                     var statementFilters = {
                         type: this.filterType,
-                        per_page: 100
+                        per_page: 100,
+                        bypassSlowCooldown: bypassCooldown,
+                        signal: controller ? controller.signal : null
                     };
                     if (this.selectedAccountId) {
                         statementFilters.customer_account_id = this.selectedAccountId;
@@ -6384,9 +6478,17 @@
                     }
 
                     return fetchFn(serverId, statementFilters).then(function (res) {
+                        if (res && res.isAborted) {
+                            return;
+                        }
                         self.loadingStatement = false;
                         if (res && res.ok && res.data) {
                             self.apiStatement = res.data;
+                            if (res.isSlowFallback) {
+                                self.statementSlowNote = 'اتصال ضعيف — تم عرض آخر نسخة محفوظة';
+                            } else if (!res.fromCache) {
+                                self.statementSlowNote = '';
+                            }
                             if (res.data.selected_account) {
                                 self.selectedAccountId = res.data.selected_account.id || self.selectedAccountId;
                                 self.selectedAccountCurrency = String(res.data.selected_account.currency_code || self.selectedAccountCurrency || 'SAR').toUpperCase();
@@ -6410,6 +6512,8 @@
                                 }
                                 self.autoSelectedCurrencyOnce = true;
                             }
+                        } else if (res && res.isNetworkError && self.apiStatement) {
+                            self.statementSlowNote = 'اتصال ضعيف — تم عرض آخر نسخة محفوظة';
                         }
                     });
                 },
@@ -6653,12 +6757,24 @@
                         return Promise.resolve();
                     }
 
+                    if (typeof window.JawasApi.isSlowCooldown === 'function' && window.JawasApi.isSlowCooldown()) {
+                        this.loadingReturnableInvoices = false;
+                        this.loadingMoreReturnableInvoices = false;
+                        return Promise.resolve();
+                    }
+
+                    if (this.returnableAbortController) {
+                        try { this.returnableAbortController.abort(); } catch (e) {}
+                    }
+                    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                    this.returnableAbortController = controller;
+
                     var targetPage = Math.max(1, Number(page) || 1);
                     var seq = ++this.returnableRequestSeq;
 
                     if (append) {
                         this.loadingMoreReturnableInvoices = true;
-                    } else {
+                    } else if (this.returnableInvoices.length === 0) {
                         this.loadingReturnableInvoices = true;
                     }
 
@@ -6678,8 +6794,10 @@
                         params.days = Number(this.returnableFilterDays);
                     }
 
-                    return window.JawasApi.getCustomerReturnableInvoices(serverId, params).then(function (res) {
-                        if (seq !== self.returnableRequestSeq) {
+                    return window.JawasApi.getCustomerReturnableInvoices(serverId, params, {
+                        signal: controller ? controller.signal : null
+                    }).then(function (res) {
+                        if ((res && res.isAborted) || seq !== self.returnableRequestSeq) {
                             return;
                         }
                         self.loadingReturnableInvoices = false;

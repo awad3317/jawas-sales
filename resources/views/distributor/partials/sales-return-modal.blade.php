@@ -75,6 +75,14 @@
                 x-text="$store.ui.returnModal.errorMessage"
             ></div>
 
+            {{-- Slow-Network Inline Note (Modal stays responsive with cached items) --}}
+            <div
+                x-cloak
+                x-show="$store.ui.returnModal.slowNote && $store.ui.returnModal.slowNote !== ''"
+                class="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/70 px-3 py-2 text-[11px] font-bold text-amber-900 dark:text-amber-200"
+                x-text="$store.ui.returnModal.slowNote"
+            ></div>
+
             {{-- No Open Cycle Guard --}}
             <div
                 x-cloak

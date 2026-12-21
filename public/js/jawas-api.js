@@ -9,6 +9,163 @@
     var LOGIN_PATH = '/app/login';
     var HOME_PATH = '/app';
     var API_BASE = '/api/v1/distributor';
+    var READ_TIMEOUT_MS = 5000;
+    var WRITE_TIMEOUT_MS = 15000;
+    var UPLOAD_TIMEOUT_MS = 25000;
+    var SLOW_COOLDOWN_MS = 25000;
+
+    var networkQuality = (typeof navigator !== 'undefined' && navigator.onLine === false) ? 'offline' : 'online';
+    var slowUntil = 0;
+    var consecutiveSlowFailures = 0;
+
+    function dispatchNetworkQuality() {
+        try {
+            window.dispatchEvent(new CustomEvent('jawas:network-quality-changed', {
+                detail: {
+                    quality: getNetworkQuality(),
+                    slowUntil: slowUntil
+                }
+            }));
+        } catch (err) {}
+    }
+
+    function isSlowCooldown() {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            return false;
+        }
+        if (slowUntil > 0 && Date.now() >= slowUntil) {
+            slowUntil = 0;
+            if (networkQuality === 'slow') {
+                networkQuality = 'online';
+                dispatchNetworkQuality();
+            }
+            return false;
+        }
+        return slowUntil > Date.now();
+    }
+
+    function getNetworkQuality() {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            return 'offline';
+        }
+        if (isSlowCooldown()) {
+            return 'slow';
+        }
+        return 'online';
+    }
+
+    function clearSlowCooldown(silent) {
+        var changed = (slowUntil > 0 || networkQuality === 'slow');
+        slowUntil = 0;
+        consecutiveSlowFailures = 0;
+        networkQuality = (typeof navigator !== 'undefined' && navigator.onLine === false) ? 'offline' : 'online';
+        if (changed && !silent) {
+            dispatchNetworkQuality();
+        }
+    }
+
+    function markNetworkSuccess(elapsedMs, wasBypass) {
+        if (wasBypass || elapsedMs < 3500) {
+            clearSlowCooldown(false);
+        } else {
+            consecutiveSlowFailures = 0;
+        }
+    }
+
+    function markNetworkFailure(isTimeout, isRead) {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            networkQuality = 'offline';
+            dispatchNetworkQuality();
+            return;
+        }
+        consecutiveSlowFailures += 1;
+        if ((isTimeout && isRead) || consecutiveSlowFailures >= 2) {
+            slowUntil = Date.now() + SLOW_COOLDOWN_MS;
+            networkQuality = 'slow';
+            dispatchNetworkQuality();
+        }
+    }
+
+    window.addEventListener('offline', function () {
+        networkQuality = 'offline';
+        dispatchNetworkQuality();
+    });
+
+    window.addEventListener('online', function () {
+        clearSlowCooldown(true);
+        networkQuality = 'online';
+        dispatchNetworkQuality();
+    });
+
+    /**
+     * Execute fetch with strict AbortController timeout and optional caller cancellation signal.
+     */
+    function fetchWithTimeout(url, fetchOptions, timeoutMs, externalSignal) {
+        var ms = Number(timeoutMs) > 0 ? Number(timeoutMs) : READ_TIMEOUT_MS;
+        if (typeof AbortController === 'undefined') {
+            return window.fetch(url, fetchOptions);
+        }
+
+        var controller = new AbortController();
+        var timedOut = false;
+        var callerAborted = false;
+
+        var onExternalAbort = function () {
+            callerAborted = true;
+            controller.abort();
+        };
+
+        if (externalSignal) {
+            if (externalSignal.aborted) {
+                var preErr = new Error('تم إلغاء الطلب.');
+                preErr.name = 'AbortError';
+                preErr.isAborted = true;
+                preErr.isTimeout = false;
+                preErr.isNetworkError = false;
+                return Promise.reject(preErr);
+            }
+            externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+        }
+
+        var timer = setTimeout(function () {
+            timedOut = true;
+            controller.abort();
+        }, ms);
+
+        var opts = Object.assign({}, fetchOptions || {}, { signal: controller.signal });
+
+        return window.fetch(url, opts)
+            .catch(function (err) {
+                if (timedOut) {
+                    var timeoutErr = new Error('انتهت مهلة الاتصال بالخادم (الشبكة بطيئة جداً).');
+                    timeoutErr.name = 'TimeoutError';
+                    timeoutErr.isTimeout = true;
+                    timeoutErr.isAborted = false;
+                    timeoutErr.isNetworkError = true;
+                    throw timeoutErr;
+                }
+                if (callerAborted || (err && err.name === 'AbortError')) {
+                    var abortErr = new Error('تم إلغاء الطلب.');
+                    abortErr.name = 'AbortError';
+                    abortErr.isAborted = true;
+                    abortErr.isTimeout = false;
+                    abortErr.isNetworkError = false;
+                    throw abortErr;
+                }
+                if (err && typeof err === 'object') {
+                    err.isTimeout = false;
+                    err.isAborted = false;
+                    err.isNetworkError = true;
+                }
+                throw err;
+            })
+            .finally(function () {
+                clearTimeout(timer);
+                if (externalSignal) {
+                    externalSignal.removeEventListener('abort', onExternalAbort);
+                }
+            });
+    }
 
     var ARABIC_INDIC = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
     var EASTERN_ARABIC = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
@@ -535,6 +692,7 @@
     function request(path, options) {
         var opts = options || {};
         var method = (opts.method || 'GET').toUpperCase();
+        var isRead = (method === 'GET' || method === 'HEAD');
         var headers = Object.assign({
             'Accept': 'application/json',
             'X-Requested-With': 'XMLHttpRequest'
@@ -557,12 +715,25 @@
             ? path
             : API_BASE + (path.charAt(0) === '/' ? path : '/' + path);
 
-        return window.fetch(url, {
-            method: method,
-            headers: headers,
-            body: method === 'GET' || method === 'HEAD' ? undefined : body
-        }).then(function (response) {
+        var timeoutMs = Number(opts.timeoutMs) > 0
+            ? Number(opts.timeoutMs)
+            : (isRead ? READ_TIMEOUT_MS : (isFormData ? UPLOAD_TIMEOUT_MS : WRITE_TIMEOUT_MS));
+        var startedAt = Date.now();
+
+        return fetchWithTimeout(
+            url,
+            {
+                method: method,
+                headers: headers,
+                body: isRead ? undefined : body
+            },
+            timeoutMs,
+            opts.signal || null
+        ).then(function (response) {
             return response.text().then(function (rawText) {
+                var elapsedMs = Date.now() - startedAt;
+                markNetworkSuccess(elapsedMs, Boolean(opts.bypassSlowCooldown));
+
                 var json = null;
                 if (rawText) {
                     try {
@@ -582,6 +753,8 @@
                 return {
                     ok: response.ok && (!json || json.success !== false),
                     isNetworkError: false,
+                    isTimeout: false,
+                    isAborted: false,
                     status: response.status,
                     payload: json,
                     data: json && json.data !== undefined ? json.data : null,
@@ -593,23 +766,41 @@
                     errorList: validationList
                 };
             });
-        }).catch(function () {
+        }).catch(function (err) {
+            var isAborted = Boolean(err && err.isAborted);
+            var isTimeout = Boolean(err && err.isTimeout);
+
+            if (!isAborted) {
+                markNetworkFailure(isTimeout, isRead);
+            }
+
             return {
                 ok: false,
-                isNetworkError: true,
+                isNetworkError: !isAborted,
+                isTimeout: isTimeout,
+                isAborted: isAborted,
                 status: 0,
                 payload: null,
                 data: null,
                 meta: null,
-                message: 'تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت وحاول مرة أخرى.',
+                message: isTimeout
+                    ? 'انتهت مهلة الاتصال بالخادم (اتصال ضعيف). تم الاحتفاظ ببياناتك بأمان.'
+                    : (isAborted ? 'تم إلغاء الطلب.' : 'تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت وحاول مرة أخرى.'),
                 errors: {},
                 errorList: []
             };
         });
     }
 
-    function refreshBootstrap() {
-        return request('/bootstrap', { method: 'GET' }).then(function (res) {
+    function refreshBootstrap(opts) {
+        var reqOpts = { method: 'GET' };
+        if (opts && opts.bypassSlowCooldown) {
+            reqOpts.bypassSlowCooldown = true;
+        }
+        if (opts && opts.timeoutMs) {
+            reqOpts.timeoutMs = opts.timeoutMs;
+        }
+        return request('/bootstrap', reqOpts).then(function (res) {
             if (res.ok && res.data) {
                 setBootstrap(res.data);
             }
@@ -671,9 +862,19 @@
         return qs ? ('?' + qs) : '';
     }
 
-    function getCustomers(filters) {
+    function getCustomers(filters, opts) {
         var qs = buildQueryString(filters, ['region_id', 'search', 'has_debt']);
-        return request('/customers' + qs, { method: 'GET' }).then(function (res) {
+        var reqOpts = { method: 'GET' };
+        if (opts && opts.signal) {
+            reqOpts.signal = opts.signal;
+        }
+        if (opts && opts.bypassSlowCooldown) {
+            reqOpts.bypassSlowCooldown = true;
+        }
+        if (opts && opts.timeoutMs) {
+            reqOpts.timeoutMs = opts.timeoutMs;
+        }
+        return request('/customers' + qs, reqOpts).then(function (res) {
             if (res.ok && Array.isArray(res.data) && !qs) {
                 var snap = getBootstrap();
                 if (snap) {
@@ -861,14 +1062,16 @@
     function fetchCustomerStatement(customerId, filters) {
         var qs = buildQueryString(filters, ['customer_account_id', 'currency_code', 'type', 'from_date', 'to_date', 'per_page', 'page']);
         var cacheAccKey = (filters && filters.customer_account_id) || (filters && filters.currency_code) || null;
+        var bypassCooldown = Boolean(filters && filters.bypassSlowCooldown);
 
-        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if ((typeof navigator !== 'undefined' && navigator.onLine === false) || (!bypassCooldown && isSlowCooldown())) {
             var offlinePayload = resolveOfflineStatementFallback(customerId, filters);
             if (offlinePayload) {
                 return Promise.resolve({
                     ok: true,
                     isNetworkError: false,
                     isOfflineFallback: true,
+                    isSlowFallback: isSlowCooldown(),
                     fromCache: true,
                     status: 200,
                     data: offlinePayload,
@@ -877,9 +1080,15 @@
             }
         }
 
-        return request('/customers/' + encodeURIComponent(String(customerId)) + '/statement' + qs, {
-            method: 'GET'
-        }).then(function (res) {
+        var reqOpts = { method: 'GET', bypassSlowCooldown: bypassCooldown };
+        if (filters && filters.signal) {
+            reqOpts.signal = filters.signal;
+        }
+        if (filters && filters.timeoutMs) {
+            reqOpts.timeoutMs = filters.timeoutMs;
+        }
+
+        return request('/customers/' + encodeURIComponent(String(customerId)) + '/statement' + qs, reqOpts).then(function (res) {
             if (res.ok && res.data) {
                 if (!filters || (!filters.type && !filters.from_date && !filters.to_date)) {
                     setCachedCustomerStatement(customerId, res.data, cacheAccKey);
@@ -917,13 +1126,14 @@
                 return res;
             }
 
-            if (res.isNetworkError) {
+            if (res.isNetworkError && !res.isAborted) {
                 var fallbackData = resolveOfflineStatementFallback(customerId, filters);
                 if (fallbackData) {
                     return {
                         ok: true,
                         isNetworkError: false,
                         isOfflineFallback: true,
+                        isSlowFallback: Boolean(res.isTimeout || isSlowCooldown()),
                         fromCache: true,
                         status: 200,
                         data: fallbackData,
@@ -954,10 +1164,15 @@
             headers['Authorization'] = 'Bearer ' + token;
         }
 
-        return fetch(API_BASE + '/custodies/' + encodeURIComponent(String(custodyId)) + '/photo', {
-            method: 'GET',
-            headers: headers
-        }).then(function (response) {
+        return fetchWithTimeout(
+            API_BASE + '/custodies/' + encodeURIComponent(String(custodyId)) + '/photo',
+            {
+                method: 'GET',
+                headers: headers
+            },
+            WRITE_TIMEOUT_MS,
+            null
+        ).then(function (response) {
             if (!response.ok) {
                 var err = new Error('تعذر تحميل صورة السند.');
                 err.status = response.status;
@@ -987,8 +1202,18 @@
         return request('/invoices' + qs, { method: 'GET' });
     }
 
-    function getInvoice(invoiceId) {
-        return request('/invoices/' + encodeURIComponent(String(invoiceId)), { method: 'GET' });
+    function getInvoice(invoiceId, opts) {
+        var reqOpts = { method: 'GET' };
+        if (opts && opts.timeoutMs) {
+            reqOpts.timeoutMs = opts.timeoutMs;
+        }
+        if (opts && opts.signal) {
+            reqOpts.signal = opts.signal;
+        }
+        if (opts && opts.bypassSlowCooldown) {
+            reqOpts.bypassSlowCooldown = true;
+        }
+        return request('/invoices/' + encodeURIComponent(String(invoiceId)), reqOpts);
     }
 
     function createInvoice(invoicePayload) {
@@ -1022,11 +1247,19 @@
         });
     }
 
-    function getCustomerReturnableInvoices(customerId, params) {
+    function getCustomerReturnableInvoices(customerId, params, opts) {
         var qs = buildQueryString(params || {}, ['q', 'only_returnable', 'currency', 'days', 'page', 'per_page', 'limit']);
-        return request('/customers/' + encodeURIComponent(String(customerId)) + '/returnable-invoices' + qs, {
-            method: 'GET'
-        });
+        var reqOpts = { method: 'GET' };
+        if (opts && opts.timeoutMs) {
+            reqOpts.timeoutMs = opts.timeoutMs;
+        }
+        if (opts && opts.signal) {
+            reqOpts.signal = opts.signal;
+        }
+        if (opts && opts.bypassSlowCooldown) {
+            reqOpts.bypassSlowCooldown = true;
+        }
+        return request('/customers/' + encodeURIComponent(String(customerId)) + '/returnable-invoices' + qs, reqOpts);
     }
 
     function getReturns(filters) {
@@ -1056,6 +1289,14 @@
     window.JawasApi = {
         LOGIN_PATH: LOGIN_PATH,
         HOME_PATH: HOME_PATH,
+        READ_TIMEOUT_MS: READ_TIMEOUT_MS,
+        WRITE_TIMEOUT_MS: WRITE_TIMEOUT_MS,
+        UPLOAD_TIMEOUT_MS: UPLOAD_TIMEOUT_MS,
+        SLOW_COOLDOWN_MS: SLOW_COOLDOWN_MS,
+        fetchWithTimeout: fetchWithTimeout,
+        getNetworkQuality: getNetworkQuality,
+        isSlowCooldown: isSlowCooldown,
+        clearSlowCooldown: clearSlowCooldown,
         toWesternDigits: toWesternDigits,
         sanitizeLocalPhoneInput: sanitizeLocalPhoneInput,
         normalizeYemeniPhone: normalizeYemeniPhone,

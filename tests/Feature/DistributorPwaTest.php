@@ -37,8 +37,8 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=33', false)
-            ->assertSee('js/jawas-distributor-app.js?v=33', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=34', false)
+            ->assertSee('js/jawas-distributor-app.js?v=34', false)
             ->assertSee('defer src=', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('apple-touch-icon.png', false)
@@ -195,7 +195,7 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v33', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v34', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-192.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-512.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-maskable-512.png', $swContents);
@@ -292,8 +292,8 @@ class DistributorPwaTest extends TestCase
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
-        $this->assertStringContainsString('?v=33', $layoutContents);
-        $this->assertStringContainsString("asset('js/jawas-distributor-app.js') }}?v=33", $layoutContents);
+        $this->assertStringContainsString('?v=34', $layoutContents);
+        $this->assertStringContainsString("asset('js/jawas-distributor-app.js') }}?v=34", $layoutContents);
         $this->assertStringContainsString('apple-touch-icon.png', $layoutContents);
 
         $distributorAppJs = (string) file_get_contents(public_path('js/jawas-distributor-app.js'));
@@ -479,5 +479,59 @@ class DistributorPwaTest extends TestCase
         $this->assertStringContainsString('يُخصم من الدين أو يُسجَّل رصيداً له', $returnModalBlade);
         $this->assertStringContainsString('المتاح بصندوقك:', $returnModalBlade);
         $this->assertStringContainsString('سيتم تسجيله تلقائياً كرصيد في حساب البقالة.', $returnModalBlade);
+    }
+
+    public function test_distributor_lie_fi_resilience_timeouts_cooldown_and_non_blocking_ux_contracts(): void
+    {
+        $swContents = (string) file_get_contents(public_path('sw.js'));
+        $this->assertStringContainsString('jawas-distributor-pwa-v34', $swContents);
+        $this->assertStringContainsString("'/js/jawas-distributor-app.js?v=34'", $swContents);
+        $this->assertStringContainsString("'/assets/css/distributor-overrides.css?v=34'", $swContents);
+        $this->assertStringContainsString('NAV_BACKGROUND_TIMEOUT_MS = 4000', $swContents);
+        $this->assertStringContainsString('NAV_UNCACHED_TIMEOUT_MS = 3000', $swContents);
+        $this->assertStringContainsString('fetchWithTimeout', $swContents);
+        $this->assertStringContainsString('handleStaleWhileRevalidate', $swContents);
+        $this->assertStringContainsString("cache.match('/app/statement/1')", $swContents);
+
+        $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
+        $this->assertStringNotContainsString('fonts.googleapis.com', $layoutContents);
+        $this->assertStringNotContainsString('controllerchange', $layoutContents);
+
+        $apiJs = (string) file_get_contents(public_path('js/jawas-api.js'));
+        $this->assertStringContainsString('READ_TIMEOUT_MS = 5000', $apiJs);
+        $this->assertStringContainsString('WRITE_TIMEOUT_MS = 15000', $apiJs);
+        $this->assertStringContainsString('UPLOAD_TIMEOUT_MS = 25000', $apiJs);
+        $this->assertStringContainsString('SLOW_COOLDOWN_MS = 25000', $apiJs);
+        $this->assertStringContainsString('fetchWithTimeout', $apiJs);
+        $this->assertStringContainsString('isSlowCooldown', $apiJs);
+        $this->assertStringContainsString('getNetworkQuality', $apiJs);
+        $this->assertStringContainsString('clearSlowCooldown', $apiJs);
+        $this->assertStringContainsString('isTimeout = true', $apiJs);
+
+        $offlineJs = (string) file_get_contents(public_path('js/jawas-offline.js'));
+        $this->assertStringContainsString('SYNC_BACKOFF_STEPS_MS = [15000, 30000, 60000]', $offlineJs);
+        $this->assertStringContainsString('scheduleSyncBackoff', $offlineJs);
+        $this->assertStringContainsString('nextSyncAllowedAt', $offlineJs);
+
+        $appJs = (string) file_get_contents(public_path('js/jawas-distributor-app.js'));
+        $this->assertStringContainsString('retryNetworkNow', $appJs);
+        $this->assertStringContainsString('timeoutMs: 4500', $appJs);
+        $this->assertStringContainsString('customersAbortController', $appJs);
+        $this->assertStringContainsString('statementAbortController', $appJs);
+        $this->assertStringContainsString('returnableAbortController', $appJs);
+        $this->assertStringContainsString('اتصال ضعيف — تم عرض آخر نسخة محفوظة', $appJs);
+        $this->assertStringContainsString('تعذّر تحديث الكميات لضعف الاتصال — البيانات المحلية معروضة', $appJs);
+
+        $homeHtml = (string) $this->get(route('distributor.home'))->assertOk()->getContent();
+        $this->assertStringContainsString('اتصال ضعيف • عرض محفوظ', $homeHtml);
+        $this->assertStringContainsString('جرّب التحديث', $homeHtml);
+        $this->assertStringContainsString('is-slow', $homeHtml);
+
+        $overrideCss = (string) file_get_contents(public_path('assets/css/distributor-overrides.css'));
+        $this->assertStringContainsString('.jawas-status-pill.is-slow', $overrideCss);
+
+        $stmtHtml = (string) $this->get(route('distributor.statement', 1))->assertOk()->getContent();
+        $this->assertStringContainsString('statementSlowNote', $stmtHtml);
+        $this->assertStringContainsString('returnModal.slowNote', $stmtHtml);
     }
 }

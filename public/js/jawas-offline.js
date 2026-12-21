@@ -602,10 +602,28 @@
         });
     }
 
+    var SYNC_BACKOFF_STEPS_MS = [15000, 30000, 60000];
+    var consecutiveSyncFailures = 0;
+    var nextSyncAllowedAt = 0;
+    var wasOffline = (typeof navigator !== 'undefined' && navigator.onLine === false);
+
+    function resetSyncBackoff() {
+        consecutiveSyncFailures = 0;
+        nextSyncAllowedAt = 0;
+    }
+
+    function scheduleSyncBackoff() {
+        var idx = Math.min(consecutiveSyncFailures, SYNC_BACKOFF_STEPS_MS.length - 1);
+        var delay = SYNC_BACKOFF_STEPS_MS[idx];
+        consecutiveSyncFailures += 1;
+        nextSyncAllowedAt = Date.now() + delay;
+    }
+
     /**
-     * Flush all pending outbox items in a single POST /api/v1/distributor/sync batch request.
+     * Flush all pending outbox items in a single POST /api/v1/distributor/sync batch request
+     * with single-flight locking and exponential backoff (15s -> 30s -> 60s) on Lie-Fi timeouts.
      */
-    function syncOutbox() {
+    function syncOutbox(forceManual) {
         if (activeSyncPromise) {
             return activeSyncPromise;
         }
@@ -618,12 +636,25 @@
             return Promise.resolve({ synced: 0, duplicate: 0, failed: 0, unauthenticated: true });
         }
 
+        if (forceManual) {
+            resetSyncBackoff();
+        } else if (nextSyncAllowedAt > Date.now()) {
+            return Promise.resolve({
+                synced: 0,
+                duplicate: 0,
+                failed: 0,
+                backoff: true,
+                retryAfterMs: nextSyncAllowedAt - Date.now()
+            });
+        }
+
         window.dispatchEvent(new CustomEvent('jawas:outbox-sync-start'));
 
         var aggregate = {
             synced: 0,
             duplicate: 0,
-            failed: 0
+            failed: 0,
+            networkAborted: false
         };
 
         function runLoop() {
@@ -631,6 +662,9 @@
                 aggregate.synced += passSummary.synced || 0;
                 aggregate.duplicate += passSummary.duplicate || 0;
                 aggregate.failed += passSummary.failed || 0;
+                if (passSummary.networkAborted) {
+                    aggregate.networkAborted = true;
+                }
 
                 if (passSummary.hasMore) {
                     return runLoop();
@@ -643,22 +677,36 @@
         activeSyncPromise = runLoop()
             .then(function (summary) {
                 activeSyncPromise = null;
+                if (summary && summary.networkAborted) {
+                    scheduleSyncBackoff();
+                } else {
+                    resetSyncBackoff();
+                }
                 notifyOutboxChanged();
                 window.dispatchEvent(new CustomEvent('jawas:outbox-synced', { detail: summary }));
                 return summary;
             })
             .catch(function () {
                 activeSyncPromise = null;
+                scheduleSyncBackoff();
                 notifyOutboxChanged();
-                return { synced: 0, duplicate: 0, failed: 0 };
+                return { synced: 0, duplicate: 0, failed: 0, networkAborted: true };
             });
 
         return activeSyncPromise;
     }
 
+    window.addEventListener('offline', function () {
+        wasOffline = true;
+    });
+
     window.addEventListener('online', function () {
+        if (wasOffline) {
+            wasOffline = false;
+            resetSyncBackoff();
+        }
         if (window.JawasApi && window.JawasApi.getToken()) {
-            syncOutbox();
+            syncOutbox(false);
         }
     });
 

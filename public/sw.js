@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jawas-distributor-pwa-v35';
+const CACHE_NAME = 'jawas-distributor-pwa-v36';
 const NAV_BACKGROUND_TIMEOUT_MS = 4000;
 const NAV_UNCACHED_TIMEOUT_MS = 3000;
 const STATIC_MISS_TIMEOUT_MS = 6000;
@@ -18,13 +18,13 @@ const PRECACHE_URLS = [
   '/assets/icons/icon-512.png',
   '/assets/icons/icon-maskable-512.png',
   '/assets/icons/apple-touch-icon.png',
-  '/js/jawas-image.js',
-  '/js/jawas-api.js',
-  '/js/jawas-offline.js',
-  '/js/jawas-statement-image.js',
-  '/js/jawas-distributor-app.js?v=35',
+  '/js/jawas-image.js?v=36',
+  '/js/jawas-api.js?v=36',
+  '/js/jawas-offline.js?v=36',
+  '/js/jawas-statement-image.js?v=36',
+  '/js/jawas-distributor-app.js?v=36',
   '/assets/css/distributor.css',
-  '/assets/css/distributor-overrides.css?v=35',
+  '/assets/css/distributor-overrides.css?v=36',
   '/assets/js/alpine.min.js'
 ];
 
@@ -115,24 +115,47 @@ function handleStaleWhileRevalidate(event, request, pathname, offlineFallbackUrl
 }
 
 /**
- * Cache-First strategy for same-origin static assets with ignoreSearch fallback and timeout on miss.
+ * Cache-First strategy for same-origin static assets.
+ * Versioned assets (?v=...) match strictly first and only fall back to ignoreSearch when offline
+ * so a deploy bump (?v=36) can never serve a stale older cached JS/CSS file online.
  */
 function cacheFirst(request) {
+  let hasVersionParam = false;
+  try {
+    hasVersionParam = new URL(request.url).searchParams.has('v');
+  } catch (err) {}
+
   return caches.match(request)
-    .then((cached) => cached || caches.match(request, { ignoreSearch: true }))
     .then((cached) => {
       if (cached) {
         return cached;
       }
 
-      return fetchWithTimeout(request, STATIC_MISS_TIMEOUT_MS)
-        .then((response) => {
-          if (response && response.status === 200 && response.type === 'basic') {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-          }
-          return response;
-        });
+      if (hasVersionParam) {
+        return fetchWithTimeout(request, STATIC_MISS_TIMEOUT_MS)
+          .then((response) => {
+            if (response && response.status === 200 && response.type === 'basic') {
+              const clone = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+            }
+            return response;
+          })
+          .catch(() => caches.match(request, { ignoreSearch: true }));
+      }
+
+      return caches.match(request, { ignoreSearch: true }).then((looseCached) => {
+        if (looseCached) {
+          return looseCached;
+        }
+        return fetchWithTimeout(request, STATIC_MISS_TIMEOUT_MS)
+          .then((response) => {
+            if (response && response.status === 200 && response.type === 'basic') {
+              const clone = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+            }
+            return response;
+          });
+      });
     });
 }
 

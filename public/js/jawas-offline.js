@@ -6,6 +6,7 @@
     var STORE_NAME = 'outbox';
     var MAX_PER_GROUP = 100;
     var DOC_SEQ_STORAGE_PREFIX = 'jawas_doc_seq_v1_';
+    var DOC_SEQ_META_KEY = 'jawas_doc_seq_meta';
     var DOC_PREFIX_MAP = {
         invoice: 'INV',
         payment: 'PAY',
@@ -776,36 +777,130 @@
         return yy + mm + dd;
     }
 
-    function resolveDistributorId(distributorId) {
-        var num = Number(distributorId);
-        if (isFinite(num) && num > 0) {
-            return Math.floor(num);
+    function parseDistributorIdFromCode(code) {
+        if (typeof code !== 'string') {
+            return 0;
         }
+        var m = code.trim().match(/^D0*(\d+)$/i);
+        return m ? (parseInt(m[1], 10) || 0) : 0;
+    }
+
+    function extractDistributorIdFromObject(obj) {
+        if (!obj || typeof obj !== 'object') {
+            return 0;
+        }
+        if (obj.distributor && Number(obj.distributor.id) > 0) {
+            return Math.floor(Number(obj.distributor.id));
+        }
+        if (obj.user && Number(obj.user.distributor_id) > 0) {
+            return Math.floor(Number(obj.user.distributor_id));
+        }
+        if (obj.user && Number(obj.user.id) > 0) {
+            return Math.floor(Number(obj.user.id));
+        }
+        if (Number(obj.distributor_id) > 0) {
+            return Math.floor(Number(obj.distributor_id));
+        }
+        if (obj.document_sequences && typeof obj.document_sequences.distributor_code === 'string') {
+            return parseDistributorIdFromCode(obj.document_sequences.distributor_code);
+        }
+        return 0;
+    }
+
+    function formatDistributorCodeFromId(id) {
+        var clean = String(Math.max(0, Math.floor(Number(id) || 0)));
+        return 'D' + (clean.length < 2 ? ('0' + clean) : clean);
+    }
+
+    function persistDistributorMeta(distributorId, distributorCode) {
+        var id = Number(distributorId) > 0 ? Math.floor(Number(distributorId)) : parseDistributorIdFromCode(distributorCode);
+        var code = (typeof distributorCode === 'string' && /^D\d{2,}$/i.test(distributorCode.trim()))
+            ? distributorCode.trim().toUpperCase()
+            : (id > 0 ? formatDistributorCodeFromId(id) : '');
+        if (id > 0 || code) {
+            writeDocSeqRecord(DOC_SEQ_META_KEY, {
+                distributor_id: id > 0 ? id : null,
+                distributor_code: code || null
+            });
+        }
+    }
+
+    /**
+     * Resolve the active distributor ID deterministically online and on cold offline boot:
+     * 1) explicit argument
+     * 2) live bootstrap (distributor.id / user.distributor_id / user.id / distributor_id / document_sequences.distributor_code)
+     * 3) persisted localStorage jawas_doc_seq_meta (distributor_id / distributor_code)
+     * 4) raw localStorage jawas_bootstrap snapshot fallback
+     */
+    function resolveCurrentDistributorId(explicitId) {
+        var argNum = Number(explicitId);
+        if (isFinite(argNum) && argNum > 0) {
+            return Math.floor(argNum);
+        }
+        if (typeof explicitId === 'string') {
+            var argFromCode = parseDistributorIdFromCode(explicitId);
+            if (argFromCode > 0) {
+                return argFromCode;
+            }
+        }
+
         var snap = (window.JawasApi && typeof window.JawasApi.getBootstrap === 'function')
             ? window.JawasApi.getBootstrap()
             : null;
-        var snapId = snap && snap.distributor ? Number(snap.distributor.id) : 0;
-        return (isFinite(snapId) && snapId > 0) ? Math.floor(snapId) : 0;
+        var fromSnap = extractDistributorIdFromObject(snap);
+        if (fromSnap > 0) {
+            return fromSnap;
+        }
+
+        var meta = readDocSeqRecord(DOC_SEQ_META_KEY);
+        if (meta) {
+            if (Number(meta.distributor_id) > 0) {
+                return Math.floor(Number(meta.distributor_id));
+            }
+            var fromMetaCode = parseDistributorIdFromCode(meta.distributor_code);
+            if (fromMetaCode > 0) {
+                return fromMetaCode;
+            }
+        }
+
+        try {
+            if (window.localStorage) {
+                var rawBoot = window.localStorage.getItem('jawas_bootstrap');
+                if (rawBoot) {
+                    var parsedBoot = JSON.parse(rawBoot);
+                    var fromRaw = extractDistributorIdFromObject(parsedBoot);
+                    if (fromRaw > 0) {
+                        return fromRaw;
+                    }
+                }
+            }
+        } catch (err) {}
+
+        return 0;
+    }
+
+    function resolveDistributorId(distributorId) {
+        return resolveCurrentDistributorId(distributorId);
     }
 
     function formatDistributorCode(distributorId) {
-        var id = resolveDistributorId(distributorId);
-        var raw = String(Math.max(0, id));
-        return 'D' + (raw.length < 2 ? ('0' + raw) : raw);
+        var id = resolveCurrentDistributorId(distributorId);
+        return id > 0 ? formatDistributorCodeFromId(id) : 'D00';
     }
 
     function readDocSeqRecord(key) {
         try {
             if (window.localStorage) {
                 var raw = window.localStorage.getItem(key);
-                if (raw) {
-                    var parsed = JSON.parse(raw);
-                    if (parsed && typeof parsed === 'object') {
-                        return parsed;
-                    }
+                if (!raw) {
+                    return null;
                 }
+                var parsed = JSON.parse(raw);
+                return (parsed && typeof parsed === 'object') ? parsed : null;
             }
-        } catch (err) {}
+        } catch (err) {
+            return memDocSeq[key] || null;
+        }
         return memDocSeq[key] || null;
     }
 
@@ -824,14 +919,24 @@
      */
     function syncDocumentSequences(sequences, distributorId) {
         if (!sequences || typeof sequences !== 'object') {
+            var fallbackIdOnly = resolveCurrentDistributorId(distributorId);
+            if (fallbackIdOnly > 0) {
+                persistDistributorMeta(fallbackIdOnly, formatDistributorCodeFromId(fallbackIdOnly));
+            }
             return;
         }
-        var rawDistCode = typeof sequences.distributor_code === 'string' && /^D\d{2,}$/.test(sequences.distributor_code.trim())
-            ? sequences.distributor_code.trim()
-            : formatDistributorCode(distributorId);
-        if (rawDistCode === 'D00') {
+        var rawDistCode = typeof sequences.distributor_code === 'string' && /^D\d{2,}$/i.test(sequences.distributor_code.trim())
+            ? sequences.distributor_code.trim().toUpperCase()
+            : '';
+        var resolvedId = resolveCurrentDistributorId(distributorId || rawDistCode);
+        if (!rawDistCode && resolvedId > 0) {
+            rawDistCode = formatDistributorCodeFromId(resolvedId);
+        }
+        if (!rawDistCode || rawDistCode === 'D00') {
             return;
         }
+
+        persistDistributorMeta(resolvedId, rawDistCode);
 
         var serverDate = typeof sequences.date === 'string' && /^\d{6}$/.test(sequences.date.trim())
             ? sequences.date.trim()
@@ -865,7 +970,12 @@
     function nextDocumentNumber(type, distributorId) {
         var docType = DOC_PREFIX_MAP[type] ? type : 'invoice';
         var prefix = DOC_PREFIX_MAP[docType];
-        var distCode = formatDistributorCode(distributorId);
+        var resolvedId = resolveCurrentDistributorId(distributorId);
+        if (resolvedId <= 0) {
+            return null;
+        }
+        var distCode = formatDistributorCodeFromId(resolvedId);
+        persistDistributorMeta(resolvedId, distCode);
         var key = DOC_SEQ_STORAGE_PREFIX + distCode + '_' + docType;
         var serverDateRec = readDocSeqRecord(DOC_SEQ_STORAGE_PREFIX + distCode + '_last_date');
         var targetDate = formatAdenYmd();
@@ -973,7 +1083,7 @@
                                 entry_type: 'invoice',
                                 type_label: 'فاتورة مبيعات (محلية)',
                                 reference_id: null,
-                                reference_number: splitRec.invoice_number || buildShortOfflineRef('OFF-INV', item.client_uuid),
+                                reference_number: (p.invoice_numbers_by_currency && p.invoice_numbers_by_currency[recCurr]) || splitRec.invoice_number || p.invoice_number || meta.offline_number || buildShortOfflineRef('OFF-INV', item.client_uuid),
                                 currency_code: recCurr,
                                 debit: recGrand,
                                 credit: recPaidAcc,
@@ -1006,7 +1116,7 @@
                         id: 'offline_' + item.client_uuid,
                         client_uuid: item.client_uuid,
                         is_offline: true,
-                        invoice_number: p.invoice_number || p.offline_number || meta.offline_number || buildShortOfflineRef('OFF-INV', item.client_uuid),
+                        invoice_number: (p.invoice_numbers_by_currency && p.invoice_numbers_by_currency[invCurr]) || p.invoice_number || p.offline_number || meta.offline_number || (meta.receipt && meta.receipt.invoice_number) || buildShortOfflineRef('OFF-INV', item.client_uuid),
                         customer_id: p.customer_id || meta.customer_id,
                         customer_account_id: invAccId,
                         account_currency_code: invCurr,
@@ -1036,7 +1146,7 @@
                         entry_type: 'invoice',
                         type_label: 'فاتورة بيع (محلية)',
                         reference_id: null,
-                        reference_number: p.invoice_number || p.offline_number || meta.offline_number || receiptObj.invoice_number || 'مسودة أوفلاين',
+                        reference_number: (p.invoice_numbers_by_currency && p.invoice_numbers_by_currency[invCurr]) || p.invoice_number || p.offline_number || meta.offline_number || receiptObj.invoice_number || 'مسودة أوفلاين',
                         currency_code: invCurr,
                         debit: grand,
                         credit: paidAcc,
@@ -1169,17 +1279,42 @@
         });
     }
 
+    window.addEventListener('jawas:auth-login', function (e) {
+        var detail = e && e.detail;
+        if (detail) {
+            var loginDistId = extractDistributorIdFromObject(detail);
+            if (loginDistId > 0) {
+                persistDistributorMeta(loginDistId, formatDistributorCodeFromId(loginDistId));
+            }
+        }
+    });
+
     window.addEventListener('jawas:bootstrap-updated', function (e) {
         var detail = e && e.detail;
-        if (detail && detail.document_sequences) {
-            syncDocumentSequences(detail.document_sequences, detail.distributor && detail.distributor.id);
+        if (!detail) {
+            return;
+        }
+        var bootDistId = extractDistributorIdFromObject(detail);
+        var bootDistCode = detail.document_sequences && detail.document_sequences.distributor_code;
+        if (bootDistId > 0 || bootDistCode) {
+            persistDistributorMeta(bootDistId, bootDistCode);
+        }
+        if (detail.document_sequences) {
+            syncDocumentSequences(detail.document_sequences, bootDistId);
         }
     });
 
     if (window.JawasApi && typeof window.JawasApi.getBootstrap === 'function') {
         var initialBoot = window.JawasApi.getBootstrap();
-        if (initialBoot && initialBoot.document_sequences) {
-            syncDocumentSequences(initialBoot.document_sequences, initialBoot.distributor && initialBoot.distributor.id);
+        if (initialBoot) {
+            var initDistId = extractDistributorIdFromObject(initialBoot);
+            var initDistCode = initialBoot.document_sequences && initialBoot.document_sequences.distributor_code;
+            if (initDistId > 0 || initDistCode) {
+                persistDistributorMeta(initDistId, initDistCode);
+            }
+            if (initialBoot.document_sequences) {
+                syncDocumentSequences(initialBoot.document_sequences, initDistId);
+            }
         }
     }
 
@@ -1199,6 +1334,7 @@
         buildInvoiceReference: buildInvoiceReference,
         fileToCompressedBase64: fileToCompressedBase64,
         syncOutbox: syncOutbox,
+        resolveCurrentDistributorId: resolveCurrentDistributorId,
         nextDocumentNumber: nextDocumentNumber,
         syncDocumentSequences: syncDocumentSequences
     };

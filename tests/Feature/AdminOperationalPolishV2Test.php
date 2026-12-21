@@ -568,8 +568,8 @@ class AdminOperationalPolishV2Test extends TestCase
         $this->assertStringContainsString('openDistributorClearanceModal', $adminHtml);
 
         $appHtml = (string) $this->get('/app')->assertOk()->getContent();
-        $this->assertStringContainsString('assets/css/distributor-overrides.css?v=35', $appHtml);
-        $this->assertStringContainsString('js/jawas-distributor-app.js?v=35', $appHtml);
+        $this->assertStringContainsString('assets/css/distributor-overrides.css?v=36', $appHtml);
+        $this->assertStringContainsString('js/jawas-distributor-app.js?v=36', $appHtml);
         $distributorAppJs = (string) file_get_contents(public_path('js/jawas-distributor-app.js'));
         $this->assertStringContainsString('formatExchangeRate', $distributorAppJs);
 
@@ -583,6 +583,6 @@ class AdminOperationalPolishV2Test extends TestCase
         $this->assertStringContainsString('deleteDistributorClearance', $adminApiJs);
 
         $this->assertStringContainsString('jawas-admin-pwa-v27', (string) $this->get('/admin/sw.js')->assertOk()->getContent());
-        $this->assertStringContainsString('jawas-distributor-pwa-v35', (string) file_get_contents(public_path('sw.js')));
+        $this->assertStringContainsString('jawas-distributor-pwa-v36', (string) file_get_contents(public_path('sw.js')));
     }
 }

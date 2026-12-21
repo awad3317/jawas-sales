@@ -39,22 +39,14 @@
     <link rel="manifest" href="{{ asset('manifest.json') }}">
     @php
         $distributorCssPath = public_path('assets/css/distributor.css');
-        $jawasImageJsPath = public_path('js/jawas-image.js');
-        $jawasApiJsPath = public_path('js/jawas-api.js');
-        $jawasOfflineJsPath = public_path('js/jawas-offline.js');
-        $jawasStatementImageJsPath = public_path('js/jawas-statement-image.js');
         $distributorCssVersion = is_file($distributorCssPath) ? filemtime($distributorCssPath) : time();
-        $jawasImageJsVersion = is_file($jawasImageJsPath) ? filemtime($jawasImageJsPath) : time();
-        $jawasApiJsVersion = is_file($jawasApiJsPath) ? filemtime($jawasApiJsPath) : time();
-        $jawasOfflineJsVersion = is_file($jawasOfflineJsPath) ? filemtime($jawasOfflineJsPath) : time();
-        $jawasStatementImageJsVersion = is_file($jawasStatementImageJsPath) ? filemtime($jawasStatementImageJsPath) : time();
     @endphp
     <link rel="stylesheet" href="{{ asset('assets/css/distributor.css') }}?v={{ $distributorCssVersion }}">
-    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=35">
-    <script src="{{ asset('js/jawas-image.js') }}?v={{ $jawasImageJsVersion }}"></script>
-    <script src="{{ asset('js/jawas-api.js') }}?v={{ $jawasApiJsVersion }}"></script>
-    <script src="{{ asset('js/jawas-offline.js') }}?v={{ $jawasOfflineJsVersion }}"></script>
-    <script src="{{ asset('js/jawas-statement-image.js') }}?v={{ $jawasStatementImageJsVersion }}"></script>
+    <link rel="stylesheet" href="{{ asset('assets/css/distributor-overrides.css') }}?v=36">
+    <script src="{{ asset('js/jawas-image.js') }}?v=36"></script>
+    <script src="{{ asset('js/jawas-api.js') }}?v=36"></script>
+    <script src="{{ asset('js/jawas-offline.js') }}?v=36"></script>
+    <script src="{{ asset('js/jawas-statement-image.js') }}?v=36"></script>
     @unless (View::hasSection('is_guest'))
         <script>
             if (window.JawasApi) {
@@ -62,7 +54,7 @@
             }
         </script>
     @endunless
-    <script defer src="{{ asset('js/jawas-distributor-app.js') }}?v=35"></script>
+    <script defer src="{{ asset('js/jawas-distributor-app.js') }}?v=36"></script>
     <script defer src="{{ asset('assets/js/alpine.min.js') }}"></script>
 </head>
 <body class="bg-slate-200 dark:bg-slate-950 text-light-on-surface dark:text-dark-on-surface font-body antialiased selection:bg-primary selection:text-on-primary">

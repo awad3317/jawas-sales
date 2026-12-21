@@ -37,8 +37,8 @@ class DistributorPwaTest extends TestCase
             ->assertSee('js/jawas-offline.js?v=', false)
             ->assertSee('window.JawasApi.requireAuth()', false)
             ->assertSee('assets/css/distributor.css?v=', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=35', false)
-            ->assertSee('js/jawas-distributor-app.js?v=35', false)
+            ->assertSee('assets/css/distributor-overrides.css?v=36', false)
+            ->assertSee('js/jawas-distributor-app.js?v=36', false)
             ->assertSee('defer src=', false)
             ->assertSee('assets/js/alpine.min.js', false)
             ->assertSee('apple-touch-icon.png', false)
@@ -195,7 +195,7 @@ class DistributorPwaTest extends TestCase
         $this->assertFileExists(public_path('assets/js/alpine.min.js'));
 
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v35', $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v36', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-192.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-512.png', $swContents);
         $this->assertStringContainsString('/assets/icons/icon-maskable-512.png', $swContents);
@@ -292,8 +292,8 @@ class DistributorPwaTest extends TestCase
 
         $layoutContents = (string) file_get_contents(resource_path('views/distributor/layouts/app.blade.php'));
         $this->assertStringContainsString('assets/css/distributor-overrides.css', $layoutContents);
-        $this->assertStringContainsString('?v=35', $layoutContents);
-        $this->assertStringContainsString("asset('js/jawas-distributor-app.js') }}?v=35", $layoutContents);
+        $this->assertStringContainsString('?v=36', $layoutContents);
+        $this->assertStringContainsString("asset('js/jawas-distributor-app.js') }}?v=36", $layoutContents);
         $this->assertStringContainsString('apple-touch-icon.png', $layoutContents);
 
         $distributorAppJs = (string) file_get_contents(public_path('js/jawas-distributor-app.js'));
@@ -484,9 +484,9 @@ class DistributorPwaTest extends TestCase
     public function test_distributor_lie_fi_resilience_timeouts_cooldown_and_non_blocking_ux_contracts(): void
     {
         $swContents = (string) file_get_contents(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v35', $swContents);
-        $this->assertStringContainsString("'/js/jawas-distributor-app.js?v=35'", $swContents);
-        $this->assertStringContainsString("'/assets/css/distributor-overrides.css?v=35'", $swContents);
+        $this->assertStringContainsString('jawas-distributor-pwa-v36', $swContents);
+        $this->assertStringContainsString("'/js/jawas-distributor-app.js?v=36'", $swContents);
+        $this->assertStringContainsString("'/assets/css/distributor-overrides.css?v=36'", $swContents);
         $this->assertStringContainsString('NAV_BACKGROUND_TIMEOUT_MS = 4000', $swContents);
         $this->assertStringContainsString('NAV_UNCACHED_TIMEOUT_MS = 3000', $swContents);
         $this->assertStringContainsString('fetchWithTimeout', $swContents);

@@ -640,4 +640,50 @@ class OfflineDocumentNumberingTest extends TestCase
             ->assertJsonPath('data.results.invoices.0.invoice_number', $yesterdayInv)
             ->assertJsonPath('data.results.invoices.0.offline_reference', null);
     }
+
+    public function test_pwa_versioned_precache_distributor_id_persistence_and_split_payload_contracts(): void
+    {
+        $swContents = (string) file_get_contents(public_path('sw.js'));
+        $offlineJs = (string) file_get_contents(public_path('js/jawas-offline.js'));
+        $apiJs = (string) file_get_contents(public_path('js/jawas-api.js'));
+        $appJs = (string) file_get_contents(public_path('js/jawas-distributor-app.js'));
+        $html = (string) $this->get('/app')->assertOk()->getContent();
+
+        // 1. Versioned v36 precache matches layout script/style tags so stale jawas-offline.js can never be served
+        $this->assertStringContainsString('jawas-distributor-pwa-v36', $swContents);
+        foreach ([
+            '/js/jawas-image.js?v=36',
+            '/js/jawas-api.js?v=36',
+            '/js/jawas-offline.js?v=36',
+            '/js/jawas-statement-image.js?v=36',
+            '/js/jawas-distributor-app.js?v=36',
+            '/assets/css/distributor-overrides.css?v=36',
+        ] as $asset) {
+            $this->assertStringContainsString("'{$asset}'", $swContents);
+            $this->assertStringContainsString(ltrim($asset, '/'), $html);
+        }
+        $this->assertStringContainsString("searchParams.has('v')", $swContents);
+
+        // 2. jawas-offline.js resolves distributor ID offline and persists jawas_doc_seq_meta
+        $this->assertStringContainsString('jawas_doc_seq_meta', $offlineJs);
+        $this->assertStringContainsString('function resolveCurrentDistributorId(', $offlineJs);
+        $this->assertStringContainsString('resolveCurrentDistributorId: resolveCurrentDistributorId', $offlineJs);
+        $this->assertStringContainsString('parseDistributorIdFromCode(', $offlineJs);
+        $this->assertStringContainsString('invoice_numbers_by_currency[recCurr]', $offlineJs);
+        $this->assertStringContainsString('invoice_numbers_by_currency[invCurr]', $offlineJs);
+
+        // 3. jawas-api.js persists distributor meta on login & bootstrap and clears it on clearAuth
+        $this->assertStringContainsString('jawas_doc_seq_meta', $apiJs);
+        $this->assertStringContainsString('persistDocSeqMetaFromPayload(payload)', $apiJs);
+        $this->assertStringContainsString('persistDocSeqMetaFromPayload(res.data)', $apiJs);
+        $this->assertStringContainsString('safeRemove(DOC_SEQ_META_KEY)', $apiJs);
+
+        // 4. jawas-distributor-app.js always sets BOTH invoice_number and invoice_numbers_by_currency and reads both in statement/history
+        $this->assertStringContainsString('invoice_number: primaryInvoiceNumber,', $appJs);
+        $this->assertStringContainsString('invoice_numbers_by_currency: invoiceNumbersByCurrency,', $appJs);
+        $this->assertStringContainsString('p.invoice_numbers_by_currency[invCurr]', $appJs);
+        $this->assertStringContainsString('p.invoice_numbers_by_currency[recCurr]', $appJs);
+        $this->assertStringContainsString('invPayload.invoice_numbers_by_currency[recCurr]', $appJs);
+        $this->assertStringContainsString('resolveCurrentDistributorId(', $appJs);
+    }
 }

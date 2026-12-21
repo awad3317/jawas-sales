@@ -3,6 +3,7 @@
 
     var TOKEN_KEY = 'jawas_token';
     var BOOTSTRAP_KEY = 'jawas_bootstrap';
+    var DOC_SEQ_META_KEY = 'jawas_doc_seq_meta';
     var STATEMENT_CACHE_PREFIX = 'jawas_statement_v1_';
     var DEVICE_ID_KEY = 'jawas_device_id';
     var LAST_SYNC_KEY = 'jawas_last_sync_label';
@@ -601,12 +602,57 @@
         });
     }
 
+    function parseDistributorIdFromCode(code) {
+        if (typeof code !== 'string') {
+            return 0;
+        }
+        var m = code.trim().match(/^D0*(\d+)$/i);
+        return m ? (parseInt(m[1], 10) || 0) : 0;
+    }
+
+    function persistDocSeqMetaFromPayload(payload) {
+        if (!payload || typeof payload !== 'object') {
+            return;
+        }
+        var distCode = '';
+        if (payload.document_sequences && typeof payload.document_sequences.distributor_code === 'string') {
+            var trimmedCode = payload.document_sequences.distributor_code.trim().toUpperCase();
+            if (/^D\d{2,}$/.test(trimmedCode)) {
+                distCode = trimmedCode;
+            }
+        }
+        var distId = 0;
+        if (payload.distributor && Number(payload.distributor.id) > 0) {
+            distId = Math.floor(Number(payload.distributor.id));
+        } else if (payload.user && Number(payload.user.distributor_id) > 0) {
+            distId = Math.floor(Number(payload.user.distributor_id));
+        } else if (payload.user && Number(payload.user.id) > 0) {
+            distId = Math.floor(Number(payload.user.id));
+        } else if (Number(payload.distributor_id) > 0) {
+            distId = Math.floor(Number(payload.distributor_id));
+        } else if (distCode) {
+            distId = parseDistributorIdFromCode(distCode);
+        }
+
+        if (distId > 0 && !distCode) {
+            var rawId = String(distId);
+            distCode = 'D' + (rawId.length < 2 ? ('0' + rawId) : rawId);
+        }
+        if (distId > 0 || distCode) {
+            safeSet(DOC_SEQ_META_KEY, JSON.stringify({
+                distributor_id: distId > 0 ? distId : null,
+                distributor_code: distCode || null
+            }));
+        }
+    }
+
     function setBootstrap(payload) {
         if (!payload) {
             safeRemove(BOOTSTRAP_KEY);
             return;
         }
         safeSet(BOOTSTRAP_KEY, JSON.stringify(payload));
+        persistDocSeqMetaFromPayload(payload);
         seedStatementCachesFromBootstrap(payload);
         var timeLabel = formatArabicTimeLabel(new Date());
         safeSet(LAST_SYNC_KEY, timeLabel);
@@ -620,6 +666,7 @@
     function clearAuth() {
         safeRemove(TOKEN_KEY);
         safeRemove(BOOTSTRAP_KEY);
+        safeRemove(DOC_SEQ_META_KEY);
         safeRemove(LAST_SYNC_KEY);
         try {
             var toRemove = [];
@@ -822,6 +869,10 @@
         }).then(function (res) {
             if (res.ok && res.data && res.data.token) {
                 setToken(res.data.token);
+                persistDocSeqMetaFromPayload(res.data);
+                try {
+                    window.dispatchEvent(new CustomEvent('jawas:auth-login', { detail: res.data }));
+                } catch (err) {}
                 return refreshBootstrap().then(function () {
                     return res;
                 });

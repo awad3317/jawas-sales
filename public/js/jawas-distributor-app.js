@@ -2122,7 +2122,13 @@
                     this.paymentForm.receipt_number = '';
                 }
                 if (!this.paymentForm.receipt_number && window.JawasOffline && typeof window.JawasOffline.nextDocumentNumber === 'function') {
-                    this.paymentForm.receipt_number = window.JawasOffline.nextDocumentNumber('payment', this.distributor && this.distributor.id);
+                    var payDistId = typeof window.JawasOffline.resolveCurrentDistributorId === 'function'
+                        ? window.JawasOffline.resolveCurrentDistributorId(this.distributor && this.distributor.id)
+                        : (this.distributor && this.distributor.id);
+                    var generatedPayNum = window.JawasOffline.nextDocumentNumber('payment', payDistId);
+                    if (generatedPayNum) {
+                        this.paymentForm.receipt_number = generatedPayNum;
+                    }
                 }
                 var allocatedReceiptNumber = this.paymentForm.receipt_number || shortOfflineRef('OFF-PAY', this.paymentForm.client_uuid);
 
@@ -3183,7 +3189,13 @@
                     m.client_uuid = window.JawasApi ? window.JawasApi.generateUuid() : ('ret-' + Date.now());
                 }
                 if (!m.return_number && window.JawasOffline && typeof window.JawasOffline.nextDocumentNumber === 'function') {
-                    m.return_number = window.JawasOffline.nextDocumentNumber('return', this.distributor && this.distributor.id);
+                    var retDistId = typeof window.JawasOffline.resolveCurrentDistributorId === 'function'
+                        ? window.JawasOffline.resolveCurrentDistributorId(this.distributor && this.distributor.id)
+                        : (this.distributor && this.distributor.id);
+                    var generatedRetNum = window.JawasOffline.nextDocumentNumber('return', retDistId);
+                    if (generatedRetNum) {
+                        m.return_number = generatedRetNum;
+                    }
                 }
                 var clientUuid = m.client_uuid;
                 var allocatedReturnNumber = m.return_number || shortOfflineRef('OFF-RET', clientUuid);
@@ -5711,10 +5723,13 @@
                         .map(function (item) {
                             var meta = item.meta || {};
                             var rec = meta.receipt || {};
+                            var invPayload = item.payload || {};
+                            var recCurr = String((rec && (rec.account_currency_code || rec.currency_code)) || meta.invoice_currency_code || 'SAR').toUpperCase();
+                            var byCurrNum = (invPayload.invoice_numbers_by_currency && invPayload.invoice_numbers_by_currency[recCurr]) || null;
                             return Object.assign({}, rec, {
                                 id: 'offline_' + item.client_uuid,
                                 client_uuid: item.client_uuid,
-                                invoice_number: (item.payload && item.payload.invoice_number) || rec.invoice_number || meta.offline_number || shortOfflineRef('OFF-INV', item.client_uuid),
+                                invoice_number: byCurrNum || invPayload.invoice_number || rec.invoice_number || meta.offline_number || shortOfflineRef('OFF-INV', item.client_uuid),
                                 customer_name: meta.customer_name || rec.customer_name || 'عميل',
                                 grand_total_base: meta.grand_total_base || rec.grand_total_base || 0,
                                 payment_type: meta.payment_type || 'credit',
@@ -6312,9 +6327,48 @@
                         }
 
                         if (item.entity_type === 'invoice') {
+                            if (Array.isArray(meta.split_receipts) && meta.split_receipts.length > 0) {
+                                meta.split_receipts.forEach(function (splitRec, splitIdx) {
+                                    var recCurr = String((splitRec && (splitRec.account_currency_code || splitRec.currency_code)) || 'SAR').toUpperCase();
+                                    var recAccId = splitRec && splitRec.customer_account_id ? Number(splitRec.customer_account_id) : null;
+                                    var recGrand = Number(splitRec.grand_total_original != null ? splitRec.grand_total_original : (splitRec.grand_total_base || 0)) || 0;
+                                    var recPaid = Number(splitRec.paid_amount_account != null ? splitRec.paid_amount_account : (splitRec.paid_amount_original != null ? splitRec.paid_amount_original : (splitRec.paid_amount_base || 0))) || 0;
+                                    var splitRefNum = (p && p.invoice_numbers_by_currency && p.invoice_numbers_by_currency[recCurr])
+                                        || (splitRec && splitRec.invoice_number)
+                                        || (p && p.invoice_number)
+                                        || meta.offline_number
+                                        || shortOfflineRef('OFF-INV', item.client_uuid);
+                                    list.push({
+                                        id: 'offline_inv_' + item.client_uuid + '_' + splitIdx,
+                                        entry_type: 'invoice',
+                                        type_label: 'فاتورة مبيعات (محلية)',
+                                        currency_code: recCurr,
+                                        account_currency_code: recCurr,
+                                        customer_account_id: recAccId,
+                                        reference_id: null,
+                                        reference_number: splitRefNum,
+                                        debit: recGrand,
+                                        credit: recPaid,
+                                        running_balance: null,
+                                        note: recPaid > 0 ? ('مدفوع فوري: ' + formatMoney(recPaid) + ' ' + window.currencySymbol(recCurr)) : 'فاتورة آجلة',
+                                        created_at: meta.device_created_at || item.created_at,
+                                        pending_sync: item.status === 'pending',
+                                        sync_failed: item.status === 'failed',
+                                        sync_error: item.error_message || null,
+                                        offline_receipt: splitRec || null
+                                    });
+                                });
+                                return;
+                            }
+
                             var invCurr = String(meta.invoice_currency_code || (meta.receipt && meta.receipt.currency_code) || 'SAR').toUpperCase();
                             var grand = Number(meta.grand_total_original != null ? meta.grand_total_original : meta.grand_total_base) || 0;
                             var paid = Number(meta.paid_amount_account != null ? meta.paid_amount_account : meta.paid_amount_base) || 0;
+                            var singleRefNum = (p && p.invoice_numbers_by_currency && p.invoice_numbers_by_currency[invCurr])
+                                || (p && p.invoice_number)
+                                || (meta.receipt && meta.receipt.invoice_number)
+                                || meta.offline_number
+                                || shortOfflineRef('OFF-INV', item.client_uuid);
                             list.push({
                                 id: 'offline_inv_' + item.client_uuid,
                                 entry_type: 'invoice',
@@ -6322,7 +6376,7 @@
                                 currency_code: invCurr,
                                 account_currency_code: invCurr,
                                 reference_id: null,
-                                reference_number: (p && p.invoice_number) || (meta.receipt && meta.receipt.invoice_number) || meta.offline_number || shortOfflineRef('OFF-INV', item.client_uuid),
+                                reference_number: singleRefNum,
                                 debit: grand,
                                 credit: paid,
                                 running_balance: null,
@@ -8562,15 +8616,19 @@
                     var totalGrandYerBase = 0;
                     var offlineReceipts = [];
                     var invoiceNumbersByCurrency = {};
-                    var distIdForNumbering = (self.$store.ui.distributor && self.$store.ui.distributor.id) ? Number(self.$store.ui.distributor.id) : 0;
+                    var distIdForNumbering = (window.JawasOffline && typeof window.JawasOffline.resolveCurrentDistributorId === 'function')
+                        ? window.JawasOffline.resolveCurrentDistributorId(self.$store.ui.distributor && self.$store.ui.distributor.id)
+                        : ((self.$store.ui.distributor && self.$store.ui.distributor.id) ? Number(self.$store.ui.distributor.id) : 0);
 
                     groups.forEach(function (g, gIdx) {
                         var invCode = g.currency_code;
                         var paidCode = g.paid_currency_code;
                         if (!self.checkoutInvoiceNumbers[invCode]) {
-                            self.checkoutInvoiceNumbers[invCode] = (window.JawasOffline && typeof window.JawasOffline.nextDocumentNumber === 'function')
+                            var generatedInvNum = (window.JawasOffline && typeof window.JawasOffline.nextDocumentNumber === 'function')
                                 ? window.JawasOffline.nextDocumentNumber('invoice', distIdForNumbering)
-                                : shortOfflineRef('OFF-INV' + (groups.length > 1 ? ('-' + (gIdx + 1)) : ''), currentUuid);
+                                : null;
+                            self.checkoutInvoiceNumbers[invCode] = generatedInvNum
+                                || shortOfflineRef('OFF-INV' + (groups.length > 1 ? ('-' + (gIdx + 1)) : ''), currentUuid);
                         }
                         var groupInvoiceNumber = self.checkoutInvoiceNumbers[invCode];
                         invoiceNumbersByCurrency[invCode] = groupInvoiceNumber;
@@ -8650,20 +8708,20 @@
                     });
 
                     var singleGrp = groups.length === 1 ? groups[0] : null;
+                    var primaryInvoiceNumber = offlineReceipts[0] ? offlineReceipts[0].invoice_number : null;
                     var syncPayload = {
                         client_uuid: currentUuid,
+                        invoice_number: primaryInvoiceNumber,
+                        invoice_numbers_by_currency: invoiceNumbersByCurrency,
                         items: apiItems,
                         payments_by_currency: paymentsByCurrency,
                         device_created_at: deviceCreatedAt
                     };
                     if (singleGrp) {
-                        syncPayload.invoice_number = offlineReceipts[0].invoice_number;
                         syncPayload.paid_amount = singleGrp.paid_amount;
                         syncPayload.currency_code = singleGrp.paid_currency_code;
                         syncPayload.client_exchange_rate = self.$store.ui.fxSnapshot(singleGrp.paid_currency_code, singleGrp.currency_code);
                         syncPayload.is_full_settlement = Boolean(singleGrp.is_full_settlement);
-                    } else {
-                        syncPayload.invoice_numbers_by_currency = invoiceNumbersByCurrency;
                     }
                     if (custRef.customer_id) {
                         syncPayload.customer_id = custRef.customer_id;
@@ -8685,8 +8743,8 @@
 
                         var outboxMeta = {
                             title: outboxTitle,
-                            offline_number: singleGrp ? offlineReceipts[0].invoice_number : null,
-                            invoice_number: singleGrp ? offlineReceipts[0].invoice_number : null,
+                            offline_number: primaryInvoiceNumber,
+                            invoice_number: primaryInvoiceNumber,
                             customer_id: custRef.customer_id,
                             customer_client_uuid: custRef.customer_client_uuid,
                             customer_name: targetStore.name,
@@ -8741,18 +8799,17 @@
                     var apiPayload = {
                         client_uuid: currentUuid,
                         customer_id: custRef.customer_id,
+                        invoice_number: primaryInvoiceNumber,
+                        invoice_numbers_by_currency: invoiceNumbersByCurrency,
                         items: apiItems,
                         payments_by_currency: paymentsByCurrency,
                         device_created_at: deviceCreatedAt
                     };
                     if (singleGrp) {
-                        apiPayload.invoice_number = offlineReceipts[0].invoice_number;
                         apiPayload.paid_amount = singleGrp.paid_amount;
                         apiPayload.currency_code = singleGrp.paid_currency_code;
                         apiPayload.client_exchange_rate = self.$store.ui.fxSnapshot(singleGrp.paid_currency_code, singleGrp.currency_code);
                         apiPayload.is_full_settlement = Boolean(singleGrp.is_full_settlement);
-                    } else {
-                        apiPayload.invoice_numbers_by_currency = invoiceNumbersByCurrency;
                     }
 
                     window.JawasApi.createInvoice(apiPayload).then(function (res) {

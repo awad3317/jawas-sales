@@ -19,6 +19,7 @@ use App\Models\SettlementCycle;
 use App\Models\User;
 use App\Models\VanStock;
 use App\Services\CurrencyExchangeService;
+use App\Services\DocumentNumberService;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
@@ -79,6 +80,10 @@ class BootstrapService
             $openCycle->setAttribute('returns_summary', $this->buildCycleReturnsSummaryFromRawJson($openCycle->getAttribute('_returns_raw_json')));
         }
 
+        $invSeqPrefix = DocumentNumberService::buildPrefix(DocumentNumberService::PREFIX_INVOICE, (int) $distributor->id, $now);
+        $paySeqPrefix = DocumentNumberService::buildPrefix(DocumentNumberService::PREFIX_PAYMENT, (int) $distributor->id, $now);
+        $retSeqPrefix = DocumentNumberService::buildPrefix(DocumentNumberService::PREFIX_RETURN, (int) $distributor->id, $now);
+
         $currencies = Currency::query()
             ->select([
                 'code',
@@ -89,10 +94,31 @@ class BootstrapService
                 'is_active',
                 'updated_at',
             ])
+            ->selectRaw(
+                '(SELECT COALESCE(MAX(CAST(SUBSTRING(inv_seq.invoice_number, ?) AS UNSIGNED)), 0) FROM invoices inv_seq WHERE inv_seq.invoice_number LIKE ?) AS _seq_invoice, '
+                .'(SELECT COALESCE(MAX(CAST(SUBSTRING(pay_seq.receipt_number, ?) AS UNSIGNED)), 0) FROM payments pay_seq WHERE pay_seq.receipt_number LIKE ?) AS _seq_payment, '
+                .'(SELECT COALESCE(MAX(CAST(SUBSTRING(sr_seq.return_number, ?) AS UNSIGNED)), 0) FROM sales_returns sr_seq WHERE sr_seq.return_number LIKE ?) AS _seq_return',
+                [
+                    strlen($invSeqPrefix) + 1, $invSeqPrefix.'%',
+                    strlen($paySeqPrefix) + 1, $paySeqPrefix.'%',
+                    strlen($retSeqPrefix) + 1, $retSeqPrefix.'%',
+                ]
+            )
             ->where('is_active', true)
             ->orderByDesc('is_base')
             ->orderBy('code')
             ->get();
+
+        $firstCurrencyRow = $currencies->first();
+        $documentSequences = $firstCurrencyRow !== null
+            ? [
+                'date' => $now->copy()->setTimezone('Asia/Aden')->format('ymd'),
+                'distributor_code' => DocumentNumberService::formatDistributorCode((int) $distributor->id),
+                'invoice_seq' => (int) ($firstCurrencyRow->getAttribute('_seq_invoice') ?? 0),
+                'payment_seq' => (int) ($firstCurrencyRow->getAttribute('_seq_payment') ?? 0),
+                'return_seq' => (int) ($firstCurrencyRow->getAttribute('_seq_return') ?? 0),
+            ]
+            : DocumentNumberService::computeBootstrapSequences((int) $distributor->id, $now);
 
         $currenciesByCode = $currencies->keyBy('code');
 
@@ -275,6 +301,7 @@ class BootstrapService
         return new BootstrapResource([
             'server_time' => $now->copy()->setTimezone('Asia/Aden')->toIso8601String(),
             'rates_version' => $ratesVersion,
+            'document_sequences' => $documentSequences,
             'distributor' => $distributor,
             'settlement_cycle' => $openCycle,
             'currencies' => $currencies,
@@ -329,7 +356,7 @@ class BootstrapService
             "SELECT
                 t.*,
                 inv.id AS _inv_id, inv.client_uuid AS _inv_client_uuid, inv.checkout_group_uuid AS _inv_checkout_group_uuid,
-                inv.invoice_number AS _inv_invoice_number,
+                inv.invoice_number AS _inv_invoice_number, inv.offline_reference AS _inv_offline_reference,
                 inv.distributor_id AS _inv_distributor_id, inv.customer_id AS _inv_customer_id,
                 inv.customer_account_id AS _inv_customer_account_id,
                 inv.settlement_cycle_id AS _inv_settlement_cycle_id, inv.payment_type AS _inv_payment_type,
@@ -356,7 +383,7 @@ class BootstrapService
                     'returned_base_units', COALESCE((SELECT SUM(sri.total_base_units) FROM sales_return_items sri WHERE sri.invoice_item_id = ii.id), 0)
                 )) FROM invoice_items ii WHERE ii.invoice_id = inv.id) AS _inv_items_json,
                 ret.return_number AS _ret_return_number,
-                pay.id AS _pay_id, pay.client_uuid AS _pay_client_uuid, pay.receipt_number AS _pay_receipt_number,
+                pay.id AS _pay_id, pay.client_uuid AS _pay_client_uuid, pay.receipt_number AS _pay_receipt_number, pay.offline_reference AS _pay_offline_reference,
                 pay.distributor_id AS _pay_distributor_id, pay.customer_id AS _pay_customer_id,
                 pay.customer_account_id AS _pay_customer_account_id,
                 pay.settlement_cycle_id AS _pay_settlement_cycle_id, pay.invoice_id AS _pay_invoice_id,
@@ -517,6 +544,7 @@ class BootstrapService
                 sr.id,
                 sr.client_uuid,
                 sr.return_number,
+                sr.offline_reference,
                 sr.invoice_id,
                 inv.invoice_number AS invoice_number,
                 sr.cycle_id,
@@ -622,6 +650,7 @@ class BootstrapService
                 'id' => $retId,
                 'client_uuid' => (string) $raw['client_uuid'],
                 'return_number' => (string) $raw['return_number'],
+                'offline_reference' => $raw['offline_reference'] !== null ? (string) $raw['offline_reference'] : null,
                 'invoice_id' => (int) $raw['invoice_id'],
                 'invoice_number' => $raw['invoice_number'] !== null ? (string) $raw['invoice_number'] : null,
                 'cycle_id' => (int) $raw['cycle_id'],

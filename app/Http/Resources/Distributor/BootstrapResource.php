@@ -15,6 +15,7 @@ class BootstrapResource extends JsonResource
         return [
             'server_time' => $this->resource['server_time'],
             'rates_version' => $this->resource['rates_version'],
+            'document_sequences' => $this->resource['document_sequences'] ?? null,
             'distributor' => new DistributorProfileResource($this->resource['distributor']),
             'settlement_cycle' => $this->resource['settlement_cycle'] !== null
                 ? new SettlementCycleResource($this->resource['settlement_cycle'])

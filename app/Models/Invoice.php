@@ -12,6 +12,7 @@ class Invoice extends Model
         'client_uuid',
         'checkout_group_uuid',
         'invoice_number',
+        'offline_reference',
         'distributor_id',
         'customer_id',
         'customer_account_id',

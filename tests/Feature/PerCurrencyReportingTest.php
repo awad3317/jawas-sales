@@ -350,7 +350,7 @@ class PerCurrencyReportingTest extends TestCase
             ->assertSee('expectedCashEntries', false)
             ->assertSee('marketCreditEntries', false)
             ->assertSee('صندوق:', false)
-            ->assertSee('assets/css/distributor-overrides.css?v=34', false);
+            ->assertSee('assets/css/distributor-overrides.css?v=35', false);
 
         $this->get('/admin')
             ->assertOk()

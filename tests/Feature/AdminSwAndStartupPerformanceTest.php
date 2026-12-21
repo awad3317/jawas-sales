@@ -82,15 +82,15 @@ class AdminSwAndStartupPerformanceTest extends TestCase
         $this->assertStringContainsString('outboxReady', $appJs);
 
         $html = (string) $this->get('/app')->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/<script\s+defer\s+src="[^"]*js\/jawas-distributor-app\.js\?v=34"><\/script>/', $html);
-        $this->assertStringContainsString('assets/css/distributor-overrides.css?v=34', $html);
+        $this->assertMatchesRegularExpression('/<script\s+defer\s+src="[^"]*js\/jawas-distributor-app\.js\?v=35"><\/script>/', $html);
+        $this->assertStringContainsString('assets/css/distributor-overrides.css?v=35', $html);
         $this->assertStringNotContainsString("document.addEventListener('alpine:init'", $html);
         $this->assertLessThan(30 * 1024, filesize(resource_path('views/distributor/layouts/app.blade.php')), 'Externalized distributor layout must stay lean (<30 KB).');
         $this->assertLessThan(200 * 1024, strlen($html), 'Externalized /app HTML response must drop dramatically from ~600 KB.');
 
         $swBody = (string) File::get(public_path('sw.js'));
-        $this->assertStringContainsString('jawas-distributor-pwa-v34', $swBody);
-        $this->assertStringContainsString("'/js/jawas-distributor-app.js?v=34'", $swBody);
+        $this->assertStringContainsString('jawas-distributor-pwa-v35', $swBody);
+        $this->assertStringContainsString("'/js/jawas-distributor-app.js?v=35'", $swBody);
         $this->assertStringContainsString('handleStaleWhileRevalidate', $swBody);
         $this->assertStringContainsString('cacheFirst', $swBody);
         $this->assertStringContainsString("url.pathname.startsWith('/api/')", $swBody);

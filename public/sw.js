@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jawas-distributor-pwa-v34';
+const CACHE_NAME = 'jawas-distributor-pwa-v35';
 const NAV_BACKGROUND_TIMEOUT_MS = 4000;
 const NAV_UNCACHED_TIMEOUT_MS = 3000;
 const STATIC_MISS_TIMEOUT_MS = 6000;
@@ -22,9 +22,9 @@ const PRECACHE_URLS = [
   '/js/jawas-api.js',
   '/js/jawas-offline.js',
   '/js/jawas-statement-image.js',
-  '/js/jawas-distributor-app.js?v=34',
+  '/js/jawas-distributor-app.js?v=35',
   '/assets/css/distributor.css',
-  '/assets/css/distributor-overrides.css?v=34',
+  '/assets/css/distributor-overrides.css?v=35',
   '/assets/js/alpine.min.js'
 ];
 

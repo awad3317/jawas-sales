@@ -20,6 +20,7 @@ class SalesReturnResource extends JsonResource
             'id' => (int) $this->id,
             'client_uuid' => (string) $this->client_uuid,
             'return_number' => (string) $this->return_number,
+            'offline_reference' => $this->offline_reference !== null ? (string) $this->offline_reference : null,
             'invoice_id' => (int) $this->invoice_id,
             'invoice_number' => $this->whenLoaded('invoice', fn (): ?string => $this->invoice?->invoice_number),
             'cycle_id' => (int) $this->cycle_id,

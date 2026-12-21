@@ -10,6 +10,7 @@ class Payment extends Model
     protected $fillable = [
         'client_uuid',
         'receipt_number',
+        'offline_reference',
         'distributor_id',
         'customer_id',
         'customer_account_id',

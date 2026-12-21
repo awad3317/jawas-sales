@@ -59,6 +59,7 @@ class StorePaymentRequest extends FormRequest
         return [
             'client_uuid' => ['required', 'uuid'],
             'customer_id' => ['required', 'integer'],
+            'receipt_number' => ['nullable', 'string', 'max:60'],
             'customer_account_id' => ['nullable', 'integer', 'exists:customer_accounts,id'],
             'account_currency_code' => ['nullable', 'string', 'size:3', 'exists:currencies,code'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:99999999.99'],

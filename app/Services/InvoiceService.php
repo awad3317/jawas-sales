@@ -106,6 +106,9 @@ class InvoiceService
      *     gps_lat?: float|string|null,
      *     gps_lng?: float|string|null,
      *     note?: ?string,
+     *     invoice_number?: ?string,
+     *     invoice_numbers_by_currency?: array<string, ?string>|null,
+     *     payment_receipt_number?: ?string,
      *     device_created_at?: ?string
      * }  $data
      * @return array{
@@ -244,6 +247,9 @@ class InvoiceService
                     : null,
                 'payment_client_uuid' => ! empty($entryArr['payment_client_uuid'])
                     ? strtolower(trim((string) $entryArr['payment_client_uuid']))
+                    : null,
+                'receipt_number' => isset($entryArr['receipt_number']) && is_string($entryArr['receipt_number'])
+                    ? trim($entryArr['receipt_number'])
                     : null,
                 'is_full_settlement' => filter_var($entryArr['is_full_settlement'] ?? false, FILTER_VALIDATE_BOOLEAN),
             ];
@@ -646,12 +652,32 @@ class InvoiceService
                         ? 'credit'
                         : ($remainingOriginal < 0.01 ? 'cash' : 'partial');
 
-                    $invoiceNumber = self::generateNextInvoiceNumber($now);
+                    $clientInvoiceNumber = null;
+                    if ($isSplit) {
+                        $byCurrencyNumbers = is_array($data['invoice_numbers_by_currency'] ?? null)
+                            ? $data['invoice_numbers_by_currency']
+                            : [];
+                        $rawByCurr = $byCurrencyNumbers[$invoiceCurrency] ?? null;
+                        $clientInvoiceNumber = is_string($rawByCurr) ? $rawByCurr : null;
+                    } else {
+                        $clientInvoiceNumber = isset($data['invoice_number']) && is_string($data['invoice_number'])
+                            ? $data['invoice_number']
+                            : null;
+                    }
+
+                    $resolvedInvoiceNumber = DocumentNumberService::resolveInvoiceNumber(
+                        (int) $distributor->id,
+                        $clientInvoiceNumber,
+                        $now
+                    );
+                    $invoiceNumber = $resolvedInvoiceNumber['number'];
+                    $invoiceOfflineReference = $resolvedInvoiceNumber['offline_reference'];
 
                     $invoice = Invoice::query()->create([
                         'client_uuid' => $invoiceClientUuid,
                         'checkout_group_uuid' => $checkoutGroupUuid,
                         'invoice_number' => $invoiceNumber,
+                        'offline_reference' => $invoiceOfflineReference,
                         'distributor_id' => $distributor->id,
                         'customer_id' => $customer->id,
                         'customer_account_id' => $account->id,
@@ -798,7 +824,16 @@ class InvoiceService
                     ]);
 
                     if ($paidAmountActual > 0.0) {
-                        $receiptNumber = PaymentService::generateNextReceiptNumber($now);
+                        $clientPaymentReceiptNumber = $groupPaymentSpec['receipt_number']
+                            ?? (! $isSplit && isset($data['payment_receipt_number']) && is_string($data['payment_receipt_number'])
+                                ? $data['payment_receipt_number']
+                                : null);
+                        $resolvedPaymentNumber = DocumentNumberService::resolvePaymentNumber(
+                            (int) $distributor->id,
+                            $clientPaymentReceiptNumber,
+                            $now
+                        );
+                        $receiptNumber = $resolvedPaymentNumber['number'];
                         $paymentNote = isset($data['note']) && trim((string) $data['note']) !== ''
                             ? trim((string) $data['note'])
                             : "تحصيل فوري على الفاتورة #{$invoice->invoice_number}";
@@ -808,6 +843,7 @@ class InvoiceService
                         $payment = Payment::query()->create([
                             'client_uuid' => $groupPaymentUuid,
                             'receipt_number' => $receiptNumber,
+                            'offline_reference' => $resolvedPaymentNumber['offline_reference'],
                             'distributor_id' => $distributor->id,
                             'customer_id' => $customer->id,
                             'customer_account_id' => $account->id,
@@ -1089,23 +1125,17 @@ class InvoiceService
     /**
      * Generate the next unique sequential invoice number for the given date inside an active transaction.
      */
-    public static function generateNextInvoiceNumber(CarbonInterface $date): string
+    public static function generateNextInvoiceNumber(CarbonInterface $date, ?int $distributorId = null): string
     {
-        $prefix = 'INV-'.$date->format('Ymd').'-';
-        $prefixLen = strlen($prefix);
+        if ($distributorId !== null && $distributorId > 0) {
+            $prefix = DocumentNumberService::buildPrefix(DocumentNumberService::PREFIX_INVOICE, $distributorId, $date);
 
-        $lastInvoiceNumber = Invoice::query()
-            ->where('invoice_number', 'like', $prefix.'%')
-            ->orderByRaw('CAST(SUBSTRING(invoice_number, ?) AS UNSIGNED) DESC', [$prefixLen + 1])
-            ->lockForUpdate()
-            ->value('invoice_number');
-
-        $nextSeq = 1;
-        if (is_string($lastInvoiceNumber) && str_starts_with($lastInvoiceNumber, $prefix)) {
-            $nextSeq = ((int) substr($lastInvoiceNumber, $prefixLen)) + 1;
+            return DocumentNumberService::generateNextForPrefix(Invoice::class, 'invoice_number', $prefix, 3);
         }
 
-        return $prefix.str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+        $prefix = 'INV-'.$date->format('Ymd').'-';
+
+        return DocumentNumberService::generateNextForPrefix(Invoice::class, 'invoice_number', $prefix, 4);
     }
 
     /**

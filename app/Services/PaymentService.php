@@ -82,6 +82,7 @@ class PaymentService
      *     invoice_id?: int|string|null,
      *     note?: ?string,
      *     notes?: ?string,
+     *     receipt_number?: ?string,
      *     device_created_at?: ?string
      * }  $data
      * @return array{payment: Payment, created: bool}
@@ -291,11 +292,20 @@ class PaymentService
                 }
 
                 $storedRate = round($this->exchangeService->resolveStoredExchangeRate($paidCurrencyCode, $accountCurrencyCode), 4);
-                $receiptNumber = self::generateNextReceiptNumber($now);
+                $clientReceiptNumber = isset($data['receipt_number']) && is_string($data['receipt_number'])
+                    ? $data['receipt_number']
+                    : null;
+                $resolvedReceiptNumber = DocumentNumberService::resolvePaymentNumber(
+                    (int) $distributor->id,
+                    $clientReceiptNumber,
+                    $now
+                );
+                $receiptNumber = $resolvedReceiptNumber['number'];
 
                 $payment = Payment::query()->create([
                     'client_uuid' => $clientUuid,
                     'receipt_number' => $receiptNumber,
+                    'offline_reference' => $resolvedReceiptNumber['offline_reference'],
                     'distributor_id' => $distributor->id,
                     'customer_id' => $customer->id,
                     'customer_account_id' => $account->id,
@@ -582,23 +592,17 @@ class PaymentService
     /**
      * Generate the next unique sequential receipt number for the given date inside an active transaction.
      */
-    public static function generateNextReceiptNumber(CarbonInterface $date): string
+    public static function generateNextReceiptNumber(CarbonInterface $date, ?int $distributorId = null): string
     {
-        $prefix = 'PAY-'.$date->format('Ymd').'-';
-        $prefixLen = strlen($prefix);
+        if ($distributorId !== null && $distributorId > 0) {
+            $prefix = DocumentNumberService::buildPrefix(DocumentNumberService::PREFIX_PAYMENT, $distributorId, $date);
 
-        $lastReceiptNumber = Payment::query()
-            ->where('receipt_number', 'like', $prefix.'%')
-            ->orderByRaw('CAST(SUBSTRING(receipt_number, ?) AS UNSIGNED) DESC', [$prefixLen + 1])
-            ->lockForUpdate()
-            ->value('receipt_number');
-
-        $nextSeq = 1;
-        if (is_string($lastReceiptNumber) && str_starts_with($lastReceiptNumber, $prefix)) {
-            $nextSeq = ((int) substr($lastReceiptNumber, $prefixLen)) + 1;
+            return DocumentNumberService::generateNextForPrefix(Payment::class, 'receipt_number', $prefix, 3);
         }
 
-        return $prefix.str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+        $prefix = 'PAY-'.$date->format('Ymd').'-';
+
+        return DocumentNumberService::generateNextForPrefix(Payment::class, 'receipt_number', $prefix, 4);
     }
 
     private function parseDeviceTimestamp(?string $value): Carbon

@@ -597,6 +597,17 @@ class SyncService
             $normalized['payments_by_currency'] = $normMap;
         }
 
+        if (isset($normalized['invoice_numbers_by_currency']) && is_array($normalized['invoice_numbers_by_currency'])) {
+            $normInvNums = [];
+            foreach ($normalized['invoice_numbers_by_currency'] as $currKey => $numVal) {
+                $upperCurr = strtoupper(trim((string) $currKey));
+                if ($upperCurr !== '' && is_string($numVal)) {
+                    $normInvNums[$upperCurr] = trim($numVal);
+                }
+            }
+            $normalized['invoice_numbers_by_currency'] = $normInvNums;
+        }
+
         if (isset($normalized['items']) && is_array($normalized['items'])) {
             foreach ($normalized['items'] as $idx => $line) {
                 if (! is_array($line)) {
@@ -687,6 +698,7 @@ class SyncService
             'status' => $status,
             'server_id' => $invoice->id,
             'invoice_number' => $invoice->invoice_number,
+            'offline_reference' => $invoice->offline_reference,
             'payment_type' => $invoice->payment_type,
             'grand_total_original' => $invoice->grand_total_original,
             'grand_total_base' => $invoice->grand_total_base,
@@ -702,6 +714,7 @@ class SyncService
                 'server_id' => $inv->id,
                 'client_uuid' => $inv->client_uuid,
                 'invoice_number' => $inv->invoice_number,
+                'offline_reference' => $inv->offline_reference,
                 'currency_code' => $inv->currency_code,
                 'customer_account_id' => $inv->customer_account_id,
                 'payment_type' => $inv->payment_type,
@@ -830,6 +843,7 @@ class SyncService
             'status' => $status,
             'server_id' => $payment->id,
             'receipt_number' => $payment->receipt_number,
+            'offline_reference' => $payment->offline_reference,
             'customer_account_id' => $payment->customer_account_id,
             'currency_code' => $payment->currency_code,
             'paid_currency_code' => $payment->paid_currency_code ?: $payment->currency_code,
@@ -927,6 +941,7 @@ class SyncService
             'id' => (int) $salesReturn->id,
             'server_id' => (int) $salesReturn->id,
             'return_number' => (string) $salesReturn->return_number,
+            'offline_reference' => $salesReturn->offline_reference !== null ? (string) $salesReturn->offline_reference : null,
             'invoice_id' => (int) $salesReturn->invoice_id,
             'cycle_id' => (int) $salesReturn->cycle_id,
             'settlement_type' => (string) $salesReturn->settlement_type,

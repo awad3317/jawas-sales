@@ -60,6 +60,7 @@ class StoreSalesReturnRequest extends FormRequest
         return [
             'client_uuid' => ['required', 'uuid'],
             'invoice_id' => ['required', 'integer', 'min:1'],
+            'return_number' => ['nullable', 'string', 'max:60'],
             'settlement_type' => ['required', 'string', 'in:credit,cash'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.invoice_item_id' => ['required', 'integer', 'distinct', 'min:1'],

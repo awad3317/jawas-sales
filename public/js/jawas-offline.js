@@ -5,6 +5,18 @@
     var DB_VERSION = 1;
     var STORE_NAME = 'outbox';
     var MAX_PER_GROUP = 100;
+    var DOC_SEQ_STORAGE_PREFIX = 'jawas_doc_seq_v1_';
+    var DOC_PREFIX_MAP = {
+        invoice: 'INV',
+        payment: 'PAY',
+        return: 'RET'
+    };
+    var DOC_SEQ_KEY_MAP = {
+        invoice: 'invoice_seq',
+        payment: 'payment_seq',
+        return: 'return_seq'
+    };
+    var memDocSeq = {};
     var ENTITY_PRIORITY = {
         customer: 1,
         customer_update: 2,
@@ -556,6 +568,7 @@
                 var syncedCount = 0;
                 var duplicateCount = 0;
                 var failedCount = 0;
+                var renamedDocs = [];
 
                 ['customers', 'customer_updates', 'custodies', 'invoices', 'payments', 'returns', 'prints'].forEach(function (groupName) {
                     var sentGroup = groups[groupName];
@@ -587,6 +600,45 @@
                                 message: outcome.message || 'رفض الخادم هذه العملية (خطأ في التحقق).'
                             });
                         }
+
+                        if (outcome.status === 'synced' || outcome.status === 'duplicate') {
+                            if (groupName === 'invoices') {
+                                if (outcome.is_split && Array.isArray(outcome.invoices)) {
+                                    outcome.invoices.forEach(function (si) {
+                                        if (si && si.offline_reference && si.invoice_number) {
+                                            renamedDocs.push({
+                                                entity_type: 'invoice',
+                                                client_uuid: sentRecord.client_uuid,
+                                                currency_code: si.currency_code,
+                                                offline_reference: si.offline_reference,
+                                                new_number: si.invoice_number
+                                            });
+                                        }
+                                    });
+                                } else if (outcome.offline_reference && outcome.invoice_number) {
+                                    renamedDocs.push({
+                                        entity_type: 'invoice',
+                                        client_uuid: sentRecord.client_uuid,
+                                        offline_reference: outcome.offline_reference,
+                                        new_number: outcome.invoice_number
+                                    });
+                                }
+                            } else if (groupName === 'payments' && outcome.offline_reference && outcome.receipt_number) {
+                                renamedDocs.push({
+                                    entity_type: 'payment',
+                                    client_uuid: sentRecord.client_uuid,
+                                    offline_reference: outcome.offline_reference,
+                                    new_number: outcome.receipt_number
+                                });
+                            } else if (groupName === 'returns' && outcome.offline_reference && outcome.return_number) {
+                                renamedDocs.push({
+                                    entity_type: 'return',
+                                    client_uuid: sentRecord.client_uuid,
+                                    offline_reference: outcome.offline_reference,
+                                    new_number: outcome.return_number
+                                });
+                            }
+                        }
                     });
                 });
 
@@ -595,6 +647,7 @@
                         synced: syncedCount,
                         duplicate: duplicateCount,
                         failed: failedCount,
+                        renamedDocs: renamedDocs,
                         hasMore: totalQueued > sentCount && (syncedCount + duplicateCount) > 0
                     };
                 });
@@ -654,6 +707,7 @@
             synced: 0,
             duplicate: 0,
             failed: 0,
+            renamedDocs: [],
             networkAborted: false
         };
 
@@ -662,6 +716,9 @@
                 aggregate.synced += passSummary.synced || 0;
                 aggregate.duplicate += passSummary.duplicate || 0;
                 aggregate.failed += passSummary.failed || 0;
+                if (Array.isArray(passSummary.renamedDocs) && passSummary.renamedDocs.length > 0) {
+                    aggregate.renamedDocs = aggregate.renamedDocs.concat(passSummary.renamedDocs);
+                }
                 if (passSummary.networkAborted) {
                     aggregate.networkAborted = true;
                 }
@@ -709,6 +766,126 @@
             syncOutbox(false);
         }
     });
+
+    function formatAdenYmd(dateInput) {
+        var baseMs = (dateInput instanceof Date) ? dateInput.getTime() : Date.now();
+        var aden = new Date(baseMs + (3 * 3600 * 1000));
+        var yy = String(aden.getUTCFullYear()).slice(-2);
+        var mm = String(aden.getUTCMonth() + 1).padStart(2, '0');
+        var dd = String(aden.getUTCDate()).padStart(2, '0');
+        return yy + mm + dd;
+    }
+
+    function resolveDistributorId(distributorId) {
+        var num = Number(distributorId);
+        if (isFinite(num) && num > 0) {
+            return Math.floor(num);
+        }
+        var snap = (window.JawasApi && typeof window.JawasApi.getBootstrap === 'function')
+            ? window.JawasApi.getBootstrap()
+            : null;
+        var snapId = snap && snap.distributor ? Number(snap.distributor.id) : 0;
+        return (isFinite(snapId) && snapId > 0) ? Math.floor(snapId) : 0;
+    }
+
+    function formatDistributorCode(distributorId) {
+        var id = resolveDistributorId(distributorId);
+        var raw = String(Math.max(0, id));
+        return 'D' + (raw.length < 2 ? ('0' + raw) : raw);
+    }
+
+    function readDocSeqRecord(key) {
+        try {
+            if (window.localStorage) {
+                var raw = window.localStorage.getItem(key);
+                if (raw) {
+                    var parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') {
+                        return parsed;
+                    }
+                }
+            }
+        } catch (err) {}
+        return memDocSeq[key] || null;
+    }
+
+    function writeDocSeqRecord(key, value) {
+        memDocSeq[key] = value;
+        try {
+            if (window.localStorage) {
+                window.localStorage.setItem(key, JSON.stringify(value));
+            }
+        } catch (err) {}
+    }
+
+    /**
+     * Monotonically sync local per-distributor document sequences upward from bootstrap.document_sequences.
+     * Never decreases the local counter so offline receipts can never re-issue an already-printed number.
+     */
+    function syncDocumentSequences(sequences, distributorId) {
+        if (!sequences || typeof sequences !== 'object') {
+            return;
+        }
+        var rawDistCode = typeof sequences.distributor_code === 'string' && /^D\d{2,}$/.test(sequences.distributor_code.trim())
+            ? sequences.distributor_code.trim()
+            : formatDistributorCode(distributorId);
+        if (rawDistCode === 'D00') {
+            return;
+        }
+
+        var serverDate = typeof sequences.date === 'string' && /^\d{6}$/.test(sequences.date.trim())
+            ? sequences.date.trim()
+            : formatAdenYmd();
+
+        var serverDateKey = DOC_SEQ_STORAGE_PREFIX + rawDistCode + '_last_date';
+        var storedDateRec = readDocSeqRecord(serverDateKey);
+        if (!storedDateRec || !storedDateRec.date || serverDate >= String(storedDateRec.date)) {
+            writeDocSeqRecord(serverDateKey, { date: serverDate });
+        }
+
+        ['invoice', 'payment', 'return'].forEach(function (docType) {
+            var serverSeq = Math.max(0, Math.floor(Number(sequences[DOC_SEQ_KEY_MAP[docType]]) || 0));
+            var key = DOC_SEQ_STORAGE_PREFIX + rawDistCode + '_' + docType;
+            var stored = readDocSeqRecord(key);
+            var storedDate = stored && typeof stored.date === 'string' ? stored.date : '';
+            var storedSeq = stored ? Math.max(0, Math.floor(Number(stored.seq) || 0)) : 0;
+
+            if (!storedDate || serverDate > storedDate) {
+                writeDocSeqRecord(key, { date: serverDate, seq: serverSeq });
+            } else if (serverDate === storedDate) {
+                writeDocSeqRecord(key, { date: serverDate, seq: Math.max(storedSeq, serverSeq) });
+            }
+        });
+    }
+
+    /**
+     * Allocate and immediately persist the next monotonic distributor-scoped document number.
+     * Format: {INV|PAY|RET}-D{pad2}-{YYMMDD}-{pad3..5}
+     */
+    function nextDocumentNumber(type, distributorId) {
+        var docType = DOC_PREFIX_MAP[type] ? type : 'invoice';
+        var prefix = DOC_PREFIX_MAP[docType];
+        var distCode = formatDistributorCode(distributorId);
+        var key = DOC_SEQ_STORAGE_PREFIX + distCode + '_' + docType;
+        var serverDateRec = readDocSeqRecord(DOC_SEQ_STORAGE_PREFIX + distCode + '_last_date');
+        var targetDate = formatAdenYmd();
+        if (serverDateRec && typeof serverDateRec.date === 'string' && serverDateRec.date > targetDate) {
+            targetDate = serverDateRec.date;
+        }
+
+        var stored = readDocSeqRecord(key);
+        var storedDate = stored && typeof stored.date === 'string' ? stored.date : '';
+        var storedSeq = stored ? Math.max(0, Math.floor(Number(stored.seq) || 0)) : 0;
+
+        if (storedDate && storedDate > targetDate) {
+            targetDate = storedDate;
+        }
+
+        var nextSeq = (storedDate === targetDate ? storedSeq : 0) + 1;
+        writeDocSeqRecord(key, { date: targetDate, seq: nextSeq });
+
+        return prefix + '-' + distCode + '-' + targetDate + '-' + String(nextSeq).padStart(3, '0');
+    }
 
     function buildShortOfflineRef(prefix, uuid) {
         var clean = String(uuid || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
@@ -829,7 +1006,7 @@
                         id: 'offline_' + item.client_uuid,
                         client_uuid: item.client_uuid,
                         is_offline: true,
-                        invoice_number: p.offline_number || meta.offline_number || buildShortOfflineRef('OFF-INV', item.client_uuid),
+                        invoice_number: p.invoice_number || p.offline_number || meta.offline_number || buildShortOfflineRef('OFF-INV', item.client_uuid),
                         customer_id: p.customer_id || meta.customer_id,
                         customer_account_id: invAccId,
                         account_currency_code: invCurr,
@@ -859,7 +1036,7 @@
                         entry_type: 'invoice',
                         type_label: 'فاتورة بيع (محلية)',
                         reference_id: null,
-                        reference_number: p.offline_number || meta.offline_number || receiptObj.invoice_number || 'مسودة أوفلاين',
+                        reference_number: p.invoice_number || p.offline_number || meta.offline_number || receiptObj.invoice_number || 'مسودة أوفلاين',
                         currency_code: invCurr,
                         debit: grand,
                         credit: paidAcc,
@@ -890,7 +1067,7 @@
                         id: 'offline_' + item.client_uuid,
                         client_uuid: item.client_uuid,
                         is_offline: true,
-                        receipt_number: p.offline_number || meta.offline_number || buildShortOfflineRef('OFF-PAY', item.client_uuid),
+                        receipt_number: p.receipt_number || p.offline_number || meta.offline_number || buildShortOfflineRef('OFF-PAY', item.client_uuid),
                         customer_id: p.customer_id || meta.customer_id,
                         customer_account_id: payAccId,
                         account_currency_code: payAccCurr,
@@ -914,7 +1091,7 @@
                         entry_type: 'payment',
                         type_label: 'سند قبض (محلي)',
                         reference_id: null,
-                        reference_number: p.offline_number || meta.offline_number || payReceipt.receipt_number || 'مسودة أوفلاين',
+                        reference_number: p.receipt_number || p.offline_number || meta.offline_number || payReceipt.receipt_number || 'مسودة أوفلاين',
                         currency_code: paidCurr,
                         paid_currency_code: paidCurr,
                         paid_amount: paidAmt,
@@ -947,7 +1124,7 @@
                     var retObj = meta.return_record ? Object.assign({}, meta.return_record) : {
                         id: 'offline_' + item.client_uuid,
                         client_uuid: item.client_uuid,
-                        return_number: buildShortOfflineRef('OFF-RET', item.client_uuid),
+                        return_number: p.return_number || meta.offline_number || buildShortOfflineRef('OFF-RET', item.client_uuid),
                         invoice_id: p.invoice_id || meta.invoice_id || null,
                         invoice_number: meta.invoice_number || null,
                         customer_id: meta.customer_id || null,
@@ -967,7 +1144,7 @@
                         entry_type: 'return',
                         type_label: 'مرتجع مبيعات (محلي)',
                         reference_id: null,
-                        reference_number: retObj.return_number || buildShortOfflineRef('OFF-RET', item.client_uuid),
+                        reference_number: p.return_number || meta.offline_number || retObj.return_number || buildShortOfflineRef('OFF-RET', item.client_uuid),
                         currency_code: retCurr,
                         amount_original: retTotal.toFixed(2),
                         debit: 0,
@@ -992,6 +1169,20 @@
         });
     }
 
+    window.addEventListener('jawas:bootstrap-updated', function (e) {
+        var detail = e && e.detail;
+        if (detail && detail.document_sequences) {
+            syncDocumentSequences(detail.document_sequences, detail.distributor && detail.distributor.id);
+        }
+    });
+
+    if (window.JawasApi && typeof window.JawasApi.getBootstrap === 'function') {
+        var initialBoot = window.JawasApi.getBootstrap();
+        if (initialBoot && initialBoot.document_sequences) {
+            syncDocumentSequences(initialBoot.document_sequences, initialBoot.distributor && initialBoot.distributor.id);
+        }
+    }
+
     window.JawasOffline = {
         openDb: openDb,
         getAll: getAll,
@@ -1007,6 +1198,8 @@
         buildCustomerReference: buildCustomerReference,
         buildInvoiceReference: buildInvoiceReference,
         fileToCompressedBase64: fileToCompressedBase64,
-        syncOutbox: syncOutbox
+        syncOutbox: syncOutbox,
+        nextDocumentNumber: nextDocumentNumber,
+        syncDocumentSequences: syncDocumentSequences
     };
 })(window);

@@ -11,6 +11,7 @@ class SalesReturn extends Model
     protected $fillable = [
         'client_uuid',
         'return_number',
+        'offline_reference',
         'invoice_id',
         'cycle_id',
         'distributor_id',

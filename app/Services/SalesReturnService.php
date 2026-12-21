@@ -136,6 +136,7 @@ class SalesReturnService
 
             $query->where(function ($sub) use ($like, $numericValue): void {
                 $sub->where('invoice_number', 'like', $like)
+                    ->orWhere('offline_reference', 'like', $like)
                     ->orWhere('client_uuid', 'like', $like)
                     ->orWhereHas('items.product', static function ($productQuery) use ($like): void {
                         $productQuery->where('name', 'like', $like);
@@ -243,6 +244,7 @@ class SalesReturnService
             return [
                 'id' => (int) $invoice->id,
                 'invoice_number' => (string) $invoice->invoice_number,
+                'offline_reference' => $invoice->offline_reference !== null ? (string) $invoice->offline_reference : null,
                 'customer_id' => (int) $invoice->customer_id,
                 'customer_name' => $invoice->customer?->name,
                 'distributor_id' => (int) $invoice->distributor_id,
@@ -372,6 +374,10 @@ class SalesReturnService
             ? trim((string) $payload['notes'])
             : (isset($payload['note']) && trim((string) $payload['note']) !== '' ? trim((string) $payload['note']) : null);
 
+        $clientReturnNumber = isset($payload['return_number']) && is_string($payload['return_number'])
+            ? $payload['return_number']
+            : null;
+
         try {
             /** @var SalesReturn $createdReturn */
             $createdReturn = DB::transaction(function () use (
@@ -382,7 +388,8 @@ class SalesReturnService
                 $normalizedItems,
                 $notes,
                 $returnedAt,
-                $now
+                $now,
+                $clientReturnNumber
             ): SalesReturn {
                 // Re-check idempotency inside transaction
                 $txExisting = SalesReturn::query()
@@ -575,11 +582,17 @@ class SalesReturnService
                     ? (float) $totalsByCurrency[$returnCurrency]
                     : round(array_sum($totalsByCurrency), 2);
 
-                $returnNumber = self::generateNextReturnNumber($now);
+                $resolvedReturnNumber = DocumentNumberService::resolveReturnNumber(
+                    (int) $distributor->id,
+                    $clientReturnNumber,
+                    $now
+                );
+                $returnNumber = $resolvedReturnNumber['number'];
 
                 $salesReturn = SalesReturn::query()->create([
                     'client_uuid' => $clientUuid,
                     'return_number' => $returnNumber,
+                    'offline_reference' => $resolvedReturnNumber['offline_reference'],
                     'invoice_id' => $invoice->id,
                     'cycle_id' => $activeCycle->id,
                     'distributor_id' => $distributor->id,
@@ -967,6 +980,7 @@ class SalesReturnService
             'id' => (int) $salesReturn->id,
             'client_uuid' => (string) $salesReturn->client_uuid,
             'return_number' => (string) $salesReturn->return_number,
+            'offline_reference' => $salesReturn->offline_reference !== null ? (string) $salesReturn->offline_reference : null,
             'invoice_id' => (int) $salesReturn->invoice_id,
             'invoice_number' => $salesReturn->relationLoaded('invoice') ? $salesReturn->invoice?->invoice_number : null,
             'cycle_id' => (int) $salesReturn->cycle_id,
@@ -1007,26 +1021,19 @@ class SalesReturnService
     }
 
     /**
-     * Generate the next unique return number formatted as RET-YYYYMMDD-XXXX.
+     * Generate the next unique return number formatted as RET-D{id}-{YYMMDD}-{seq} (or legacy RET-YYYYMMDD-XXXX when no distributor ID is passed).
      */
-    public static function generateNextReturnNumber(CarbonInterface $timestamp): string
+    public static function generateNextReturnNumber(CarbonInterface $timestamp, ?int $distributorId = null): string
     {
-        $prefix = 'RET-'.$timestamp->copy()->setTimezone('Asia/Aden')->format('Ymd').'-';
+        if ($distributorId !== null && $distributorId > 0) {
+            $prefix = DocumentNumberService::buildPrefix(DocumentNumberService::PREFIX_RETURN, $distributorId, $timestamp);
 
-        $lastNumber = SalesReturn::query()
-            ->where('return_number', 'like', $prefix.'%')
-            ->orderByDesc('id')
-            ->value('return_number');
-
-        $nextSeq = 1;
-        if (is_string($lastNumber) && str_starts_with($lastNumber, $prefix)) {
-            $suffix = substr($lastNumber, strlen($prefix));
-            if (ctype_digit($suffix)) {
-                $nextSeq = ((int) $suffix) + 1;
-            }
+            return DocumentNumberService::generateNextForPrefix(SalesReturn::class, 'return_number', $prefix, 3);
         }
 
-        return $prefix.str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+        $prefix = 'RET-'.$timestamp->copy()->setTimezone('Asia/Aden')->format('Ymd').'-';
+
+        return DocumentNumberService::generateNextForPrefix(SalesReturn::class, 'return_number', $prefix, 4);
     }
 
     /**

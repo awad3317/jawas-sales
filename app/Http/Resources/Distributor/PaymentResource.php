@@ -22,6 +22,7 @@ class PaymentResource extends JsonResource
             'id' => $this->id,
             'client_uuid' => $this->client_uuid,
             'receipt_number' => $this->receipt_number,
+            'offline_reference' => $this->offline_reference,
             'distributor_id' => $this->distributor_id,
             'customer_id' => $this->customer_id,
             'customer_name' => $this->whenLoaded('customer', fn (): ?string => $this->customer?->name),

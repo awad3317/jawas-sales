@@ -95,6 +95,17 @@ class StoreInvoiceRequest extends FormRequest
             $merged['items'] = $items;
         }
 
+        if (is_array($this->input('invoice_numbers_by_currency'))) {
+            $normalizedInvNumbers = [];
+            foreach ($this->input('invoice_numbers_by_currency') as $currKey => $numVal) {
+                $upperKey = strtoupper(trim((string) $currKey));
+                if ($upperKey !== '' && is_string($numVal)) {
+                    $normalizedInvNumbers[$upperKey] = trim($numVal);
+                }
+            }
+            $merged['invoice_numbers_by_currency'] = $normalizedInvNumbers;
+        }
+
         if ($merged !== []) {
             $this->merge($merged);
         }
@@ -108,6 +119,10 @@ class StoreInvoiceRequest extends FormRequest
         return [
             'client_uuid' => ['required', 'uuid'],
             'customer_id' => ['required', 'integer'],
+            'invoice_number' => ['nullable', 'string', 'max:60'],
+            'invoice_numbers_by_currency' => ['nullable', 'array'],
+            'invoice_numbers_by_currency.*' => ['nullable', 'string', 'max:60'],
+            'payment_receipt_number' => ['nullable', 'string', 'max:60'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'distinct'],
             'items.*.cartons_qty' => ['nullable', 'integer', 'min:0', 'max:1000000'],
@@ -126,6 +141,7 @@ class StoreInvoiceRequest extends FormRequest
             'payments_by_currency.*.currency_code' => ['nullable', 'string', 'size:3'],
             'payments_by_currency.*.client_exchange_rate' => ['nullable', 'numeric', 'gt:0', 'max:99999999'],
             'payments_by_currency.*.payment_client_uuid' => ['nullable', 'uuid'],
+            'payments_by_currency.*.receipt_number' => ['nullable', 'string', 'max:60'],
             'payments_by_currency.*.is_full_settlement' => ['nullable', 'boolean'],
             'gps_lat' => ['nullable', 'numeric', 'between:-90,90'],
             'gps_lng' => ['nullable', 'numeric', 'between:-180,180'],

@@ -33,6 +33,7 @@ class InvoiceResource extends JsonResource
             'checkout_group_uuid' => $this->checkout_group_uuid,
             'is_split' => $this->checkout_group_uuid !== null,
             'invoice_number' => $this->invoice_number,
+            'offline_reference' => $this->offline_reference,
             'distributor_id' => $this->distributor_id,
             'customer_id' => $this->customer_id,
             'customer_account_id' => $this->customer_account_id !== null ? (int) $this->customer_account_id : null,

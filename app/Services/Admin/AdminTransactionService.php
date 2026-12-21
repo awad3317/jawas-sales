@@ -117,6 +117,7 @@ class AdminTransactionService
             $escaped = addcslashes($this->toWesternDigits($search), '%_\\');
             $query->where(function ($sub) use ($escaped): void {
                 $sub->where('invoice_number', 'like', "%{$escaped}%")
+                    ->orWhere('offline_reference', 'like', "%{$escaped}%")
                     ->orWhereHas('customer', function ($custQ) use ($escaped): void {
                         $custQ->where('name', 'like', "%{$escaped}%")
                             ->orWhere('phone', 'like', "%{$escaped}%")
@@ -243,6 +244,7 @@ class AdminTransactionService
             $escaped = addcslashes($this->toWesternDigits($search), '%_\\');
             $query->where(function ($sub) use ($escaped): void {
                 $sub->where('receipt_number', 'like', "%{$escaped}%")
+                    ->orWhere('offline_reference', 'like', "%{$escaped}%")
                     ->orWhereHas('customer', function ($custQ) use ($escaped): void {
                         $custQ->where('name', 'like', "%{$escaped}%")
                             ->orWhere('phone', 'like', "%{$escaped}%")
@@ -356,6 +358,7 @@ class AdminTransactionService
         return [
             'id' => (int) $invoice->id,
             'invoice_number' => (string) $invoice->invoice_number,
+            'offline_reference' => $invoice->offline_reference !== null ? (string) $invoice->offline_reference : null,
             'distributor_id' => (int) $invoice->distributor_id,
             'distributor_name' => $invoice->distributor?->name ?? 'موزع غير معروف',
             'customer_id' => (int) $invoice->customer_id,
@@ -405,6 +408,7 @@ class AdminTransactionService
         return [
             'id' => (int) $payment->id,
             'receipt_number' => (string) $payment->receipt_number,
+            'offline_reference' => $payment->offline_reference !== null ? (string) $payment->offline_reference : null,
             'is_office_payment' => $isOffice,
             'distributor_id' => $payment->distributor_id !== null ? (int) $payment->distributor_id : null,
             'distributor_name' => $isOffice
